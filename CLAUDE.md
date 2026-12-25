@@ -1,5 +1,11 @@
 # CLAUDE.md — Doc Explainer
 
+Shared rules for this project (code, tests, issues, commits, pull requests):
+
+@AGENTS.md
+
+The notes below describe the system in detail.
+
 A personal document tutor: upload a document (pdf, html, docx, txt, md, pptx), read it in a desktop app, and ask
 questions in a chat. Answers are pitched to what the reader already knows. Three installable packages in one repo:
 
@@ -110,6 +116,31 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   tutor prompt asks for spoken-style prose with page citations, snake_case concept names become words.
 - Known: `ui/tests/test_service_actions.py::test_a_question_streams_into_the_chat_for_the_located_section` is a timing flake when the machine is busy.
 - Mic input needs sane system gain: with Mic Boost/Capture/Digital maxed the noise floor exceeds the speech trigger (the UI now warns).
+
+## Open from a link, and processing long documents bit by bit (added 2026-12-25)
+- UI "Open link" (Ctrl+L, or drag a link in): `gui/utils/url_download.py` fetches into `<cache.location>/downloads/<hash>/`
+  (reused next time, never re-fetched), then opens it like a local file. arXiv ids/pages become the PDF. Web pages are cleaned
+  by `web_page.py` (menus, Wikipedia citations/link lists dropped; pictures saved alongside). Pages built by JavaScript are refused.
+- `register_document(..., pages=N)` processes only pages 1..N; `POST /documents/{id}/index {up_to_page}` (RPC `document.index`,
+  SDK `index_pages`) extends, paying only for new pages. `Document.pages` / `indexed_pages`. The text and structure are always
+  stored whole. Partly processed documents cut knowledge steps at page breaks (`by_page` in knowledge meta).
+- UI `indexing.mode: ask|as_read|interactive|all` (`ask`, the default: `mode_dialog.py` on first open of a PDF/PPTX, remembered per
+  file in `recent.json`; toolbar "Reading mode" changes it), `indexing.pages_step: 10`; toolbar "Process pages" for an explicit page.
+  `interactive` (PDF only): page 1 is processed and shown, later pages are locked; "I finished page N" processes and unlocks
+  the next. Unlocked = the server's `indexed_pages`.
+- Chat: equations are LaTeX (`$..$`, `$$..$$`), typeset by `widgets/sidebar/math_render.py` (matplotlib mathtext); `visualize: true`
+  makes the tutor add a ```` ```visual ```` JSON block (flow/bar/line) that `visual.py` draws (never executes anything).
+- Chat `context: earlier|selection` (selection = only the reader's text: no retrieval, no section text). PDF text is
+  selected by dragging (double click = paragraph). The PDF parser reads two columns left then right.
+
+- Settings (toolbar, Ctrl+,) has a Model tab: `GET/PUT /v1/llm`, `GET /v1/llm/models` (`api/llm_settings.py`). A model is tried
+  before it is used and saved to `llm_config.yaml`; keys stay in `.env`, endpoints cannot be set by clients. It is server-wide.
+- Snip (toolbar, menu, Ctrl+Shift+S; `widgets/common/snip.py`): a rectangle of any viewer is attached to the chat and sent with
+  each typed question (`ChatBody.image`, PNG base64, not stored) until removed. It is answered by `llm.vision_model`, else the
+  provider's `vision_model` (airouter: tencent/hy4-flash; the text model cannot see), else the main model.
+- Highlights (`widgets/viewers/highlights.py`): five colours in every viewer, stored in `~/.doc_explainer/highlights/<content hash>.json`;
+  "Save highlighted PDF" writes a copy (real annotations for PDFs), never the original.
+- No emojis in the UI: use `gui/styles/icons.py` (`icon(name)`, small inline SVGs; add a shape there for a new one).
 
 ## Where things are stored
 - Server data: `~/.doc_explainer/server/` — `uploads/`, `documents.json`, `jobs.json`, and `system/` with `structure.db`,
