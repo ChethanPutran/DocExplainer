@@ -36,6 +36,7 @@ _SHAPES = {
     "add": '<path d="M12 5v14M5 12h14"/>',
     "edit": '<path d="M4 20l4-1L19 8l-3-3L5 16z"/>',
     "delete": '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    "copy": '<path d="M9 9h11v11H9z"/><path d="M5 15H4V4h11v1"/>',
     "note": _PAGE + '<path d="M9 12h6M9 16h4"/>',
     "mic": '<path d="M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
     "stop": '<path d="M7 7h10v10H7z" fill="currentColor"/>',

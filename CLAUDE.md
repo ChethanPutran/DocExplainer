@@ -66,6 +66,8 @@ Key ideas
   in order); fails loudly (3 in a row or >30 %); document status `ready | partial | failed | none`.
 - **Tutor** streams plain text + a `===FOLLOW-UPS===` block (`core/tutor/splitter.py` hides the marker). `explain/summarize/ask`
   just read the stream to the end. Events: status(understanding|searching|thinking|writing|finishing), delta, done.
+- **What a question is sent with** (`ask_prompt`): title, how the document begins, what is in front of the reader, similar passages, the last
+  four messages of the session. "Seen" = to the end of the reader's page (`DocumentStructure.seen_from`), never later.
 - **LLM client** (`orchestrator/llm_client.py`): empty/cut-off answers are retried with a BIGGER `max_tokens` (×growth up to a
   cap), never the same request. Reasoning models (ling-3.0-flash, kimi) spend tokens thinking, so 1000 was too small.
   NOTE: `BaseLLM.generate` re-raises parser errors as `RuntimeError`; use `_is_format_error` (walks `__cause__`).
@@ -85,7 +87,9 @@ Key ideas
   readable and the sidebar shows progress. Right-click menu on the viewers: Copy/Select all always; Explain/Summarize/Ask greyed
   until ready. PDF pages are images: the menu acts on the clicked page's text.
 - Voice: `VoiceInput` is a hidden recogniser (Whisper, resident, idle-unload); the chat panel's mic button drives it and the words go
-  into the input box. `SentenceSpeaker` (Piper) reads sentences and announces each start, so text is revealed in step with the voice.
+  into the input box. `SentenceSpeaker` (Piper) announces each sentence when its sound begins, with its length (`PiperEngine.on_audio`),
+  and the chat shows the words over that time (`spoken_so_far`). Speaker off: text appears as it is written.
+- Every chat message shows its time (`created_at` for stored ones) and has a copy button (the text as written, no diagram data).
 - Qt gotcha: `deleteLater`'d widgets must not be reused (create placeholders fresh). Workers touch only the hub QObject.
 
 ---

@@ -76,6 +76,8 @@ class StyleSheet:
                                padding: 6px 8px; text-align: left; font-weight: 500; }}
         QPushButton#followUp:hover {{ background: {t.hover}; border-color: {t.accent_primary}; }}
         QToolButton#saveReply {{ border: none; color: {t.text_secondary}; font-size: 8pt; }}
+        QToolButton#copyMessage {{ border: none; background: transparent; padding: 1px; }}
+        QToolButton#copyMessage:hover {{ background: {t.hover}; border-radius: 4px; }}
         QFrame#noteCard {{ background: {t.background_secondary}; border: 1px solid {t.border_color};
                           border-left: 3px solid {t.warning}; border-radius: 6px; }}
         QFrame#noteCard[kind="summary"] {{ border-left-color: {t.success}; }}

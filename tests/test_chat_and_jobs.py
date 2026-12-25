@@ -368,3 +368,14 @@ def test_a_paused_job_survives_a_server_restart_and_can_be_resumed(tmp_path, bra
     post(c2, job, "resume")
     final = wait_job(c2, job)
     assert final["state"] == "succeeded" and final["document"]["concepts"] == 8
+
+
+def test_the_tutor_remembers_the_conversation_of_this_session_only(tmp_path, brain):
+    c = make_client(tmp_path, brain)
+    d = doc_id(c)
+    session = events(stream(c, d, "What is a FIRSTWORD?"))[0][1]["id"]
+    stream(c, d, "Say it shorter", session_id=session)
+    assert "READER: What is a FIRSTWORD?" in brain.calls[-1][1] and "YOU: LEVEL=" in brain.calls[-1][1]
+    other = c.post(f"/v1/documents/{d}/sessions", json={}).json()["id"]
+    stream(c, d, "Say it shorter", session_id=other)
+    assert "FIRSTWORD" not in brain.calls[-1][1]

@@ -445,3 +445,22 @@ def test_the_diagnostic_records_the_learners_own_account_then_asks_well_chosen_q
     asked_before = {q.concept_id for q in qs}
     assert asked_before.isdisjoint({q.concept_id for q in more})                              # never re-asks a concept
     assert quiz.finish_diagnostic("u", "book").level == "advanced" and ("recalibrate", "u") in fx.calls
+
+
+# ----------------------------------------------------------------------------- questions that resemble no passage
+def test_a_question_comes_with_the_beginning_and_what_is_in_front_of_the_reader(tutor, fx):
+    s = fx.structure
+    tutor.ask("u", "book", "What is this about?", s.node("s1.2").ordinal)
+    sent = fx.llm_calls[0][1]
+    assert f"DOCUMENT: {s.title}" in sent
+    begins, front = sent.index("HOW THE DOCUMENT BEGINS"), sent.index("WHAT IS IN FRONT OF THE READER")
+    assert s.own_content("s1.2")[0].text in sent[front:] and begins < front
+    assert "Cellular respiration releases energy." not in sent                               # still nothing later
+
+
+def test_a_question_that_refers_back_is_sent_with_the_conversation(tutor, fx):
+    history = [("user", "What do the light reactions produce?"), ("assistant", "They produce ATP." + "x" * 2000)]
+    list(tutor.stream("ask", "u", "book", "Tell me in three sentences", fx.structure.node("s1.2").ordinal, history=history))
+    sent = fx.llm_calls[0][1]
+    assert "READER: What do the light reactions produce?" in sent and "YOU: They produce ATP." in sent and "x" * 900 not in sent
+    assert sent.index("THE CONVERSATION SO FAR") < sent.index("QUESTION:\nTell me in three sentences")

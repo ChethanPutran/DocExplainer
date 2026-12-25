@@ -151,7 +151,8 @@ class PdfParser:
                 chars = sum(len(s["text"]) for s in spans)
                 size = sum(s["size"] * len(s["text"]) for s in spans) / chars
                 bold = sum(len(s["text"]) for s in spans if (s["flags"] & 16) or "bold" in s["font"].lower()) / chars > 0.6
-                lines.append(_Line("".join(s["text"] for s in spans), size, bold, ln["bbox"]))
+                text = "".join(s["text"] for s in ln["spans"])           # some PDFs keep each space in a span of its own
+                lines.append(_Line(text, size, bold, ln["bbox"]))
             for part in self._split_columns(lines, page.rect.width):
                 box = (min(l.x0 for l in part), min(l.y0 for l in part), max(l.x1 for l in part), max(l.y1 for l in part))
                 blocks.append(_Blk(part, number, box))

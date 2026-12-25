@@ -7,7 +7,7 @@ import logging
 import threading
 from functools import lru_cache
 from pathlib import Path
-from typing import Callable, List
+from typing import Callable, List, Optional
 
 from .audio_devices import speaker_index
 
@@ -34,6 +34,7 @@ class PiperEngine:
         self._volume = 1.0
         self._stopped = threading.Event()
         self._stream = None
+        self.on_audio: Optional[Callable[[float, float], None]] = None     # (seconds of sound, seconds until it is heard)
 
     def setProperty(self, name: str, value) -> None:
         if name == "rate" and value:
@@ -54,14 +55,23 @@ class PiperEngine:
         cfg = SynthesisConfig(length_scale=self._length_scale, volume=self._volume)
         stream = None
         try:
-            for chunk in self._voice.synthesize(text, cfg):
+            pieces = []
+            for chunk in self._voice.synthesize(text, cfg):             # one sentence: usually a single piece
                 if self._stopped.is_set():
                     return
-                if stream is None:
-                    stream = sd.OutputStream(device=speaker_index(), samplerate=self._voice.config.sample_rate, channels=1, dtype="int16")
-                    self._stream = stream
-                    stream.start()
-                stream.write(np.frombuffer(chunk.audio_int16_bytes, dtype=np.int16).reshape(-1, 1))
+                pieces.append(np.frombuffer(chunk.audio_int16_bytes, dtype=np.int16))
+            sound = np.concatenate(pieces) if pieces else np.zeros(0, dtype=np.int16)
+            if not len(sound):
+                return
+            rate = self._voice.config.sample_rate
+            stream = sd.OutputStream(device=speaker_index(), samplerate=rate, channels=1, dtype="int16")
+            self._stream = stream
+            stream.start()
+            if self._stopped.is_set():
+                return
+            if self.on_audio is not None:                               # only now: a headset can take seconds to open
+                self.on_audio(len(sound) / rate, float(stream.latency))
+            stream.write(sound.reshape(-1, 1))
         finally:
             self._stream = None
             if stream is not None:

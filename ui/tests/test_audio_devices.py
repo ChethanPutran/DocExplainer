@@ -46,6 +46,7 @@ def test_piper_speaks_through_the_sound_server(monkeypatch):
     opened = []
 
     class Stream:
+        latency = 0.1
         def __init__(self, **options): opened.append(options)
         def __getattr__(self, name): return lambda *a: None
 
@@ -54,9 +55,12 @@ def test_piper_speaks_through_the_sound_server(monkeypatch):
     voice = SimpleNamespace(config=SimpleNamespace(sample_rate=22050), synthesize=lambda text, cfg: [SimpleNamespace(audio_int16_bytes=b"\0\0")])
     monkeypatch.setattr(piper_engine, "_load", lambda path: voice)
     engine = piper_engine.PiperEngine("x")
+    heard = []
+    engine.on_audio = lambda seconds, delay: heard.append((len(opened), round(seconds * 22050), delay))
     engine.say("hello")
     engine.runAndWait()
     assert opened[0]["device"] == 1
+    assert heard == [(1, 1, 0.1)]                    # after the device is open, with the length of the sound
 
 
 def _microphone(stream, seen):

@@ -1,6 +1,8 @@
 """Reads a reply aloud one sentence at a time and says when each sentence STARTS being spoken.
 
-That is what lets the text on screen be revealed in step with the voice (a live transcript). One worker thread
+That is what lets the text on screen appear in step with the voice (a live transcript): the start is announced when
+the sound begins, with how long it lasts. An engine with an ``on_audio`` attribute tells us both; for others the start
+is when they are asked to speak, and the length is estimated from the rate. One worker thread
 owns the speech engine for its whole life; sentences queue up while it speaks, and ``stop`` empties the queue and
 interrupts the sentence in progress. If no speech engine can be started the speaker reports ``unavailable`` once
 and everything else carries on silently.
@@ -17,6 +19,7 @@ from PySide6.QtCore import QObject, Signal
 from .speech_text import speakable
 
 logger = logging.getLogger(__name__)
+USUAL_WORDS_PER_MINUTE = 170         # for engines that do not say how long a sentence takes
 
 
 def default_engine():
@@ -25,7 +28,7 @@ def default_engine():
 
 
 class SentenceSpeaker(QObject):
-    sentence_started = Signal(str)       # this sentence is now being spoken
+    sentence_started = Signal(str, float, float)     # sentence, how many seconds it lasts, seconds until it is heard
     idle = Signal()                      # everything queued has been spoken (or was stopped)
     unavailable = Signal(str)            # no speech engine: why
 
@@ -103,14 +106,25 @@ class SentenceSpeaker(QObject):
                 continue
             if epoch != self._epoch:
                 continue
-            self.sentence_started.emit(sentence)
+            announced = threading.Event()
+
+            def announce(seconds: float, delay: float = 0.0) -> None:
+                if epoch == self._epoch and not announced.is_set():
+                    announced.set()
+                    self.sentence_started.emit(sentence, seconds, delay)
+
             try:
                 spoken = speakable(sentence)
                 if spoken:
+                    if hasattr(engine, "on_audio"):
+                        engine.on_audio = announce
+                    else:
+                        announce(len(spoken.split()) * 60 / (self._rate or USUAL_WORDS_PER_MINUTE))
                     engine.say(spoken)
                     engine.runAndWait()
             except Exception:  # noqa: BLE001
                 logger.warning("Speech failed for a sentence", exc_info=True)
+            announce(0.0)                         # nothing was heard of it: its text must appear all the same
             with self._lock:
                 if epoch == self._epoch:
                     self._pending = max(0, self._pending - 1)
