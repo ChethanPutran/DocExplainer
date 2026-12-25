@@ -93,6 +93,9 @@ Key ideas
   answer's own (`Sidebar._on_verdict`); a click is weak evidence of knowledge, "Check what I know" starts a quiz.
 - Tabs come back at the next start (`startup.open_last_docs`): `MainWindow.remember_tabs` notes them and each viewer's `place()` in `recent.json`
   every few seconds and on closing; `WindowManager.open_at_start` reopens them (`resume_at`, `go_to_place`), without dialogs.
+- Web pages (D05): `viewers/web_viewer.py` shows the live page (Qt WebEngine) when `source.url` lies next to the saved copy; the copy is what the
+  service gets, and what is shown offline. A link followed in the tab makes the new page its document (`MainWindow._follow_page`), without a
+  knowledge graph. `AA_ShareOpenGLContexts` must be set before `QApplication`; a page must be deleted before the shared profile.
 - Every chat message shows its time (`created_at` for stored ones) and has a copy button (the text as written, no diagram data).
 - Qt gotcha: `deleteLater`'d widgets must not be reused (create placeholders fresh). Workers touch only the hub QObject.
 

@@ -1,7 +1,7 @@
 """Turn a downloaded web page (e.g. a documentation page) into a readable, self-contained document.
 
-Menus, sidebars and footers are dropped so they are neither shown nor explained, links are made absolute, and the
-pictures are saved next to the page, because the viewer does not load anything from the web.
+This is what the tutor reads; the reader sees the live page (``WebViewer``), or this copy without a connection. Menus,
+sidebars and footers are dropped so they are not explained, links are made absolute, and the pictures are saved next to it.
 """
 from __future__ import annotations
 

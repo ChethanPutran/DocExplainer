@@ -617,7 +617,50 @@ class MainWindow(QMainWindow):
                 QMessageBox.critical(self, "Error", f"Failed to open document: {e}")
             return
 
-        build_graph = self._wants_graph(path)
+        if hasattr(viewer, "left_page"):                     # a web page: its links open in the same tab
+            viewer.left_page.connect(lambda v=viewer: self._left_page(v))
+            viewer.navigated.connect(lambda url, v=viewer: self._follow_page(v, url))
+            viewer.link_requested.connect(self.open_link)
+        self._process(viewer, path, name, self._wants_graph(path), quiet)
+
+    def _left_page(self, viewer) -> None:
+        """A link was followed: until the new page is processed, nothing on the right belongs to it."""
+        viewer.run = None                                    # what is still being processed was for the page before
+        viewer.set_doc_id("")
+        viewer.ai_note = "Reading the new page..."
+        index = self.tabs.indexOf(viewer)
+        if index >= 0:
+            self.tabs.setTabText(index, viewer.page_title())
+            self.tabs.setTabIcon(index, icon("wait"))
+        if self.tabs.currentWidget() is viewer:
+            self._on_tab_changed(index)
+
+    def _follow_page(self, viewer, url: str) -> None:
+        """The reader stayed on a page reached by a link: it becomes the document of this tab."""
+        def still_there() -> bool:
+            try:
+                return self.tabs.indexOf(viewer) >= 0 and viewer.url() == url
+            except RuntimeError:
+                return False
+
+        def done(path: str):
+            if still_there():
+                viewer.set_copy(path)
+                self.remember_tabs()
+                self._process(viewer, path, os.path.basename(path), False, True)    # a graph for each link would cost too much
+
+        def failed(error: BaseException):
+            if still_there():
+                viewer.ai_note = f"You can read this page, but the AI tutor cannot: {error}"
+                self.tabs.setTabIcon(self.tabs.indexOf(viewer), icon("warning", ALERT))
+                if self.tabs.currentWidget() is viewer:
+                    self._refresh_ai()
+
+        self.window_manager.download_document_async(url, on_done=done, on_error=failed)
+
+    def _process(self, viewer, path: str, name: str, build_graph: bool, quiet: bool) -> None:
+        """Have the service process ``path``, and show how that goes on the tab of ``viewer``."""
+        run = viewer.run = object()
         first_pages = {}
         indexing = self.config.indexing
         mode = viewer.index_mode = self._index_mode(path)
@@ -631,7 +674,7 @@ class MainWindow(QMainWindow):
         def retitle(text: str, state: str = "") -> bool:
             try:  # the tab may have been closed while we waited
                 index = self.tabs.indexOf(viewer)
-                if index < 0:
+                if index < 0 or viewer.run is not run:       # (or the reader followed a link to another page)
                     return False
                 self.tabs.setTabText(index, text)
                 viewer.tab_state = state
@@ -649,6 +692,8 @@ class MainWindow(QMainWindow):
                 self._refresh_ai()
 
         def progress(job):
+            if getattr(viewer, "run", None) is not run:
+                return
             if job.state == "paused":
                 retitle(name, "pause")
                 viewer.ai_note = "Document processing is paused. Resume it from Job status to use the AI tutor."

@@ -33,6 +33,17 @@ _BY_TYPE = {
 _ARXIV_ID = r"(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?"
 
 
+SOURCE = "source.url"              # next to a saved web page: the address it came from
+
+
+def source_of(path: str) -> Optional[str]:
+    """The address of a saved web page; None for the reader's own files."""
+    try:
+        return (Path(path).parent / SOURCE).read_text(encoding="utf-8").strip() or None
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
 class DownloadError(Exception):
     """A message that can be shown to the reader as it is."""
 
@@ -96,6 +107,8 @@ def download(text: str, folder: Path, max_mb: int, progress: Optional[Callable[[
     if target.is_dir():
         for file in sorted(target.iterdir()):
             if file.suffix.lower() in SUPPORTED:
+                if file.suffix.lower() == ".html" and not (target / SOURCE).exists():       # saved by an earlier version
+                    (target / SOURCE).write_text(url, encoding="utf-8")
                 return str(file)
 
     limit = max_mb * 1024 * 1024
@@ -138,6 +151,7 @@ def download(text: str, folder: Path, max_mb: int, progress: Optional[Callable[[
                 title, page = clean_page(part.read_bytes(), str(response.url), target, client,
                                          response.charset_encoding, cancel)
                 part.write_text(page, encoding="utf-8")
+                (target / SOURCE).write_text(str(response.url), encoding="utf-8")
                 name = (safe_title(title) or os.path.splitext(name)[0]) + ".html"
         final = target / name
         part.replace(final)                         # only a complete download gets a document's name

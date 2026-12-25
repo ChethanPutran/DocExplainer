@@ -9,6 +9,7 @@ What is planned and why. Change a document in the same branch as the code it des
 | D02 | [Research journey: what exists today](d02-research-audit.md) | What can be reused, what is missing |
 | D03 | [Research journey: design](d03-research-design.md) | Data, algorithms, API, screens |
 | D04 | [Explanation levels and feedback](d04-explanation-levels.md) | Level, background, what feedback does |
+| D05 | [Web pages](d05-web-pages.md) | Pages as in a browser, links inside the app |
 | - | [Issues](ISSUES.md) | Bugs, gaps and debt (`ISS-NNNN`) |
 
 Planned work that is not a defect is in [`TODO.md`](../../TODO.md).

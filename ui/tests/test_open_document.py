@@ -50,6 +50,7 @@ def env(qapp, monkeypatch):
                              config=UIConfig())
     window.config.indexing.mode = "as_read"
     window._index_mode = lambda path: mw.MainWindow._index_mode(window, path)
+    window._process = lambda *a: mw.MainWindow._process(window, *a)
     window._wants_graph = lambda path: mw.MainWindow._wants_graph(window, path)
     window._show_contents = lambda: None
     window._refresh_ai = lambda: mw.MainWindow._refresh_ai(window)       # the real gating logic, without the full window
