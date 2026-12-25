@@ -130,14 +130,8 @@ class MainWindow(QMainWindow):
         close = self.shortcut_manager.register_action("close_tab", "Ctrl+W", "Close current tab",
                                                       lambda: self._close_tab(self.tabs.currentIndex()), parent=self)
         self.addAction(close)                               # (an action works only where it was added)
-        # Open document shortcut
-        self.shortcut_manager.register_action(
-            "open_document",
-            "Ctrl+O",
-            "cOpen document",
-            self._open_document,
-            parent=self
-        )
+        self.addAction(self.shortcut_manager.register_action("open_document", "Ctrl+O", "Open document",
+                                                             lambda: self._open_document(), parent=self))
 
         for name, keys, text, how in (("zoom_in", "Ctrl++", "Zoom in", "zoom_in"),
                                       ("zoom_in_eq", "Ctrl+=", "Zoom in", "zoom_in"),

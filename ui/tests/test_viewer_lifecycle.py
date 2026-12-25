@@ -233,12 +233,16 @@ def test_a_long_pdf_draws_only_what_is_in_sight(app, tmp_path):
     assert list(viewer._clean) == [149]
 
 
-def test_ctrl_w_closes_the_tab_in_front(app, start, tmp_path):
+def test_ctrl_o_opens_and_ctrl_w_closes_the_tab_in_front(app, start, tmp_path):
     kept = {}
     register = lambda name, keys, text, call, parent=None: kept.setdefault(name, _action(keys, call, parent))      # noqa: E731
     app.main_window.shortcut_manager.register_action = register
-    app.main_window._setup_shortcuts()
-    w = app.main_window
+    w, asked = app.main_window, []
+    w._open_document = lambda: asked.append(1)
+    w._setup_shortcuts()
+    assert kept["open_document"] in w.actions()
+    kept["open_document"].trigger()
+    assert asked == [1]
     for n in "abc":
         w.open_document(make(tmp_path, f"{n}.txt"))
     w.tabs.setCurrentIndex(1)
