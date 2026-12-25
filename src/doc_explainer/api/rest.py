@@ -16,7 +16,7 @@ from .schemas import (IndexBody, LlmBody, LlmInfo, LlmModels,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, StructureOut, SummarizeBody,
 )
 from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, PaperBody, PaperChanges,
-                      PaperDetail, PaperGraph, PaperList, PaperOut, QueueBody, QueueOut, ResearchProgress, Status)
+                      PaperDetail, PaperGraph, PaperList, PaperOut, QueueBody, QueueOut, ReadingTimeBody, ResearchProgress, Status)
 from .service import DocumentApiService
 
 _USER_RE = re.compile(r"^[A-Za-z0-9_.@-]{1,64}$")
@@ -318,6 +318,10 @@ def build_rest_router() -> APIRouter:
     @router.patch("/research/papers/{paper_id}", response_model=PaperOut, tags=["research"])
     def research_update_paper(paper_id: str, body: PaperChanges, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
         return svc.research.update_paper(user, paper_id, body)
+
+    @router.post("/research/papers/{paper_id}/time", response_model=PaperOut, tags=["research"], summary="Add reading time; starts a waiting paper")
+    def research_add_reading_time(paper_id: str, body: ReadingTimeBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.add_reading_time(user, paper_id, body.seconds)
 
     @router.delete("/research/papers/{paper_id}", status_code=204, tags=["research"])
     def research_delete_paper(paper_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):

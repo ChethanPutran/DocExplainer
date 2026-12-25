@@ -34,6 +34,13 @@ def test_papers_dependencies_queue_and_collections(tmp_path, protocol):
     assert client.list_collections()[0].progress.percent == client.research_progress().percent == 50.0
     assert [p.id for p in client.research_papers(collection_id=c.id, status="understood")] == [a.id]
 
+    read = client.add_reading_time(b.id, 90)
+    assert (read.spent_minutes, read.status, read.readiness) == (1.5, "in_progress", "in_progress")
+    assert client.research_progress().weekly_minutes[-1] == 1.5
+    for wrong in (0, 4000):
+        with pytest.raises(sdk.InvalidRequestError):
+            client.add_reading_time(b.id, wrong)
+
     client.remove_dependency(b.id, a.id)
     client.delete_collection(c.id)
     client.delete_paper(a.id)

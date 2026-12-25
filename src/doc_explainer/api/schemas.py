@@ -646,6 +646,14 @@ class PaperChangesParams(PaperChanges, PaperIdParams):
     pass
 
 
+class ReadingTimeBody(_Request):
+    seconds: float = Field(gt=0, le=3600)                              # reported every minute or so, not once a day
+
+
+class ReadingTimeParams(ReadingTimeBody, PaperIdParams):
+    pass
+
+
 class DependencyIdParams(PaperIdParams):
     prerequisite_id: _Id
 

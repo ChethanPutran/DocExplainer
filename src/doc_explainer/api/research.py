@@ -67,6 +67,9 @@ class ResearchApi:
         changes = body.model_dump(exclude_none=True, include=set(PaperChanges.model_fields))
         return PaperOut.model_validate(self._guard(lambda: self._research.update_paper(user_id, paper_id, **changes)))
 
+    def add_reading_time(self, user_id: str, paper_id: str, seconds: float) -> PaperOut:
+        return PaperOut.model_validate(self._guard(lambda: self._research.add_reading_time(user_id, paper_id, seconds)))
+
     def delete_paper(self, user_id: str, paper_id: str) -> None:
         self._guard(lambda: self._research.delete_paper(user_id, paper_id))
 

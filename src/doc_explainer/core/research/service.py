@@ -217,6 +217,18 @@ class ResearchService:
             self.store.save_paper(user_id, paper)
             return self._paper_view(self._desk(user_id), paper_id)
 
+    def add_reading_time(self, user_id: str, paper_id: str, seconds: float) -> Dict[str, Any]:
+        """The reader has just read for so long. Reading a paper that waits, or was put aside, starts it."""
+        with self.store.transaction():
+            desk = self._desk(user_id)
+            self._known(desk, paper_id)
+            paper = desk.papers[paper_id]
+            self.store.add_session(user_id, ReadingSession(paper_id, self.clock() - seconds, seconds, paper.depth))
+            if paper.status in (Status.NOT_STARTED, Status.QUEUED, Status.PAUSED):
+                self._set(paper, "status", Status.IN_PROGRESS)
+                self.store.save_paper(user_id, paper)
+            return self._paper_view(self._desk(user_id), paper_id)
+
     def delete_paper(self, user_id: str, paper_id: str) -> None:
         with self.store.transaction():
             self._known(self._desk(user_id), paper_id)

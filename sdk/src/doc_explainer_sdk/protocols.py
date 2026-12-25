@@ -89,6 +89,7 @@ OPERATIONS: Dict[str, Operation] = {
     "add_paper": Operation("research.add_paper", "POST", "/v1/research/papers", body=("doc_id", "title", "authors", "year", "arxiv_id", "doi", "url", "pages", "status", "depth", "priority", "deadline")),
     "get_paper": Operation("research.paper", "GET", "/v1/research/papers/{paper_id}"),
     "update_paper": Operation("research.update_paper", "PATCH", "/v1/research/papers/{paper_id}", body=("title", "authors", "year", "arxiv_id", "doi", "url", "pages", "status", "depth", "priority", "deadline")),
+    "add_reading_time": Operation("research.add_reading_time", "POST", "/v1/research/papers/{paper_id}/time", body=("seconds",)),
     "delete_paper": Operation("research.delete_paper", "DELETE", "/v1/research/papers/{paper_id}"),
     "set_dependency": Operation("research.set_dependency", "PUT", "/v1/research/papers/{paper_id}/prerequisites/{prerequisite_id}", body=("strength", "state", "waived", "reason")),
     "remove_dependency": Operation("research.remove_dependency", "DELETE", "/v1/research/papers/{paper_id}/prerequisites/{prerequisite_id}"),

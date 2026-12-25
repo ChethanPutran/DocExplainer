@@ -21,7 +21,7 @@ from .schemas import (IndexParams, LlmBody, LlmModelsParams,
     LimitParams, RegisterParams, SectionAtParams, SectionParams, SummarizeParams,
 )
 from .schemas import (CollectionBody, CollectionChangesParams, CollectionIdParams, DependencyIdParams, DependencyParams, PaperBody,
-                      PaperChangesParams, PaperFilterParams, PaperGraphParams, PaperIdParams, QueueBody)
+                      PaperChangesParams, PaperFilterParams, PaperGraphParams, PaperIdParams, QueueBody, ReadingTimeParams)
 from .service import DocumentApiService
 
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL = -32700, -32600, -32601, -32602, -32603
@@ -89,6 +89,7 @@ METHODS: Dict[str, RpcMethod] = {
     "research.add_paper":   RpcMethod(PaperBody, lambda s, u, p: s.research.add_paper(u, p)),
     "research.paper":       RpcMethod(PaperIdParams, lambda s, u, p: s.research.paper(u, p.paper_id)),
     "research.update_paper": RpcMethod(PaperChangesParams, lambda s, u, p: s.research.update_paper(u, p.paper_id, p)),
+    "research.add_reading_time": RpcMethod(ReadingTimeParams, lambda s, u, p: s.research.add_reading_time(u, p.paper_id, p.seconds)),
     "research.delete_paper": RpcMethod(PaperIdParams, lambda s, u, p: (s.research.delete_paper(u, p.paper_id), Ack())[1]),
     "research.set_dependency": RpcMethod(DependencyParams, lambda s, u, p: s.research.set_dependency(u, p.paper_id, p.prerequisite_id, p)),
     "research.remove_dependency": RpcMethod(DependencyIdParams, lambda s, u, p: (

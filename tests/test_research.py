@@ -192,3 +192,14 @@ def test_the_readers_speed_changes_the_estimate_of_the_next_paper(research):
         research.store.add_session("u", ReadingSession(i, NOW, 15 * 60))
         research.update_paper("u", i, status=Status.READ.value)
     assert research.paper("u", ids[3])["paper"]["estimated_minutes"] == 15
+
+
+def test_reading_starts_a_waiting_paper_but_does_not_reopen_a_finished_one(research):
+    waiting, paused, finished = add(research, "A", "B", "C")
+    research.enqueue("u", [waiting])
+    research.update_paper("u", paused, status="paused")
+    research.update_paper("u", finished, status="read")
+    assert [research.add_reading_time("u", i, 60)["status"] for i in (waiting, paused, finished)] == ["in_progress", "in_progress", "read"]
+    assert research.queue("u")[0]["paper"]["id"] == waiting and research.progress("u")["spent_minutes"] == 3
+    with pytest.raises(ResearchError):
+        research.add_reading_time("someone else", waiting, 60)

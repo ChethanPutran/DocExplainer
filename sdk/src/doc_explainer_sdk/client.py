@@ -397,6 +397,10 @@ class DocExplainerClient(_Base):
         return m.Paper.model_validate(self._call("update_paper", paper_id=paper_id, title=title, authors=authors, year=year,
             arxiv_id=arxiv_id, doi=doi, url=url, pages=pages, status=status, depth=depth, priority=priority, deadline=deadline))
 
+    def add_reading_time(self, paper_id: str, seconds: float) -> m.Paper:
+        """The reader has just read for so long (up to an hour at a time). Starts a paper that was waiting."""
+        return m.Paper.model_validate(self._call("add_reading_time", paper_id=paper_id, seconds=seconds))
+
     def delete_paper(self, paper_id: str) -> None:
         """Forget a paper, its dependencies and its reading time. Its document stays."""
         self._call("delete_paper", paper_id=paper_id)
@@ -756,6 +760,10 @@ class AsyncDocExplainerClient(_Base):
         """Change what is given; an empty text clears a field."""
         return m.Paper.model_validate(await self._call("update_paper", paper_id=paper_id, title=title, authors=authors, year=year,
             arxiv_id=arxiv_id, doi=doi, url=url, pages=pages, status=status, depth=depth, priority=priority, deadline=deadline))
+
+    async def add_reading_time(self, paper_id: str, seconds: float) -> m.Paper:
+        """The reader has just read for so long (up to an hour at a time). Starts a paper that was waiting."""
+        return m.Paper.model_validate(await self._call("add_reading_time", paper_id=paper_id, seconds=seconds))
 
     async def delete_paper(self, paper_id: str) -> None:
         """Forget a paper, its dependencies and its reading time. Its document stays."""
