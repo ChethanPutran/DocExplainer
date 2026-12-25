@@ -6,8 +6,10 @@ import httpx
 import pytest
 from PySide6.QtCore import QMimeData, QPointF, Qt
 from PySide6.QtGui import QDropEvent
+from PySide6.QtTest import QTest
 
 from doc_explainer_ui.gui.utils.reading_clock import ReadingClock
+from doc_explainer_ui.gui.utils.url_download import DownloadError
 from doc_explainer_ui.gui.windows.research_window import CollectionDialog, PaperDialog, PickDialog, ResearchWindow, duration, time_of
 from test_service_actions import make_wm
 
@@ -187,6 +189,38 @@ def test_the_paper_form_checks_and_returns_what_changed(qapp):
     assert "name" in CollectionDialog().wrong()
 
 
+FOUND = {"title": "Attention Is All You Need", "authors": "Ashish Vaswani, Noam Shazeer", "year": 2017, "arxiv_id": "1706.03762", "doi": "",
+         "url": "https://arxiv.org/abs/1706.03762"}
+
+
+def test_a_pasted_link_fills_in_the_form(qapp):
+    form = PaperDialog([A])
+    asked = heard(form.details_wanted)
+    QTest.keyClicks(form.link, "https://arx")
+    assert not asked                                            # still typing
+    form.link.clear()
+    form.link._edited("")
+    qapp.clipboard().setText("https://arxiv.org/pdf/1706.03762v5")
+    form.link.paste()
+    assert asked == [("https://arxiv.org/pdf/1706.03762v5",)]
+    form.set_details("https://older.example/", dict(FOUND, title="Another paper"))
+    assert not form.title.text()
+    form.set_details(asked[0][0], FOUND)
+    assert not form.wrong() and {k: form.fields()[k] for k in FOUND} == FOUND
+    QTest.keyClick(form.link, Qt.Key.Key_Return)
+    assert len(asked) == 2 and form.result() == 0               # Enter looks the link up, it does not save
+    form.no_details(asked[1][0], "The site answered 404.")
+    assert "404" in form.link_note.text() and form.title.text()
+
+
+def test_details_of_a_known_paper_do_not_erase_what_the_page_leaves_out(qapp):
+    form = PaperDialog([A], {**B, "authors": "Gu, Dao", "year": 2023, "doi": "10.1/x"})
+    form.link.setText("https://site.example/p")
+    form.look_up.click()
+    form.set_details("https://site.example/p", {"title": "Mamba", "authors": "", "year": 0, "arxiv_id": "", "doi": "", "url": "https://site.example/p"})
+    assert form.fields()["authors"] == "Gu, Dao" and form.fields()["year"] == 2023 and form.fields()["doi"] == "10.1/x"
+
+
 def test_only_documents_that_are_not_papers_are_offered(qapp, monkeypatch):
     window = shown((dict(A, doc_id="d1"), B, C))
     offered, chosen = [], heard(window.documents_chosen)
@@ -273,6 +307,26 @@ def test_a_refused_change_is_explained_and_the_rest_is_shown(research, pump):
     window.paper_saved.emit("c", {"title": "New title"}, ["b"], [], False)
     assert pump(lambda: "circle" in window.status.text())
     assert window.papers and window.finished_bar.isHidden()
+
+
+def test_the_details_of_a_link_reach_the_open_form(research, pump, monkeypatch):
+    wm, _, _ = research
+    window = wm.research_window
+
+    def look(link):
+        if "bad" in link:
+            raise DownloadError("The site answered 404.")
+        return FOUND
+
+    monkeypatch.setattr("doc_explainer_ui.gui.managers.window_manager.paper_details", look)
+    form = window.paper_form = PaperDialog([])
+    form.details_wanted.connect(window.details_requested.emit)
+    form.link.given.emit("1706.03762")
+    assert pump(lambda: form.title.text() == "Attention Is All You Need")
+    form.link.given.emit("https://bad.example/")
+    assert pump(lambda: "404" in form.link_note.text())
+    window.paper_form = None
+    window.set_details("1706.03762", FOUND)                     # closed meanwhile: nothing happens
 
 
 def test_a_file_opened_for_a_paper_becomes_its_document(research, pump):

@@ -223,13 +223,54 @@ def _date_field(value: str) -> QLineEdit:
     return field
 
 
+class LinkField(QLineEdit):
+    """A link is looked up when it is pasted, or with Enter (which must not save the form)."""
+    given = Signal(str)
+
+    def __init__(self, value: str):
+        super().__init__(value)
+        self._length = len(value)
+        self.setPlaceholderText("Paste a link, an arXiv id or a DOI to fill in the rest")
+        self.textEdited.connect(self._edited)
+
+    def _edited(self, text: str) -> None:
+        pasted = len(text) - self._length > 5                   # typing adds one letter at a time
+        self._length = len(text)
+        if pasted:
+            self.given.emit(text.strip())
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if self.text().strip():
+                self.given.emit(self.text().strip())
+            return
+        super().keyPressEvent(event)
+
+
 class PaperDialog(_Form):
-    """Add a paper by title, or change one."""
+    """Add a paper by its link or title, or change one."""
+    details_wanted = Signal(str)                    # a link; the answer comes to ``set_details`` or ``no_details``
 
     def __init__(self, papers: Sequence[dict], paper: Optional[dict] = None, needs: Iterable[str] = (), parent=None):
         super().__init__("Edit paper" if paper else "Add a paper", parent)
         p = paper or {}
         self._before, self.is_new = set(needs), paper is None
+        self._doi, self._asked = p.get("doi", ""), ""
+        self.link, self.look_up = LinkField(p.get("url", "")), _flat("Get details", "Fill in title, authors and year from the paper's page")
+        self.look_up.setAutoDefault(False)
+        self.link_note = QLabel("")
+        self.link_note.setWordWrap(True)
+        self.link_note.setProperty("muted", True)
+        self.link_note.hide()
+        self.link.given.connect(self._look_up)
+        self.look_up.clicked.connect(lambda: self._look_up(self.link.text().strip()))
+        row = QWidget()                 # (addRow with a bare layout leaves it with two owners: a crash when the app ends)
+        link_row = QHBoxLayout(row)
+        link_row.setContentsMargins(0, 0, 0, 0)
+        link_row.addWidget(self.link, 1)
+        link_row.addWidget(self.look_up)
+        self.form.addRow("Link", row)
+        self.form.addRow("", self.link_note)
         self.title, self.authors = QLineEdit(p.get("title", "")), QLineEdit(p.get("authors", ""))
         self.arxiv = QLineEdit(p.get("arxiv_id", ""))
         self.arxiv.setPlaceholderText("1706.03762, or a link to it (optional)")
@@ -250,18 +291,52 @@ class PaperDialog(_Form):
             self.form.addRow(label, field)
         self.picker.setToolTip("Papers to read before this one")
 
+    def _note(self, text: str) -> None:
+        self.link_note.setText(text)
+        self.link_note.setVisible(bool(text))
+
+    def _look_up(self, link: str) -> None:
+        if link:
+            self._asked = link
+            self._note("Getting the details...")
+            self.details_wanted.emit(link)
+
+    def set_details(self, link: str, found: dict) -> None:
+        if link != self._asked:
+            return                                                  # another link was pasted meanwhile
+        for field, name in ((self.title, "title"), (self.authors, "authors"), (self.arxiv, "arxiv_id"), (self.link, "url")):
+            if found[name] or (self.is_new and field is not self.link):         # a known paper keeps what the page does not say
+                field.setText(found[name])
+        if found["year"] or self.is_new:
+            self.year.setValue(found["year"])
+        self._doi = found["doi"] or ("" if self.is_new else self._doi)
+        missing = [text for text, name in (("the authors", "authors"), ("the year", "year")) if not found[name]]
+        self._note("Filled in from the link." + (f" The page does not say {' or '.join(missing)}." if missing else " Check it, then save."))
+
+    def no_details(self, link: str, problem: str) -> None:
+        if link == self._asked:
+            self._note(problem)
+
     def wrong(self) -> str:
         if not self.title.text().strip():
-            return "Give the title of the paper."
+            return "Give the title of the paper, or paste its link."
+        link = self.link.text().strip()
+        if link and not self._url() and not _ARXIV.fullmatch(link):
+            return "The link must start with https://."
         if self.arxiv.text().strip() and not _ARXIV.search(self.arxiv.text()):
             return "That is not an arXiv id or link. An example is 1706.03762."
         return self.bad_date(self.deadline)
 
+    def _url(self) -> str:
+        link = self.link.text().strip()
+        return link if re.fullmatch(r"https?://\S+", link) else ""
+
     def fields(self) -> dict:
-        arxiv = _ARXIV.search(self.arxiv.text())
+        arxiv = _ARXIV.search(self.arxiv.text()) or _ARXIV.fullmatch(self.link.text().strip())
         return {"title": self.title.text().strip(), "authors": self.authors.text().strip(), "year": self.year.value(),
                 "arxiv_id": arxiv.group(1) if arxiv else "", "status": self.status.currentData(), "depth": self.depth.currentData(),
-                "priority": self.priority.currentData(), "deadline": self.deadline.text().strip()}
+                "priority": self.priority.currentData(), "deadline": self.deadline.text().strip(),
+                "url": self._url(), "doi": self._doi}
 
     def needs(self) -> tuple:
         """(prerequisites to add, prerequisites to remove)"""
@@ -395,6 +470,7 @@ class ResearchWindow(QDialog):
     library_requested = Signal()
     documents_chosen = Signal(list)                 # document ids
     paper_saved = Signal(str, dict, list, list, bool)   # paper id ("" = new), fields, prerequisites added, removed, put in the queue
+    details_requested = Signal(str)                 # a link typed into the paper form; see ``set_details``
     status_requested = Signal(str, str)
     delete_requested = Signal(str)
     enqueue_requested = Signal(list)
@@ -414,6 +490,7 @@ class ResearchWindow(QDialog):
         self.collections: List[dict] = []
         self.dependencies: List[dict] = []
         self._unlocked: List[dict] = []
+        self.paper_form: Optional[PaperDialog] = None           # while it is open
 
         self.finished_bar = QFrame()
         self.finished_bar.setObjectName("noteCard")
@@ -442,7 +519,7 @@ class ResearchWindow(QDialog):
         add_menu = QMenu(self)
         add_menu.addAction("The document in front").triggered.connect(lambda: self.add_front_document_requested.emit())
         add_menu.addAction("From the library...").triggered.connect(lambda: self.library_requested.emit())
-        add_menu.addAction("By title or arXiv id...").triggered.connect(lambda: self._edit_paper(None))
+        add_menu.addAction("By link, arXiv id or title...").triggered.connect(lambda: self._edit_paper(None))
         self.add_button = QPushButton("Add papers")
         self.add_button.setMenu(add_menu)
         self.status = QLabel("")
@@ -730,9 +807,17 @@ class ResearchWindow(QDialog):
 
     def _edit_paper(self, paper: Optional[dict]) -> None:
         needs = [d["prerequisite_id"] for d in self.dependencies if paper and d["paper_id"] == paper["id"] and d["state"] == "accepted"]
-        dialog = PaperDialog(list(self.papers.values()), paper, needs, self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
+        dialog = self.paper_form = PaperDialog(list(self.papers.values()), paper, needs, self)
+        dialog.details_wanted.connect(self.details_requested.emit)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        self.paper_form = None                                  # an answer that comes later is dropped
+        if accepted:
             self.paper_saved.emit(paper["id"] if paper else "", dialog.fields(), *dialog.needs(), dialog.is_new and dialog.queue.isChecked())
+
+    def set_details(self, link: str, found: Optional[dict], problem: str = "") -> None:
+        """The answer to ``details_requested``."""
+        if self.paper_form is not None:
+            self.paper_form.set_details(link, found) if found else self.paper_form.no_details(link, problem)
 
     def _sure(self, title: str, question: str) -> bool:
         return QMessageBox.question(self, title, question, QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,

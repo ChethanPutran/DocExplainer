@@ -15,6 +15,7 @@ from ..windows.jobs_window import JobStatusWindow
 from ..windows.library_window import LibraryWindow
 from ..windows.progress_window import ProgressWindow
 from ..windows.research_window import COMPLETED, ResearchWindow
+from ..utils.paper_link import paper_details
 from ..utils.reading_clock import ReadingClock
 from ..utils.recent_files import RecentFiles
 from ..utils.url_download import download
@@ -337,6 +338,7 @@ class WindowManager:
             w.library_requested.connect(self._choose_library_papers)
             w.documents_chosen.connect(lambda ids: self._research("Adding the papers", lambda: c.enqueue([c.add_paper(doc_id=i).id for i in ids])))
             w.paper_saved.connect(self.save_paper)
+            w.details_requested.connect(self._find_paper_details)
             w.status_requested.connect(lambda i, status: self.save_paper(i, {"status": status}))
             w.delete_requested.connect(lambda i: self._research("Removing the paper", lambda: c.delete_paper(i)))
             w.enqueue_requested.connect(lambda ids: self._research("Changing the queue", lambda: c.enqueue(ids)))
@@ -404,6 +406,11 @@ class WindowManager:
                                                                  and before[p["id"]].readiness == "blocked"])
 
         self._research("Saving the paper", call, then if self.research_window is not None else None)
+
+    def _find_paper_details(self, link: str) -> None:
+        window = self.research_window
+        self._bg.run(lambda emit, cancel: paper_details(link), on_done=lambda found: window.set_details(link, found),
+                     on_error=lambda e: window.set_details(link, None, str(e)))
 
     def add_front_document(self) -> None:
         doc_id = self.main_window._current_doc_id()

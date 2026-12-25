@@ -33,6 +33,8 @@ Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](doc
 - [x] **T15** A collection as a queue of its own: recommended order, warnings, topic selector on the queue (R7, R8). Done when: ordering one
   topic leaves the others in place.
 
+- [x] **T16** Add a paper by its link: details filled in from the page. Done when: arXiv, DOI and common paper sites work; failures are explained.
+
 ### Phase 4: graph, progress, roadmap
 - [ ] **T11** Graph tab with editing (R5, R6). Done when: states visible without relying on colour; cycle attempt explained.
 - [x] **T12** Progress tab (R11). Done when: matches backend figures.

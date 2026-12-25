@@ -85,6 +85,8 @@ delete, papers, roadmap), `concepts/known`, `progress`. Existing endpoints do no
 - **One queue for each topic** (built 2026-12-26): there is no second kind of queue. A collection has its own order (`paper_ids`), the
   `recommended_order` and `read_first` (what stands before its prerequisite), both computed when read. The queue tab can show the part that
   belongs to one collection; ordering that part moves its papers among their own places, so other topics stay where they are.
+- **Adding a paper by its link** (built 2026-12-26, `utils/paper_link.py`): title, authors and year come from the `citation_...` tags of the
+  page the reader gave, or from doi.org for a DOI. Nothing else is asked, and nothing is saved before the reader presses Save.
 - **Collections**, **Progress**: table and chart patterns from `LibraryWindow` and `ProgressWindow`.
 - **Graph**: `QGraphicsView`, columns by depth, colour plus label for state; click for details, drag between nodes to add a dependency.
 
