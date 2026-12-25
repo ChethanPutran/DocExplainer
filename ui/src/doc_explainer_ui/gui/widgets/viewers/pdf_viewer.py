@@ -1,6 +1,5 @@
 import math
 import os
-from dataclasses import replace
 from typing import Optional
 
 import pymupdf as fitz
@@ -217,13 +216,6 @@ class PDFViewer(Highlights, DocumentViewer):
     def _before_restore(self, state) -> None:
         self.unlocked, self._unlocking, self.doc_id, self.current_page = state.unlocked, state.unlocking, state.doc_id, state.page
         self.current_zoom, self.zoom = state.zoom, self._points_to_pixels(state.zoom)
-
-    def restore(self, state) -> bool:
-        return super().restore(replace(state, zoom=1.0)) and self._keep_zoom(state.zoom)        # (drawn with its zoom already)
-
-    def _keep_zoom(self, zoom: float) -> bool:
-        self.current_zoom = zoom
-        return True
 
     def clear_find(self) -> None:
         self._find_key, self._hits = None, []

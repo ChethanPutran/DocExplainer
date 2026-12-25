@@ -381,7 +381,12 @@ class MainWindow(QMainWindow):
             self.contents.set_viewer(viewer)
         load = getattr(self.window_manager, "load_sections", None)
         if load and hasattr(viewer, "set_sections") and viewer.doc_id and not viewer.outline():
-            load(viewer.doc_id, viewer.set_sections)
+            tab = viewer.tab                                # (the viewer can be put away before the answer comes)
+
+            def show(sections, d=viewer.doc_id):
+                if tab is not None and hasattr(tab.widget, "set_sections") and tab.widget.doc_id == d:
+                    tab.widget.set_sections(sections)
+            load(viewer.doc_id, show)
 
     def _start_snip(self):
         viewer = self.tabs.currentWidget()
@@ -680,8 +685,16 @@ class MainWindow(QMainWindow):
                     self.statusBar().showMessage(f"“{os.path.basename(path)}” is already open: this is its tab.", 8000)
                     if viewer.doc_id:                                    # who asked may wait for the document (a paper of the research list)
                         self.signals.document_opened.emit(viewer.doc_id, path)
+                    elif viewer.tab_state in ("warning", "cancelled"):   # opening it again is how to retry
+                        self._retry(self.tabs.widget(i), path)
                 return True
         return False
+
+    def _retry(self, viewer, path: str) -> None:
+        viewer.tab_state, viewer.ai_note = "wait", ""
+        self.tabs.setTabIcon(self.tabs.indexOf(viewer), icon("wait"))
+        self._refresh_ai()
+        self._process(viewer, path, os.path.basename(path), self._wants_graph(path), False)
 
     def _left_page(self, viewer) -> None:
         """A link was followed: until the new page is processed, nothing on the right belongs to it."""
@@ -703,22 +716,26 @@ class MainWindow(QMainWindow):
             except RuntimeError:
                 return False
 
+        def saved():
+            if viewer.saving == url:                         # (else the reader is on yet another page, still being fetched)
+                viewer.saving = ""
+
         def done(path: str):
-            viewer.saving = False
+            saved()
             if still_there():
                 viewer.set_copy(path)
                 self.remember_tabs()
                 self._process(viewer, path, os.path.basename(path), False, True)    # a graph for each link would cost too much
 
         def failed(error: BaseException):
-            viewer.saving = False
+            saved()
             if still_there():
                 viewer.ai_note = f"You can read this page, but the AI tutor cannot: {error}"
                 self.tabs.setTabIcon(self.tabs.indexOf(viewer), icon("warning", ALERT))
                 if self.tabs.currentWidget() is viewer:
                     self._refresh_ai()
 
-        viewer.saving = True                                 # its tab is not put away while the page has no copy
+        viewer.saving = url                                  # its tab is not put away while the page has no copy
         self.window_manager.download_document_async(url, on_done=done, on_error=failed)
 
     def _process(self, viewer, path: str, name: str, build_graph: bool, quiet: bool) -> None:

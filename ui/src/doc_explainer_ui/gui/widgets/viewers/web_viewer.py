@@ -200,8 +200,9 @@ class WebViewer(Highlights, DocumentViewer):
         self._y, self._height, self._selected_y = 0.0, 0.0, None
         self._url = ""                   # the page on screen
         self._loaded = self._offline = False
-        self.saving = False              # the window is fetching the copy of the page on screen
+        self.saving = ""                 # the address of which the window is fetching the copy
         self._wanted_section = ""
+        self._wanted_url = ""         # the page to show instead of the one that was copied
         super().__init__(parent, signals)
 
     # ------------------------------------------------------------------ the widget
@@ -272,6 +273,9 @@ class WebViewer(Highlights, DocumentViewer):
         url = source_of(path)
         if not url:
             return False
+        wanted, self._wanted_url = self._wanted_url, ""
+        if wanted and wanted != _plain(QUrl(url)):
+            url = wanted
         self._url = _plain(QUrl(url))
         self.set_copy(path)
         self.page.load(QUrl(url))
@@ -286,17 +290,19 @@ class WebViewer(Highlights, DocumentViewer):
     def address_on_screen(self) -> str:
         return self._url
 
+    def _before_restore(self, state) -> None:
+        self._wanted_url = state.url
+
     def restore(self, state) -> bool:
         if not super().restore(state):
             return False
-        if state.url and state.url != self._url:           # the reader was on another page, of which there is no copy
-            self._url, self._highlights, self._store = state.url, [], None
-            self.page.load(QUrl(state.url))
-        return True
+        if state.run is None and self._url != _plain(QUrl(source_of(state.path))):
+            self._highlights, self._store = [], None       # the reader was on another page, of which there is no copy
+        return True                                        # (with a ``run`` the site only moved the page: the copy is of this one)
 
     @property
     def busy(self) -> bool:
-        return self.saving or self._stay.isActive()
+        return bool(self.saving) or self._stay.isActive()
 
     def suspend(self) -> None:
         self._watch.stop()

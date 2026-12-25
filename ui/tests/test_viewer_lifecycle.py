@@ -1,4 +1,6 @@
 """Only a few viewers are in memory; the other tabs remember where the reader was and are built again when looked at."""
+from types import SimpleNamespace
+
 import pymupdf
 import pytest
 import shiboken6
@@ -69,6 +71,7 @@ def test_a_pdf_comes_back_as_it_was(app, tmp_path):
     viewer.set_doc_id("d1")
     w.pump()
     viewer.zoom_to(1.5)
+    zoom = viewer.zoom
     w.pump()
     viewer.go_to_place((12, 200.0))
     viewer.select(11, 0, 2)
@@ -82,7 +85,7 @@ def test_a_pdf_comes_back_as_it_was(app, tmp_path):
     back = w.tabs.widget(0)
     assert isinstance(back, PDFViewer) and back is not viewer and w.contents.viewer is back
     w.pump()
-    assert back.current_zoom == 1.5 and back.doc_id == "d1" and back.get_current_page() == 12
+    assert back.current_zoom == 1.5 and back.zoom == zoom and back.doc_id == "d1" and back.get_current_page() == 12
     assert back.place()[0] == before[0] and back.place()[1] == pytest.approx(before[1], abs=3)
     assert [h["color"] for h in back.highlights()] == ["green"] and 11 in back._clean
 
@@ -171,8 +174,29 @@ def test_a_document_that_cannot_be_opened_again_says_so_and_can_be_tried_again(a
     tab = w.tabs.widget(0)
     assert asleep(w)[0] and tab.again.isVisible() and "not there" in tab.problem.text() and names(app)[0] == "a.txt"
     (tmp_path / "away.txt").rename(tmp_path / "a.txt")
+    tab.resume_at = (900,)
     tab.again.click()
-    assert not asleep(w)[0]
+    back = w.tabs.widget(0)
+    assert not asleep(w)[0] and w.contents.viewer is back
+    w.pump(0.6)
+    assert back.resume_at is None and back.place()[0] > 100         # and the reader is where they were
+
+
+def test_headings_that_arrive_late_go_to_the_viewer_that_is_there_now(app, tmp_path):
+    w, waiting = app.main_window, []
+    app.load_sections = lambda d, done: waiting.append(done)
+    w.open_document(make(tmp_path, "a.pdf"))
+    w.tabs.widget(0).set_doc_id("d1")
+    w._show_contents()
+    for n in "bc":
+        w.open_document(make(tmp_path, f"{n}.txt"))
+    w.lifecycle.trim()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    found = [SimpleNamespace(title="Found", depth=1, page_start=1)]
+    waiting[0](found)                                               # asleep: nobody needs them
+    w.tabs.setCurrentIndex(0)
+    waiting[0](found)
+    assert [i.title for i in w.tabs.widget(0).outline()] == ["Found"]
 
 
 def test_only_the_tab_in_front_is_built_at_the_next_start(app, start, tmp_path):

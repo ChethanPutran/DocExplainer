@@ -161,3 +161,18 @@ def test_a_document_that_is_open_is_not_opened_twice(start, files, pump):
     w._close_tab(0)
     w.open_document(book)
     assert names(wm) == ["notes.txt", "book.pdf"]                                        # closed: it opens again
+
+
+def test_opening_a_document_again_retries_one_that_was_not_processed(start, files):
+    wm = start()
+    w, calls, notes = wm.main_window, [], str(files / "notes.txt")
+    wm.register_document_async = lambda p, **k: calls.append(k)
+    w.open_document(notes)
+    w.open_document(notes)
+    assert len(calls) == 1                                                               # still being processed
+    for n, end in enumerate((lambda k: k["on_cancelled"](), lambda k: k["on_error"]("The service is down")), 2):
+        end(calls[-1])
+        w.open_document(notes)
+        assert len(calls) == n and w.tabs.count() == 1 and w.tabs.widget(0).tab_state == "wait"
+    calls[-1]["on_done"]("d1")
+    assert w.tabs.widget(0).doc_id == "d1"

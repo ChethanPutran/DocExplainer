@@ -132,8 +132,9 @@ class BaseDocumentViewer(BaseWidget):
         self._before_restore(state)
         if not self.load(state.path):
             return False
+        drawn = self.current_zoom
         self._take(state)
-        if abs(state.zoom - 1.0) > 1e-6:
+        if abs(state.zoom - drawn) > 1e-6:
             self.set_zoom(state.zoom)
         return True
 

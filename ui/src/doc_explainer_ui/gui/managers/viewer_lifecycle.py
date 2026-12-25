@@ -64,7 +64,7 @@ class ViewerLifecycle(QObject):
 
     def sleeping(self, state: ViewerState) -> SleepingTab:
         tab = SleepingTab(state, self._signals)
-        tab.wake_requested.connect(lambda: self.activate(self.tabs.currentIndex()))
+        tab.wake_requested.connect(lambda: self.tabs.currentChanged.emit(self.tabs.currentIndex()))     # as if it had just been chosen
         return tab
 
     def activate(self, index: int) -> None:
