@@ -15,7 +15,7 @@ from pydantic import BaseModel, ValidationError
 from .errors import ServiceError
 from .rest import authorize, current_user, get_service
 from .schemas import (IndexParams, LlmBody, LlmModelsParams, 
-    Ack, ChatParams, NoteEditParams, NoteIdParams, NoteParams, SessionCreateParams, SessionIdParams, SessionRenameParams,
+    Ack, ChatParams, NoteEditParams, NoteIdParams, NoteParams, SessionCreateParams, SessionExportParams, SessionIdParams, SessionRenameParams, TimeZoneParams,
     AnswerParams, AskParams, ConceptParams, ContextParams, DiagnosticParams, DocIdParams, ExplainParams, FeedbackParams,
     JobIdParams, KnowledgeParams, LearningPathParams, NoParams, PrerequisiteParams, ProgressParams, QuizParams, RecommendParams,
     LimitParams, RegisterParams, SectionAtParams, SectionParams, SummarizeParams,
@@ -70,7 +70,7 @@ METHODS: Dict[str, RpcMethod] = {
     "document.delete_knowledge": RpcMethod(DocIdParams, lambda s, u, p: (s.delete_knowledge(u, p.doc_id), Ack())[1]),
     "learner.review":       RpcMethod(LimitParams, lambda s, u, p: s.learning.review(u, p.doc_id, p.limit)),
     "learner.history":      RpcMethod(LimitParams, lambda s, u, p: s.learning.history(u, p.doc_id, p.limit)),
-    "session.export":       RpcMethod(SessionIdParams, lambda s, u, p: s.export_session(u, p.doc_id, p.session_id)),
+    "session.export":       RpcMethod(SessionExportParams, lambda s, u, p: s.export_session(u, p.doc_id, p.session_id, p.time_zone)),
     "document.structure":   RpcMethod(DocIdParams, lambda s, u, p: s.learning.structure(u, p.doc_id)),
     "document.knowledge":   RpcMethod(KnowledgeParams, lambda s, u, p: s.learning.knowledge(u, p.doc_id, p.upto)),
     "document.section_knowledge": RpcMethod(SectionParams, lambda s, u, p: s.learning.section_knowledge(u, p.doc_id, p.section_id)),
@@ -99,11 +99,11 @@ METHODS: Dict[str, RpcMethod] = {
     "research.enqueue":     RpcMethod(QueueBody, lambda s, u, p: s.research.enqueue(u, p.paper_ids)),
     "research.reorder":     RpcMethod(QueueBody, lambda s, u, p: s.research.reorder(u, p.paper_ids)),
     "research.dequeue":     RpcMethod(PaperIdParams, lambda s, u, p: s.research.dequeue(u, p.paper_id)),
-    "research.collections": RpcMethod(NoParams, lambda s, u, p: s.research.collections(u)),
+    "research.collections": RpcMethod(TimeZoneParams, lambda s, u, p: s.research.collections(u, p.time_zone)),
     "research.add_collection": RpcMethod(CollectionBody, lambda s, u, p: s.research.add_collection(u, p)),
     "research.update_collection": RpcMethod(CollectionChangesParams, lambda s, u, p: s.research.update_collection(u, p.collection_id, p)),
     "research.delete_collection": RpcMethod(CollectionIdParams, lambda s, u, p: (s.research.delete_collection(u, p.collection_id), Ack())[1]),
-    "research.progress":    RpcMethod(NoParams, lambda s, u, p: s.research.progress(u)),
+    "research.progress":    RpcMethod(TimeZoneParams, lambda s, u, p: s.research.progress(u, p.time_zone)),
 }
 
 

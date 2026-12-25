@@ -31,6 +31,9 @@ def test_papers_dependencies_queue_and_collections(tmp_path, protocol):
     done = client.update_paper(a.id, status="understood", deadline="")
     assert done.readiness == "completed" and client.get_paper(b.id).paper.readiness == "ready"
     assert [q.paper.id for q in client.reading_queue()] == [b.id] and client.dequeue(b.id) == []
+    assert client.list_collections("Asia/Kolkata")[0].progress.total == client.research_progress("Asia/Kolkata").total == 2
+    with pytest.raises(sdk.InvalidRequestError, match="no time zone"):
+        client.research_progress("Mars/Base")
     assert client.list_collections()[0].recommended_order == [a.id, b.id] and client.list_collections()[0].read_first == {}
     assert client.list_collections()[0].progress.percent == client.research_progress().percent == 50.0
     assert [p.id for p in client.research_papers(collection_id=c.id, status="understood")] == [a.id]

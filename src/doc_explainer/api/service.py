@@ -39,6 +39,7 @@ from .jobs import CANCELLED, FAILED, PAUSED, QUEUED, RUNNING, SUCCEEDED, JobStor
 from .learning import LearningApi
 from .llm_settings import LlmSettings
 from .research import ResearchApi
+from .time_zone import zone_of
 from .schemas import (AskBody, ChatBody, ChatResult, ContextOut, DocumentInfo, DocumentList, ExplainBody, ExplanationOut, ExportOut,
                       ExplanationResult, Health, JobError, JobInfo, JobList, MessageOut, NoteOut, SectionRef, SessionDetail,
                       SessionList, SessionOut, SummarizeBody)
@@ -452,14 +453,14 @@ class DocumentApiService:
         self._guard(lambda: self._sys.tracker.forget(user_id, doc_id))
         self._registry.add(doc_id, {**rec, "knowledge": "none", "knowledge_error": "", "concepts": 0, "build_graph": False})
 
-    def export_session(self, user_id: str, doc_id: str, session_id: str) -> ExportOut:
+    def export_session(self, user_id: str, doc_id: str, session_id: str, time_zone: Optional[str] = None) -> ExportOut:
         """The conversation and its notes as one Markdown document."""
         import datetime as dt
-        rec = self._owned(user_id, doc_id)
+        zone, rec = zone_of(time_zone), self._owned(user_id, doc_id)
         detail = self.get_session(user_id, doc_id, session_id)
 
         def when(ts: float) -> str:
-            return dt.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")
+            return dt.datetime.fromtimestamp(ts, zone).strftime("%Y-%m-%d %H:%M")
         title = detail.session.title or "Conversation"
         lines = [f"# {title}", "", f"*Document: {rec.get('title') or rec.get('filename', '')}*", ""]
         for m in detail.messages:

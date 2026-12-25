@@ -15,6 +15,7 @@ from ..windows.jobs_window import JobStatusWindow
 from ..windows.library_window import LibraryWindow
 from ..windows.progress_window import ProgressWindow
 from ..windows.research_window import COMPLETED, ResearchWindow
+from ..utils import clock
 from ..utils.paper_link import paper_details
 from ..utils.reading_clock import ReadingClock
 from ..utils.recent_files import RecentFiles
@@ -70,6 +71,7 @@ class WindowManager:
         self.settings_window: Optional[SettingsWindow] = None
         self.about_window: Optional[AboutWindow] = None
         
+        clock.set_zone(config.time.zone)
         self.recents = RecentFiles(Path.home() / '.doc_explainer' / 'recent.json', config.documents.max_recent_files)
         self.library_window: Optional[LibraryWindow] = None
         self.progress_window: Optional[ProgressWindow] = None
@@ -233,7 +235,7 @@ class WindowManager:
             except OSError as e:
                 self._notify_error("Saving the conversation", e)
 
-        self._bg.run(lambda emit, cancel: self.client.export_session(d, session), on_done=done,
+        self._bg.run(lambda emit, cancel: self.client.export_session(d, session, clock.zone_name()), on_done=done,
                      on_error=lambda e: self._notify_error("Exporting the conversation", e))
 
     # ------------------------------------------------------------------ library
@@ -366,7 +368,7 @@ class WindowManager:
             graph = self.client.paper_graph()
             shown = ([p.model_dump(mode="json") for p in graph.papers], [d.model_dump(mode="json") for d in graph.dependencies],
                      [q.model_dump(mode="json") for q in self.client.reading_queue()],
-                     [c.model_dump(mode="json") for c in self.client.list_collections()], self.client.research_progress().model_dump(mode="json"))
+                     [c.model_dump(mode="json") for c in self.client.list_collections(clock.zone_name())], self.client.research_progress(clock.zone_name()).model_dump(mode="json"))
             return result, problem, shown
 
         def failed(e):
@@ -1113,10 +1115,21 @@ class WindowManager:
         self.settings_window = SettingsWindow(self.config, self.theme_manager, self.main_window,   # fresh: current values
                                               client=self.client)
         self.settings_window.setModal(True)
+        self.settings_window.accepted.connect(self._apply_time_zone)
         
         self.settings_window.show()
         self.settings_window.raise_()
     
+    def _apply_time_zone(self) -> None:
+        """The times on screen follow the setting at once."""
+        if clock.zone_name() == (self.config.time.zone if self.config.time.zone != clock.AUTO else clock.computer_zone()):
+            return
+        clock.set_zone(self.config.time.zone)
+        self.main_window.sidebar.chat_panel.show_times()
+        for window, refresh in ((self.library_window, self.refresh_library), (self.research_window, self.refresh_research)):
+            if window is not None and window.isVisible():
+                refresh()
+
     def show_about(self):
         """Show about window"""
         if not self.about_window:

@@ -11,6 +11,7 @@ from doc_explainer.core.research import difficulty
 from .errors import ServiceError
 from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, PaperBody, PaperChanges,
                       PaperDetail, PaperGraph, PaperList, PaperOut, QueueOut, ResearchProgress)
+from .time_zone import zone_of
 
 _REFERENCES = re.compile(r"^\W*(?:\d+\W+)?(?:references|bibliography)\W*$", re.I)
 _FILE_ID = re.compile(r"(?<!\d)(\d{4}\.\d{4,5})(?:v\d+)?(?!\d)")
@@ -98,8 +99,8 @@ class ResearchApi:
         return QueueOut(items=self._guard(lambda: self._research.dequeue(user_id, paper_id)))
 
     # ------------------------------------------------------------------ collections and progress
-    def collections(self, user_id: str) -> CollectionList:
-        return CollectionList(collections=self._guard(lambda: self._research.collections(user_id)))
+    def collections(self, user_id: str, time_zone: Optional[str] = None) -> CollectionList:
+        return CollectionList(collections=self._guard(lambda: self._research.collections(user_id, zone_of(time_zone))))
 
     def add_collection(self, user_id: str, body: CollectionBody) -> CollectionOut:
         return CollectionOut.model_validate(self._guard(lambda: self._research.add_collection(user_id, **body.model_dump())))
@@ -111,5 +112,5 @@ class ResearchApi:
     def delete_collection(self, user_id: str, collection_id: str) -> None:
         self._guard(lambda: self._research.delete_collection(user_id, collection_id))
 
-    def progress(self, user_id: str) -> ResearchProgress:
-        return ResearchProgress.model_validate(self._guard(lambda: self._research.progress(user_id)))
+    def progress(self, user_id: str, time_zone: Optional[str] = None) -> ResearchProgress:
+        return ResearchProgress.model_validate(self._guard(lambda: self._research.progress(user_id, zone_of(time_zone))))

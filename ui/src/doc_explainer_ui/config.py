@@ -100,6 +100,11 @@ class SidebarConfig:
 
 
 @dataclass
+class TimeConfig:
+    zone: str = _D["time"]["zone"]                             # auto | Asia/Kolkata | ...
+
+
+@dataclass
 class VoiceConfig:
     enabled: bool = _D["voice"]["enabled"]
     input_device: str = _D["voice"]["input_device"]
@@ -172,7 +177,7 @@ class ServerConfig:
     user_id: str = _D["server"]["user_id"]
 
 
-_SECTIONS = {"window": WindowConfig, "theme": ThemeConfig, "sidebar": SidebarConfig, "voice": VoiceConfig,
+_SECTIONS = {"window": WindowConfig, "theme": ThemeConfig, "sidebar": SidebarConfig, "time": TimeConfig, "voice": VoiceConfig,
              "documents": DocumentConfig, "indexing": IndexingConfig, "explanation": ExplanationConfig, "cache": CacheConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "system": SystemConfig,
              "server": ServerConfig}
 
@@ -182,6 +187,7 @@ class UIConfig:
     window: WindowConfig = field(default_factory=WindowConfig)
     theme: ThemeConfig = field(default_factory=ThemeConfig)
     sidebar: SidebarConfig = field(default_factory=SidebarConfig)
+    time: TimeConfig = field(default_factory=TimeConfig)
     voice: VoiceConfig = field(default_factory=VoiceConfig)
     documents: DocumentConfig = field(default_factory=DocumentConfig)
     indexing: IndexingConfig = field(default_factory=IndexingConfig)

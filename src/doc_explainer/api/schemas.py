@@ -274,6 +274,14 @@ class NoParams(_Request):
     pass
 
 
+class TimeZoneParams(_Request):
+    time_zone: Optional[str] = Field(default=None, max_length=64)      # such as Asia/Kolkata; the server's when left out
+
+
+class SessionExportParams(SessionIdParams, TimeZoneParams):
+    pass
+
+
 # ----------------------------------------------------------------------------- responses
 class ExplanationStyleOut(_Response):
     level: str

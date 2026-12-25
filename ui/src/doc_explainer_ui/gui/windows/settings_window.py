@@ -5,9 +5,10 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 from PySide6.QtCore import Qt
 
+from ..utils import clock
 from ..utils.background import Background
 from ..widgets.common.model_table import ModelTable, price
 from ..widgets.voice.audio_devices import microphones
@@ -222,6 +223,21 @@ class SettingsWindow(QDialog):
         self.open_last = QCheckBox("Reopen the documents that were open")
         self.open_last.setChecked(c.startup.open_last_docs)
 
+        self.time_zone = QComboBox()
+        self.time_zone.addItem(f"The computer's ({clock.computer_zone()})", clock.AUTO)
+        for name in clock.zones():
+            self.time_zone.addItem(f"{name.replace('_', ' ')} ({clock.offset(name)})", name)
+        if self.time_zone.findData(c.time.zone) < 0 and clock.is_zone(c.time.zone):
+            self.time_zone.addItem(c.time.zone, c.time.zone)
+        self.time_zone.setCurrentIndex(max(0, self.time_zone.findData(c.time.zone)))
+        self.time_zone.setEditable(True)                 # hundreds of them: type a part of the name
+        self.time_zone.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.time_zone.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+        self.time_zone.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        self.time_zone.lineEdit().editingFinished.connect(
+            lambda: self.time_zone.setEditText(self.time_zone.itemText(self.time_zone.currentIndex())))      # never half a name
+        self.time_zone.setToolTip("Every time in the app is shown in this time zone. Type a city to find it.")
+
         self.voice_enabled = QCheckBox("Enable voice input")
         self.voice_enabled.setChecked(c.voice.enabled)
         self.microphone = QComboBox()
@@ -281,7 +297,7 @@ class SettingsWindow(QDialog):
         self.user_id.setPlaceholderText("empty = the server's default user")
 
         tabs = QTabWidget()
-        tabs.addTab(_page(("Theme", self.theme), ("Font size", self.font_size), ("", self.sidebar_visible),
+        tabs.addTab(_page(("Theme", self.theme), ("Font size", self.font_size), ("Time zone", self.time_zone), ("", self.sidebar_visible),
                           ("Default zoom", self.default_zoom), ("Recent files", self.max_recent), ("", self.open_last)), "General")
         tabs.addTab(_page(("", self.voice_enabled), ("Microphone", self.microphone), ("Speech model", self.whisper), ("", self.preload),
                           ("Unload when idle", self.idle_unload), ("", self.tts_enabled),
@@ -316,6 +332,7 @@ class SettingsWindow(QDialog):
         c.theme.name, c.theme.font_size = self.theme.currentText(), self.font_size.value()
         c.sidebar.visible = self.sidebar_visible.isChecked()
         c.documents.default_zoom, c.documents.max_recent_files = self.default_zoom.value(), self.max_recent.value()
+        c.time.zone = self.time_zone.currentData()
         c.startup.open_last_docs = self.open_last.isChecked()
         c.voice.enabled, c.voice.whisper_model = self.voice_enabled.isChecked(), self.whisper.currentText()
         c.voice.preload_model, c.voice.model_idle_unload_s = self.preload.isChecked(), float(self.idle_unload.value())

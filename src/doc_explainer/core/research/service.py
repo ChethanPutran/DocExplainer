@@ -348,17 +348,17 @@ class ResearchService:
             return self.queue(user_id)
 
     # ------------------------------------------------------------------ collections and progress
-    def _progress(self, desk: _Desk, papers: Sequence[Paper]) -> Dict[str, Any]:
-        return asdict(summarize(papers, desk.readiness, desk.minutes, desk.sessions, desk.sessions, self.clock()))
+    def _progress(self, desk: _Desk, papers: Sequence[Paper], zone: Optional[dt.tzinfo] = None) -> Dict[str, Any]:
+        return asdict(summarize(papers, desk.readiness, desk.minutes, desk.sessions, desk.sessions, self.clock(), zone))
 
-    def _collection_view(self, desk: _Desk, c: Collection) -> Dict[str, Any]:
+    def _collection_view(self, desk: _Desk, c: Collection, zone: Optional[dt.tzinfo] = None) -> Dict[str, Any]:
         ids = desk.members.get(c.id, [])
         return {**asdict(c), "paper_ids": ids, "recommended_order": graph.reading_order(ids, desk.needs, desk.order_key),
-                "read_first": self._too_early(desk, ids), "progress": self._progress(desk, [desk.papers[i] for i in ids])}
+                "read_first": self._too_early(desk, ids), "progress": self._progress(desk, [desk.papers[i] for i in ids], zone)}
 
-    def collections(self, user_id: str) -> List[Dict[str, Any]]:
+    def collections(self, user_id: str, zone: Optional[dt.tzinfo] = None) -> List[Dict[str, Any]]:
         desk = self._desk(user_id)
-        return [self._collection_view(desk, c) for c in desk.collections]
+        return [self._collection_view(desk, c, zone) for c in desk.collections]
 
     def add_collection(self, user_id: str, name: str, **details: Any) -> Dict[str, Any]:
         given = _cleaned({"name": name, **details}, _COLLECTION_FIELDS)
@@ -387,7 +387,7 @@ class ResearchService:
             self._collection_of(self._desk(user_id), collection_id)
             self.store.delete_collection(user_id, collection_id)
 
-    def progress(self, user_id: str) -> Dict[str, Any]:
+    def progress(self, user_id: str, zone: Optional[dt.tzinfo] = None) -> Dict[str, Any]:
         """Over all papers. One that is in several collections counts once."""
         desk = self._desk(user_id)
-        return self._progress(desk, list(desk.papers.values()))
+        return self._progress(desk, list(desk.papers.values()), zone)

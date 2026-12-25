@@ -218,3 +218,18 @@ def test_reading_starts_a_waiting_paper_but_does_not_reopen_a_finished_one(resea
     assert research.queue("u")[0]["paper"]["id"] == waiting and research.progress("u")["spent_minutes"] == 3
     with pytest.raises(ResearchError):
         research.add_reading_time("someone else", waiting, 60)
+
+
+def test_a_week_begins_when_it_does_for_the_reader(tmp_path):
+    from zoneinfo import ZoneInfo
+    monday_in_india = dt.datetime(2026, 12, 27, 19, 0, tzinfo=dt.timezone.utc).timestamp()          # 00:30 on the 28th there
+    now = [monday_in_india - 3600]
+    research = ResearchService(SqliteResearchStore(tmp_path / "r.db"), clock=lambda: now[0])
+    a, = add(research, "A")
+    research.add_reading_time("u", a, 600)
+    now[0] = monday_in_india
+    c = research.add_collection("u", "C")["id"]
+    research.update_collection("u", c, paper_ids=[a])
+    for zone, weeks in (("Asia/Kolkata", [10.0, 0.0]), ("UTC", [0.0, 10.0])):
+        assert research.progress("u", ZoneInfo(zone))["weekly_minutes"][-2:] == weeks
+        assert research.collections("u", ZoneInfo(zone))[0]["progress"]["weekly_minutes"][-2:] == weeks

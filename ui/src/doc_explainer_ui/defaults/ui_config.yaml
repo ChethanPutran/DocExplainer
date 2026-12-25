@@ -21,6 +21,10 @@ sidebar:
   visible: true
   position: "right"  # options: left, right
 
+# Times
+time:
+  zone: auto           # auto = the computer's; or a name such as Asia/Kolkata. Every time in the app is shown in it
+
 # Voice settings
 voice:
   enabled: true

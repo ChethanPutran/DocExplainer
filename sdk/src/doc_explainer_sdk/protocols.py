@@ -55,7 +55,7 @@ OPERATIONS: Dict[str, Operation] = {
     "delete_knowledge": Operation("document.delete_knowledge", "DELETE", "/v1/documents/{doc_id}/knowledge"),
     "review":          Operation("learner.review", "GET", "/v1/documents/{doc_id}/review", query=("limit",)),
     "history":         Operation("learner.history", "GET", "/v1/documents/{doc_id}/history", query=("limit",)),
-    "export_session":  Operation("session.export", "GET", "/v1/documents/{doc_id}/sessions/{session_id}/export"),
+    "export_session":  Operation("session.export", "GET", "/v1/documents/{doc_id}/sessions/{session_id}/export", query=("time_zone",)),
     "growth":          Operation("document.growth", "GET", "/v1/documents/{doc_id}/growth"),
     "prerequisites":   Operation("concept.prerequisites", "GET", "/v1/documents/{doc_id}/concepts/{name}/prerequisites",
                                  query=("max_depth",)),
@@ -98,11 +98,11 @@ OPERATIONS: Dict[str, Operation] = {
     "enqueue": Operation("research.enqueue", "POST", "/v1/research/queue", body=("paper_ids",)),
     "reorder_queue": Operation("research.reorder", "PUT", "/v1/research/queue", body=("paper_ids",)),
     "dequeue": Operation("research.dequeue", "DELETE", "/v1/research/queue/{paper_id}"),
-    "list_collections": Operation("research.collections", "GET", "/v1/research/collections"),
+    "list_collections": Operation("research.collections", "GET", "/v1/research/collections", query=("time_zone",)),
     "add_collection": Operation("research.add_collection", "POST", "/v1/research/collections", body=("name", "description", "objective", "target_date")),
     "update_collection": Operation("research.update_collection", "PATCH", "/v1/research/collections/{collection_id}", body=("name", "description", "objective", "target_date", "paper_ids")),
     "delete_collection": Operation("research.delete_collection", "DELETE", "/v1/research/collections/{collection_id}"),
-    "research_progress": Operation("research.progress", "GET", "/v1/research/progress"),
+    "research_progress": Operation("research.progress", "GET", "/v1/research/progress", query=("time_zone",)),
 }
 
 

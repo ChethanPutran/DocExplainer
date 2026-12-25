@@ -231,8 +231,9 @@ def build_rest_router() -> APIRouter:
 
     @router.get("/documents/{doc_id}/sessions/{session_id}/export", response_model=ExportOut, tags=["chat"],
                 summary="A conversation and its notes as Markdown")
-    def export_session(doc_id: str, session_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
-        return svc.export_session(user, doc_id, session_id)
+    def export_session(doc_id: str, session_id: str, time_zone: Optional[str] = Query(default=None, max_length=64),
+                       user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.export_session(user, doc_id, session_id, time_zone)
 
     @router.get("/documents/{doc_id}/structure", response_model=StructureOut, tags=["knowledge"])
     def structure(doc_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
@@ -362,8 +363,9 @@ def build_rest_router() -> APIRouter:
         return svc.research.dequeue(user, paper_id)
 
     @router.get("/research/collections", response_model=CollectionList, tags=["research"])
-    def research_collections(user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
-        return svc.research.collections(user)
+    def research_collections(time_zone: Optional[str] = Query(default=None, max_length=64),
+                             user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.collections(user, time_zone)
 
     @router.post("/research/collections", response_model=CollectionOut, status_code=201, tags=["research"])
     def research_add_collection(body: CollectionBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
@@ -380,8 +382,9 @@ def build_rest_router() -> APIRouter:
         return Response(status_code=204)
 
     @router.get("/research/progress", response_model=ResearchProgress, tags=["research"], summary="Over all papers, each counted once")
-    def research_progress(user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
-        return svc.research.progress(user)
+    def research_progress(time_zone: Optional[str] = Query(default=None, max_length=64),
+                          user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.progress(user, time_zone)
 
     combined = APIRouter()
     combined.include_router(open_router)

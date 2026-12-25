@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QVBoxLayout, QWidget)
 
 from ..styles.icons import ALERT, icon
+from ..utils import clock
 
 COLUMNS = ("Paper", "State", "Time left", "Priority", "Due")
 COMPLETED = ("read", "understood", "reproduced")
@@ -387,7 +388,7 @@ class WeeklyChart(QWidget):
         ago = len(self.minutes) - 1 - i
         if ago == 0:
             return "This week"
-        today = dt.date.today()
+        today = clock.today()
         return (today - dt.timedelta(days=today.weekday(), weeks=ago)).strftime("%d %b")
 
     def _step(self) -> float:

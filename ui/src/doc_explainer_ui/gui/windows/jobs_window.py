@@ -11,6 +11,8 @@ from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSplitter,
                                QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout)
 
+from ..utils import clock
+
 COLUMNS = ("Document", "State", "Progress", "What it is doing")
 STATE_TEXT = {"queued": "Waiting", "running": "Processing", "paused": "Paused", "succeeded": "Done", "failed": "Failed",
               "cancelled": "Cancelled"}
@@ -30,11 +32,11 @@ def describe(job: dict) -> str:
         lines.append(f"Doing now:       {job['stage']}")
     if job.get("reused"):
         lines.append("Note:            this exact file was already processed, so nothing ran again")
-    lines += ["", f"Submitted:       {job.get('created_at', '')}"]
+    lines += ["", f"Submitted:       {clock.stamp(job.get('created_at'), seconds=True)}"]
     if job.get("started_at"):
-        lines.append(f"Started:         {job['started_at']}")
+        lines.append(f"Started:         {clock.stamp(job['started_at'], seconds=True)}")
     if job.get("finished_at"):
-        lines.append(f"Finished:        {job['finished_at']}")
+        lines.append(f"Finished:        {clock.stamp(job['finished_at'], seconds=True)}")
     err = job.get("error")
     if err:
         lines += ["", "What went wrong", f"  {err.get('message', '')}", f"  (code: {err.get('code', '')})"]

@@ -438,9 +438,9 @@ class DocExplainerClient(_Base):
         """Take a paper out of the queue; returns the queue."""
         return [m.QueueItem.model_validate(x) for x in (self._call("dequeue", paper_id=paper_id))["items"]]
 
-    def list_collections(self) -> List[m.Collection]:
+    def list_collections(self, time_zone: Optional[str] = None) -> List[m.Collection]:
         """The collections, each with its progress."""
-        return [m.Collection.model_validate(x) for x in (self._call("list_collections"))["collections"]]
+        return [m.Collection.model_validate(x) for x in (self._call("list_collections", time_zone=time_zone))["collections"]]
 
     def add_collection(self, name: str, *, description: Optional[str] = None, objective: Optional[str] = None,
                        target_date: Optional[str] = None) -> m.Collection:
@@ -459,9 +459,9 @@ class DocExplainerClient(_Base):
         """Delete a collection; its papers stay."""
         self._call("delete_collection", collection_id=collection_id)
 
-    def research_progress(self) -> m.ResearchProgress:
-        """Progress over all papers, each counted once."""
-        return m.ResearchProgress.model_validate(self._call("research_progress"))
+    def research_progress(self, time_zone: Optional[str] = None) -> m.ResearchProgress:
+        """Progress over all papers, each counted once. ``time_zone`` ("Asia/Kolkata"): where the reader's weeks begin."""
+        return m.ResearchProgress.model_validate(self._call("research_progress", time_zone=time_zone))
 
     def index_pages(self, doc_id: str, up_to_page: int) -> m.Job:
         """Process a partly indexed document up to ``up_to_page``; returns the background job."""
@@ -479,9 +479,9 @@ class DocExplainerClient(_Base):
         """How your belief in each concept changed, oldest first."""
         return [m.HistoryPoint.model_validate(i) for i in (self._call("history", doc_id=doc_id, limit=limit))["points"]]
 
-    def export_session(self, doc_id: str, session_id: str) -> m.Export:
-        """A conversation and its notes as Markdown."""
-        return m.Export.model_validate(self._call("export_session", doc_id=doc_id, session_id=session_id))
+    def export_session(self, doc_id: str, session_id: str, time_zone: Optional[str] = None) -> m.Export:
+        """A conversation and its notes as Markdown, with the times in ``time_zone`` (the server's when left out)."""
+        return m.Export.model_validate(self._call("export_session", doc_id=doc_id, session_id=session_id, time_zone=time_zone))
 
     def get_growth(self, doc_id: str) -> List[m.GrowthPoint]:
         return [m.GrowthPoint.model_validate(p) for p in self._call("growth", doc_id=doc_id)["points"]]
@@ -804,9 +804,9 @@ class AsyncDocExplainerClient(_Base):
         """Take a paper out of the queue; returns the queue."""
         return [m.QueueItem.model_validate(x) for x in (await self._call("dequeue", paper_id=paper_id))["items"]]
 
-    async def list_collections(self) -> List[m.Collection]:
+    async def list_collections(self, time_zone: Optional[str] = None) -> List[m.Collection]:
         """The collections, each with its progress."""
-        return [m.Collection.model_validate(x) for x in (await self._call("list_collections"))["collections"]]
+        return [m.Collection.model_validate(x) for x in (await self._call("list_collections", time_zone=time_zone))["collections"]]
 
     async def add_collection(self, name: str, *, description: Optional[str] = None, objective: Optional[str] = None,
                              target_date: Optional[str] = None) -> m.Collection:
@@ -825,9 +825,9 @@ class AsyncDocExplainerClient(_Base):
         """Delete a collection; its papers stay."""
         await self._call("delete_collection", collection_id=collection_id)
 
-    async def research_progress(self) -> m.ResearchProgress:
-        """Progress over all papers, each counted once."""
-        return m.ResearchProgress.model_validate(await self._call("research_progress"))
+    async def research_progress(self, time_zone: Optional[str] = None) -> m.ResearchProgress:
+        """Progress over all papers, each counted once. ``time_zone`` ("Asia/Kolkata"): where the reader's weeks begin."""
+        return m.ResearchProgress.model_validate(await self._call("research_progress", time_zone=time_zone))
 
     async def index_pages(self, doc_id: str, up_to_page: int) -> m.Job:
         """Process a partly indexed document up to ``up_to_page``; returns the background job."""
@@ -845,9 +845,9 @@ class AsyncDocExplainerClient(_Base):
         """How your belief in each concept changed, oldest first."""
         return [m.HistoryPoint.model_validate(i) for i in (await self._call("history", doc_id=doc_id, limit=limit))["points"]]
 
-    async def export_session(self, doc_id: str, session_id: str) -> m.Export:
-        """A conversation and its notes as Markdown."""
-        return m.Export.model_validate(await self._call("export_session", doc_id=doc_id, session_id=session_id))
+    async def export_session(self, doc_id: str, session_id: str, time_zone: Optional[str] = None) -> m.Export:
+        """A conversation and its notes as Markdown, with the times in ``time_zone`` (the server's when left out)."""
+        return m.Export.model_validate(await self._call("export_session", doc_id=doc_id, session_id=session_id, time_zone=time_zone))
 
     async def get_growth(self, doc_id: str) -> List[m.GrowthPoint]:
         return [m.GrowthPoint.model_validate(p) for p in (await self._call("growth", doc_id=doc_id))["points"]]

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QInput
 from .math_render import rich_text
 from .visual import render, split_visual
 from ...styles.icons import ALERT, icon
+from ...utils import clock
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n{1,}")
 LEVEL_NAMES = {"beginner": "Beginner", "intermediate": "Intermediate", "advanced": "Advanced", "expert": "Expert"}
@@ -67,7 +68,7 @@ def spoken_so_far(sentence: str, fraction: float) -> str:
 
 def time_label(when: datetime, now: Optional[datetime] = None) -> str:
     """"14:05" for today, with the day for earlier ones, and the year when it is another one."""
-    now = now or datetime.now()
+    now = now or clock.now()
     if when.date() == now.date():
         return f"{when:%H:%M}"
     return f"{when.day} {when:%b}, {when:%H:%M}" if when.year == now.year else f"{when.day} {when:%b %Y}, {when:%H:%M}"
@@ -130,10 +131,10 @@ class MessageBubble(QFrame):
         self.who = who = _label("You" if user else "Tutor", "font-size: 8pt; font-weight: bold;", muted=True)
         self.body = _label("", markdown=not user)
         who.setWordWrap(False)
-        when = datetime.fromtimestamp(created_at) if created_at else datetime.now()
-        self.time = _label(time_label(when), "font-size: 8pt;", muted=True)
+        self._created = created_at or clock.now().timestamp()
+        self.time = _label("", "font-size: 8pt;", muted=True)
         self.time.setWordWrap(False)
-        self.time.setToolTip(f"{when.day} {when:%B %Y, %H:%M:%S}")
+        self.show_time()
         self.copy_button = QToolButton()
         self.copy_button.setObjectName("copyMessage")
         self.copy_button.setAccessibleName("Copy this message")
@@ -178,6 +179,11 @@ class MessageBubble(QFrame):
     def _show_copy(self) -> None:
         self.copy_button.setIcon(icon("copy"))
         self.copy_button.setToolTip("Copy this message")
+
+    def show_time(self) -> None:
+        when = clock.at(self._created)
+        self.time.setText(time_label(when))
+        self.time.setToolTip(f"{when.day} {when:%B %Y, %H:%M:%S} {when:%Z}")
 
     def _copy(self) -> None:
         """The words as they were written (equations as LaTeX), without the data of a diagram."""
@@ -577,6 +583,11 @@ class ChatPanel(QWidget):
     def messages(self) -> List[MessageBubble]:
         return [self.thread.itemAt(i).widget() for i in range(self.thread.count())
                 if isinstance(self.thread.itemAt(i).widget(), MessageBubble)]
+
+    def show_times(self) -> None:
+        """Again, after the time zone was changed."""
+        for message in self.messages():
+            message.show_time()
 
     def _scroll_down(self) -> None:
         QTimer.singleShot(0, lambda: self.scroll.verticalScrollBar().setValue(self.scroll.verticalScrollBar().maximum()))
