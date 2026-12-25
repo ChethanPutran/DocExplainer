@@ -33,7 +33,7 @@ def pick_device() -> str:
             major, minor = torch.cuda.get_device_capability()
             archs = torch.cuda.get_arch_list()
         cc = major * 10 + minor
-        if f"sm_{cc}" in archs or any(a.startswith("compute_") and int(a[8:]) <= cc for a in archs):
+        if any(a.startswith(f"sm_{major}") and int(a[3:].rstrip("a")) <= cc for a in archs) or any(a.startswith("compute_") and int(a[8:]) <= cc for a in archs):
             return "cuda"
         logger.warning("GPU compute capability %d.%d is not supported by this PyTorch build; embedding on the CPU.", major, minor)
     except Exception:

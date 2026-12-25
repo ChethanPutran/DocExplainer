@@ -47,7 +47,7 @@ def pick_device() -> str:
             major, minor = torch.cuda.get_device_capability()
             archs = torch.cuda.get_arch_list()  # e.g. ['sm_75', 'sm_80', ..., 'compute_120']
         cc = major * 10 + minor
-        has_binary = f"sm_{cc}" in archs
+        has_binary = any(a.startswith(f"sm_{major}") and int(a[3:].rstrip("a")) <= cc for a in archs)
         has_ptx = any(a.startswith("compute_") and int(a[8:]) <= cc for a in archs)  # JIT-able
         if has_binary or has_ptx:
             return "cuda"
