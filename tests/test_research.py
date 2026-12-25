@@ -159,6 +159,21 @@ def test_a_paper_in_two_collections_counts_once_overall(research):
         research.update_collection("u", two["id"], target_date="soon")
 
 
+def test_a_collection_knows_its_recommended_order_and_what_stands_too_early(research):
+    a, b, c, d = add(research, "A", "B", "C", "D")
+    needs(research, c, b)
+    needs(research, b, a)
+    research.update_paper("u", d, priority="high")
+    k = research.add_collection("u", "Topic")["id"]
+    view = research.update_collection("u", k, paper_ids=[c, a, d])          # c builds on a through b, which is not in the collection
+    assert view["recommended_order"] == [d, a, c] and view["read_first"] == {c: [a]} and view["paper_ids"] == [c, a, d]
+    view = research.update_collection("u", k, paper_ids=view["recommended_order"])
+    assert view["paper_ids"] == [d, a, c] and view["read_first"] == {}
+    research.update_collection("u", k, paper_ids=[c, a])
+    research.update_paper("u", a, status="read")
+    assert research.collections("u")[0]["read_first"] == {}                 # nothing to warn about any more
+
+
 def test_time_spent_weekly_activity_and_projection(research):
     a, b = add(research, "A", "B")
     research.store.save_paper("u", Paper(id=a, title="A", words=1800))          # 10 minutes at normal depth

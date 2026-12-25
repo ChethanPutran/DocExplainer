@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import base64
 import binascii
-from typing import Annotated, Any, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -759,7 +759,9 @@ class CollectionOut(_Response):
     objective: str = ""
     target_date: str = ""
     created_at: float = 0.0
-    paper_ids: List[str] = Field(default_factory=list)           # in learning order
+    paper_ids: List[str] = Field(default_factory=list)           # in the reader's learning order
+    recommended_order: List[str] = Field(default_factory=list)   # the same papers by dependencies, priority and deadline
+    read_first: Dict[str, List[str]] = Field(default_factory=dict)   # paper -> prerequisites that stand after it
     progress: ResearchProgress
 
 

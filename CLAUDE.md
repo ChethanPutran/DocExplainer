@@ -162,7 +162,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   The AI Tutor closes with its own button, the toolbar's (right end) or Ctrl+B.
 - Reasoning: `llm.reasoning_level` (null = the model's own way), set in Settings > Model for the main model only. Models that take
   fewer levels are listed in `providers.airouter.reasoning_levels`. The model table sorts by input, output or total cost.
-- Research (toolbar, Ctrl+R; `windows/research_window.py`): queue (drag to order), all papers, collections, progress. Every change goes
+- Research (toolbar, Ctrl+R; `windows/research_window.py`): queue (drag to order; can show one collection), all papers, collections (own order), progress. Every change goes
   through `WindowManager._research`, which reloads everything afterwards. `utils/reading_clock.py` counts reading time (app in front,
   something moved in the last 2 minutes) and saves it each minute for documents that are papers.
 - Sound devices: `widgets/voice/audio_devices.py`. Always go through the sound server (`pulse`), never the audio library's default

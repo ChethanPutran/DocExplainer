@@ -30,6 +30,9 @@ Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](doc
 - [x] **T9** `ResearchWindow` with Queue; time tracking on the reading timer (R8, R9). Done when: drag order persists; idle time not counted.
 - [x] **T10** Collections tab, completion bar (R7, R10). Done when: paper in two collections shown once in totals.
 
+- [x] **T15** A collection as a queue of its own: recommended order, warnings, topic selector on the queue (R7, R8). Done when: ordering one
+  topic leaves the others in place.
+
 ### Phase 4: graph, progress, roadmap
 - [ ] **T11** Graph tab with editing (R5, R6). Done when: states visible without relying on colour; cycle attempt explained.
 - [x] **T12** Progress tab (R11). Done when: matches backend figures.

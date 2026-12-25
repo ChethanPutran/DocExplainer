@@ -114,7 +114,8 @@ def test_a_finished_paper_offers_what_it_unlocked(qapp):
 
 def test_a_collection_lists_its_papers_in_order_and_queues_the_unfinished(qapp):
     d = paper("d", "Jamba")
-    c = {"id": "k", "name": "Sequence models", "objective": "Know why.", "target_date": "2027-03-01", "paper_ids": ["d", "a", "b"], "progress": progress()}
+    c = {"id": "k", "name": "Sequence models", "objective": "Know why.", "target_date": "2027-03-01", "paper_ids": ["d", "a", "b"],
+         "recommended_order": ["a", "b", "d"], "read_first": {}, "progress": progress()}
     window = shown((A, B, C, d), collections=[c])
     assert texts(window.collection_table, 0) == ["Jamba", "Attention", "Mamba"]
     assert "Know why." in window.collection_text.text() and "01 Mar 2027" in window.collection_text.text()
@@ -122,6 +123,42 @@ def test_a_collection_lists_its_papers_in_order_and_queues_the_unfinished(qapp):
     window.queue_all.click()
     window.collection_table.move(0, 3)
     assert queued == [(["d"],)] and changed == [("k", ["a", "b", "d"])]             # finished and queued ones are left out
+
+
+def collection(i, name, ids, recommended=None, read_first=None):
+    return {"id": i, "name": name, "objective": "", "target_date": "", "paper_ids": ids, "recommended_order": recommended or ids,
+            "read_first": read_first or {}, "progress": progress()}
+
+
+def test_a_collection_warns_and_can_be_put_in_the_recommended_order(qapp):
+    window = shown(collections=[collection("k", "SSM", ["c", "a", "b"], ["a", "b", "c"], {"c": ["b"]}), collection("m", "Other", ["a"])])
+    assert texts(window.collection_table, 1)[0] == "Further down: Mamba" and "1 stands before" in window.collection_text.text()
+    changed = heard(window.collection_papers_changed)
+    window.collection_order.click()
+    assert changed == [("k", ["a", "b", "c"])]
+    window.collection_list.setCurrentRow(1)
+    assert not window.collection_order.isEnabled()
+
+
+def test_the_queue_of_one_collection_leaves_the_other_papers_where_they_are(qapp):
+    d, e = paper("d", "Vision", queue_position=2), paper("e", "Speech", queue_position=4)
+    queue = ((C, 2, ["b"]), (d, 3, []), (B, 1, []), (e, 4, []))
+    topics = [collection("k", "SSM", ["b", "c"]), collection("v", "Senses", ["d", "e"]), collection("n", "New", ["a"])]
+    window = shown((A, B, C, d, e), queue, topics)
+    asked = heard(window.reorder_requested)
+    window.topic.setCurrentIndex(window.topic.findData("k"))
+    assert texts(window.queue_table, 0) == ["Hybrid models", "Mamba"] and window.queue_summary.text().startswith("2 papers")
+    window.recommended.click()
+    window.queue_table.move(1, 0)
+    assert asked == [(["b", "d", "c", "e"],)] * 2
+    window.set_data([A, B, C, d, e], [], [{"paper": p, "recommended_rank": r, "read_first": f} for p, r, f in queue], topics, progress())
+    assert window.topic.currentData() == "k" and window.queue_table.rowCount() == 2             # the choice survives a change
+    window.topic.setCurrentIndex(window.topic.findData("v"))
+    assert not window.recommended.isEnabled()
+    window.topic.setCurrentIndex(window.topic.findData("n"))
+    assert "No paper of New" in window.queue_summary.text() and not window.up.isEnabled()
+    window.set_data([A, B, C, d, e], [], [], [], progress())
+    assert window.topic.currentData() == ""                                                     # its collection was deleted
 
 
 def test_progress_is_what_the_service_says(qapp):

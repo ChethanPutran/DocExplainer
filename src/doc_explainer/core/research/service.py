@@ -291,9 +291,20 @@ class ResearchService:
         desk = self._desk(user_id)
         ids = self._queued(desk)
         rank = {i: n for n, i in enumerate(graph.reading_order(ids, desk.needs, desk.order_key), 1)}
-        place = {i: n for n, i in enumerate(ids)}
-        return [{"paper": self._paper_view(desk, i), "recommended_rank": rank[i],
-                 "read_first": [a for a in ids if a in graph.ancestors(desk.needs, i) and place[a] > place[i]]} for i in ids]
+        too_early = self._too_early(desk, ids)
+        return [{"paper": self._paper_view(desk, i), "recommended_rank": rank[i], "read_first": too_early.get(i, [])} for i in ids]
+
+    @staticmethod
+    def _too_early(desk: _Desk, ids: Sequence[str]) -> Dict[str, List[str]]:
+        """The papers of a list that stand before something they build on, with what that is. Finished papers cause no warning."""
+        out: Dict[str, List[str]] = {}
+        for n, i in enumerate(ids):
+            if desk.status[i] not in COMPLETED:
+                needs = graph.ancestors(desk.needs, i)
+                later = [a for a in ids[n + 1:] if a in needs and desk.status[a] not in COMPLETED]
+                if later:
+                    out[i] = later
+        return out
 
     def enqueue(self, user_id: str, paper_ids: Sequence[str]) -> List[Dict[str, Any]]:
         """Added at the end, in reading order. Papers already there keep their place."""
@@ -342,7 +353,8 @@ class ResearchService:
 
     def _collection_view(self, desk: _Desk, c: Collection) -> Dict[str, Any]:
         ids = desk.members.get(c.id, [])
-        return {**asdict(c), "paper_ids": ids, "progress": self._progress(desk, [desk.papers[i] for i in ids])}
+        return {**asdict(c), "paper_ids": ids, "recommended_order": graph.reading_order(ids, desk.needs, desk.order_key),
+                "read_first": self._too_early(desk, ids), "progress": self._progress(desk, [desk.papers[i] for i in ids])}
 
     def collections(self, user_id: str) -> List[Dict[str, Any]]:
         desk = self._desk(user_id)

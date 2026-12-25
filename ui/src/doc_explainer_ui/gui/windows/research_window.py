@@ -53,6 +53,15 @@ def state_of(paper: dict, papers: Dict[str, dict]) -> tuple:
     return "Ready", "", False
 
 
+def warnings(read_first: Dict[str, List[str]], papers: Dict[str, dict]) -> Dict[str, str]:
+    """What to show for the papers that stand before something they build on."""
+    return {i: f"Further down: {names(later, papers)}" for i, later in read_first.items() if later}
+
+
+def early_text(count: int) -> str:
+    return f" {count} stand{'s' * (count == 1)} before a paper to read first." if count else ""
+
+
 def time_of(paper: dict) -> str:
     if paper["status"] in COMPLETED:
         return f"took {duration(paper['spent_minutes'])}" if paper["spent_minutes"] >= 1 else ""
@@ -494,7 +503,10 @@ class ResearchWindow(QDialog):
 
     def _queue_tab(self) -> QWidget:
         self.queue_table = PaperTable(ordered=True)
-        self.queue_table.reordered.connect(self.reorder_requested.emit)
+        self.queue_table.reordered.connect(self._reorder_shown)
+        self.topic = _combo({"": "All research"}, "")
+        self.topic.setToolTip("Show the queue of one collection only")
+        self.topic.currentIndexChanged.connect(self._fill_queue)
         self.queue_summary = QLabel("")
         self.queue_summary.setWordWrap(True)
         self.queue_buttons = self._paper_buttons(self.queue_table)
@@ -505,7 +517,10 @@ class ResearchWindow(QDialog):
         self.down.clicked.connect(lambda: self.queue_table.move(self.queue_table.currentRow(), self.queue_table.currentRow() + 2))
         self.recommended.clicked.connect(self._recommended_order)
         self.take_out.clicked.connect(lambda: self._with(self.queue_table, lambda p: self.dequeue_requested.emit(p["id"])))
-        return _page(self.queue_summary, self.queue_table, _row(*self.queue_buttons, None, self.up, self.down, self.recommended, self.take_out))
+        top = QHBoxLayout()
+        top.addWidget(self.queue_summary, 1)
+        top.addWidget(self.topic)
+        return _page(top, self.queue_table, _row(*self.queue_buttons, None, self.up, self.down, self.recommended, self.take_out))
 
     def _papers_tab(self) -> QWidget:
         self.search = QLineEdit()
@@ -541,11 +556,14 @@ class ResearchWindow(QDialog):
         self.collection_table.reordered.connect(lambda ids: self.collection_papers_changed.emit(self.collection()["id"], ids))
         self.collection_buttons = self._paper_buttons(self.collection_table)
         self.choose_papers, self.queue_all = _flat("Choose papers..."), _flat("Queue all", "Add what is not finished to the reading queue")
+        self.collection_order = _flat("Recommended order", "Prerequisites first, then priority, deadline and what each paper unlocks")
+        self.collection_order.clicked.connect(
+            lambda: self.collection_papers_changed.emit(self.collection()["id"], self.collection()["recommended_order"]))
         self.choose_papers.clicked.connect(self._choose_papers)
         self.queue_all.clicked.connect(lambda: self.enqueue_requested.emit(self._unfinished()))
         left = _page(self.collection_list, _row(new, self.edit_collection, self.delete_collection))
         right = _page(self.collection_text, self.collection_bar, self.collection_table,
-                      _row(*self.collection_buttons, None, self.choose_papers, self.queue_all))
+                      _row(*self.collection_buttons, None, self.choose_papers, self.collection_order, self.queue_all))
         split = QSplitter()
         split.addWidget(left)
         split.addWidget(right)
@@ -570,6 +588,7 @@ class ResearchWindow(QDialog):
     def set_data(self, papers: List[dict], dependencies: List[dict], queue: List[dict], collections: List[dict], progress: dict) -> None:
         self.papers = {p["id"]: p for p in papers}
         self.dependencies, self.queue, self.collections = dependencies, queue, collections
+        self._fill_topics()
         self._fill_queue()
         self._fill_papers()
         self._fill_collections()
@@ -596,15 +615,37 @@ class ResearchWindow(QDialog):
         self.finished_bar.hide()
         self.enqueue_requested.emit([p["id"] for p in self._unlocked if not p["queue_position"]])
 
-    def _fill_queue(self) -> None:
-        self.queue_table.fill([q["paper"] for q in self.queue], self.papers,
-                              {q["paper"]["id"]: f"Further down: {names(q['read_first'], self.papers)}" for q in self.queue if q["read_first"]})
-        left = sum(max(0.0, q["paper"]["estimated_minutes"] - q["paper"]["spent_minutes"]) for q in self.queue)
-        early = sum(bool(q["read_first"]) for q in self.queue)
+    def _fill_topics(self) -> None:
+        keep = self.topic.currentData()
+        self.topic.blockSignals(True)
+        self.topic.clear()
+        self.topic.addItem("All research", "")
+        for c in self.collections:
+            self.topic.addItem(c["name"], c["id"])
+        self.topic.setCurrentIndex(max(0, self.topic.findData(keep)))
+        self.topic.blockSignals(False)
+
+    def _shown_queue(self) -> List[dict]:
+        """The queue, or the part of it that belongs to the chosen collection."""
+        members = next((c["paper_ids"] for c in self.collections if c["id"] == self.topic.currentData()), None)
+        return self.queue if members is None else [q for q in self.queue if q["paper"]["id"] in members]
+
+    def _reorder_shown(self, ids: List[str]) -> None:
+        """Papers of other collections keep their places: the shown ones only change places with each other."""
+        new = iter(ids)
+        self.reorder_requested.emit([next(new) if q["paper"]["id"] in ids else q["paper"]["id"] for q in self.queue])
+
+    def _fill_queue(self, *_) -> None:
+        shown = self._shown_queue()
+        early = warnings({q["paper"]["id"]: q["read_first"] for q in shown}, self.papers)
+        self.queue_table.fill([q["paper"] for q in shown], self.papers, early)
+        left = sum(max(0.0, q["paper"]["estimated_minutes"] - q["paper"]["spent_minutes"]) for q in shown)
         self.queue_summary.setText(
-            "The queue is empty. Add papers to it from All papers." if not self.queue else
-            f"{len(self.queue)} paper{'s' * (len(self.queue) != 1)}, {duration(left)} of reading left. Drag a row to change the order."
-            + (f" {early} stand{'s' * (early == 1)} before a paper to read first." if early else ""))
+            f"{len(shown)} paper{'s' * (len(shown) != 1)}, {duration(left)} of reading left. Drag a row to change the order."
+            + early_text(len(early)) if shown else
+            "The queue is empty. Add papers to it from All papers." if not self.topic.currentData() else
+            f"No paper of {self.topic.currentText()} is in the queue. “Queue all” in Collections adds them.")
+        self._update_buttons()
 
     def _fill_papers(self, *_) -> None:
         words, only = self.search.text().strip().lower(), self.show_only.currentData()
@@ -635,7 +676,8 @@ class ResearchWindow(QDialog):
 
     def _fill_collection(self, *_) -> None:
         c = self.collection()
-        self.collection_table.fill([self.papers[i] for i in c["paper_ids"] if i in self.papers] if c else [], self.papers)
+        early = warnings(c["read_first"], self.papers) if c else {}
+        self.collection_table.fill([self.papers[i] for i in c["paper_ids"] if i in self.papers] if c else [], self.papers, early)
         self.collection_bar.setVisible(c is not None)
         if c is None:
             self.collection_text.setText("A collection groups papers around a goal, in the order you want to learn them.")
@@ -645,7 +687,7 @@ class ResearchWindow(QDialog):
             self.collection_text.setText("  ".join(t for t in (
                 c["objective"], f"{p['completed']} of {p['total']} finished, {duration(p['remaining_minutes'])} left.",
                 f"Finish by {day(c['target_date'])}." if c["target_date"] else "",
-                f"At your pace: {day(p['projected_date'])}." if p["projected_date"] else "") if t))
+                f"At your pace: {day(p['projected_date'])}." if p["projected_date"] else "", early_text(len(early)).strip()) if t))
         self._update_buttons()
 
     def _fill_progress(self, p: dict) -> None:
@@ -666,21 +708,25 @@ class ResearchWindow(QDialog):
             for b in buttons:
                 b.setEnabled(paper is not None)
             buttons[1].setEnabled(paper is not None and paper["status"] not in COMPLETED)
-        row, rows = self.queue_table.currentRow(), len(self.queue)
+        shown = self._shown_queue()
+        row, rows = self.queue_table.currentRow(), len(shown)
         self.up.setEnabled(0 < row < rows)
         self.down.setEnabled(0 <= row < rows - 1)
         self.take_out.setEnabled(0 <= row < rows)
-        self.recommended.setEnabled(any(q["recommended_rank"] != n for n, q in enumerate(self.queue, 1)))
+        ranks = [q["recommended_rank"] for q in shown]
+        self.recommended.setEnabled(ranks != sorted(ranks))
         paper = self.papers.get(self.papers_table.selected_id() or "")
         self.to_queue.setEnabled(paper is not None and not paper["queue_position"])
         self.remove.setEnabled(paper is not None)
         for b in (self.edit_collection, self.delete_collection, self.choose_papers):
             b.setEnabled(self.collection() is not None)
+        c = self.collection()
+        self.collection_order.setEnabled(c is not None and c["recommended_order"] != c["paper_ids"])
         self.queue_all.setEnabled(bool(self._unfinished()))
 
     # ------------------------------------------------------------------ user choices
     def _recommended_order(self) -> None:
-        self.reorder_requested.emit([q["paper"]["id"] for q in sorted(self.queue, key=lambda q: q["recommended_rank"])])
+        self._reorder_shown([q["paper"]["id"] for q in sorted(self._shown_queue(), key=lambda q: q["recommended_rank"])])
 
     def _edit_paper(self, paper: Optional[dict]) -> None:
         needs = [d["prerequisite_id"] for d in self.dependencies if paper and d["paper_id"] == paper["id"] and d["state"] == "accepted"]
