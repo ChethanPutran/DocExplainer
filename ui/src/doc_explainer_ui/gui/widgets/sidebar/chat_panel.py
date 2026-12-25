@@ -25,6 +25,13 @@ from .visual import render, split_visual
 from ...styles.icons import ALERT, icon
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n{1,}")
+LEVEL_NAMES = {"beginner": "Beginner", "intermediate": "Intermediate", "advanced": "Advanced", "expert": "Expert"}
+LEVELS = (("auto", "Match what I know", "The tutor judges from your quizzes, questions and feedback"),
+          ("beginner", "Beginner: new to this topic", "Everyday words, an analogy, and every term explained"),
+          ("intermediate", "Intermediate: I know the basics", "Clear and direct; new terms are explained"),
+          ("advanced", "Advanced: I study or work in this field", "Technical terms; reasoning instead of basics"),
+          ("expert", "Expert: I do research in this field", "Short and rigorous; subtleties and edge cases"))
+BACKGROUND_CHARS = 500              # what the server accepts
 DIAGRAM_WIDTH = 330                 # the sidebar is narrow
 COPIED_MS = 1500                    # how long the copy button shows its tick
 REVEAL_MS = 50                      # how often the text catches up with the voice
@@ -120,8 +127,9 @@ class MessageBubble(QFrame):
         self.setProperty("speaker", "user" if user else "tutor")
         self._box = QVBoxLayout(self)
         self._box.setContentsMargins(10, 6, 10, 6)
-        who = _label("You" if user else "Tutor", "font-size: 8pt; font-weight: bold;", muted=True)
+        self.who = who = _label("You" if user else "Tutor", "font-size: 8pt; font-weight: bold;", muted=True)
         self.body = _label("", markdown=not user)
+        who.setWordWrap(False)
         when = datetime.fromtimestamp(created_at) if created_at else datetime.now()
         self.time = _label(time_label(when), "font-size: 8pt;", muted=True)
         self.time.setWordWrap(False)
@@ -162,6 +170,10 @@ class MessageBubble(QFrame):
     @property
     def text(self) -> str:
         return self._text
+
+    def show_level(self, level: str) -> None:
+        """The level this answer was written for."""
+        self.who.setText(f"Tutor, {LEVEL_NAMES[level].lower()} level" if level in LEVEL_NAMES else "Tutor")
 
     def _show_copy(self) -> None:
         self.copy_button.setIcon(icon("copy"))
@@ -262,6 +274,8 @@ class ChatPanel(QWidget):
     summarize_requested = Signal()
     mic_toggled = Signal(bool)
     speaker_toggled = Signal(bool)
+    level_chosen = Signal(str)                 # auto | beginner | intermediate | advanced | expert
+    background_changed = Signal(str)
 
     def __init__(self, parent=None, speaker=None):
         super().__init__(parent)
@@ -280,6 +294,7 @@ class ChatPanel(QWidget):
         self._full = ""
         self._done_payload: Optional[dict] = None
         self._speaking_reply = False
+        self._background = ""
         self._image: Optional[bytes] = None        # a picture cut out of the document, asked about
         self._autosend_timer = QTimer(self)
         self._autosend_timer.setSingleShot(True)
@@ -295,6 +310,35 @@ class ChatPanel(QWidget):
     def context_mode(self) -> str:
         """``earlier`` or ``selection``: see the combo box."""
         return self.context_combo.currentData()
+
+    def level(self) -> Optional[str]:
+        """The level the reader chose; None = match what they know."""
+        chosen = self.level_combo.currentData()
+        return None if chosen == "auto" else chosen
+
+    def set_level(self, level: str) -> None:
+        """Show the level of the document on screen (not a choice of the reader: no signal)."""
+        self.level_combo.setCurrentIndex(max(0, self.level_combo.findData(level)))
+
+    def choose_level(self, level: str) -> None:
+        self.set_level(level)
+        self.level_chosen.emit(self.level_combo.currentData())
+
+    def background(self) -> str:
+        return self._background
+
+    def set_background(self, text: str) -> None:
+        self._background = " ".join(text.split())[:BACKGROUND_CHARS]
+        self.background_button.setToolTip(f"The tutor knows about you: {self._background}" if self._background else
+                                          "Tell the tutor about yourself, so that its examples and explanations fit you")
+
+    def _edit_background(self) -> None:
+        text, ok = QInputDialog.getMultiLineText(
+            self, "My background", "What should the tutor know about you? For example: \u201cPhysics student, comfortable with linear "
+            "algebra, new to machine learning.\u201d\nIt is sent to the language model with every question.", self._background)
+        if ok:
+            self.set_background(text)
+            self.background_changed.emit(self._background)
 
     def visualize_enabled(self) -> bool:
         return self.visualize_check.isChecked()
@@ -316,6 +360,24 @@ class ChatPanel(QWidget):
         for b in (self.new_button, self.rename_button, self.delete_button, self.notes_button):
             bar.addWidget(b)
         root.addLayout(bar)
+
+        self.level_combo = QComboBox()
+        self.level_combo.setAccessibleName("Level of explanation")
+        self.level_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.level_combo.setMinimumContentsLength(12)
+        for value, name, meaning in LEVELS:
+            self.level_combo.addItem(name, value)
+            self.level_combo.setItemData(self.level_combo.count() - 1, meaning, Qt.ItemDataRole.ToolTipRole)
+        self.level_combo.setToolTip("Who the answers are written for. Kept for each document")
+        self.level_combo.activated.connect(lambda _: self.level_chosen.emit(self.level_combo.currentData()))
+        self.background_button = QToolButton()
+        self.background_button.setText("My background")
+        self.background_button.clicked.connect(self._edit_background)
+        self.set_background("")
+        pitch = QHBoxLayout()
+        pitch.addWidget(self.level_combo, 1)
+        pitch.addWidget(self.background_button)
+        root.addLayout(pitch)
 
         self.context_combo = QComboBox()
         self.context_combo.addItem("Use what I have read so far", "earlier")
@@ -478,6 +540,7 @@ class ChatPanel(QWidget):
             bubble = self._add_bubble(m["role"], m["text"], m.get("created_at"))
             if m["role"] == "assistant":
                 meta = m.get("meta") or {}
+                bubble.show_level(meta.get("level", ""))
                 bubble.finish(meta.get("follow_ups", []), [], [])
         self.set_notes(notes)
         self._scroll_down()
@@ -582,6 +645,11 @@ class ChatPanel(QWidget):
         """The answer is complete; only the voice is still busy with it."""
         return self._reply is not None and self._done_payload is not None
 
+    def interrupt_voice(self) -> None:
+        """Another question is about to be asked: do not finish reading the last answer."""
+        if self._only_speaking:
+            self._end_turn()
+
     def _end_turn(self) -> None:
         """Ready for the next question. An answer that is complete is shown whole, with what follows it."""
         reply, payload = self._reply, self._done_payload
@@ -589,6 +657,7 @@ class ChatPanel(QWidget):
         if reply is not None and payload is not None:
             reply.set_text(payload.get("text") or self._full)   # the stored, complete text replaces the progressive one
             exp = payload.get("explanation") or {}
+            reply.show_level((exp.get("style") or {}).get("level", ""))
             reply.finish(exp.get("follow_up_questions", []), exp.get("known_concepts_used", []), exp.get("unknown_concepts_explained", []))
             self._scroll_down()
         self.set_status("")
@@ -717,8 +786,7 @@ class ChatPanel(QWidget):
         self._send_text(text)
 
     def _send_text(self, text: str) -> None:
-        if self._only_speaking:
-            self._end_turn()                            # the next question interrupts the voice
+        self.interrupt_voice()
         if not self._busy:
             self.send_requested.emit(text)
 

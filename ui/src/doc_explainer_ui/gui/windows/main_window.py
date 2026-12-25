@@ -231,6 +231,8 @@ class MainWindow(QMainWindow):
         chat = self.sidebar.chat_panel
         wm = self.window_manager
         chat.send_requested.connect(self._ask_from_input)
+        chat.level_chosen.connect(lambda level: self._current_doc_id() and wm.save_level(self._current_doc_id(), level))
+        chat.background_changed.connect(lambda text: wm.save_background(text))
         chat.stop_requested.connect(lambda: wm.stop_chat())
         chat.new_session_requested.connect(lambda: self._with_doc(wm.new_session))
         chat.session_selected.connect(lambda sid: self._with_doc(wm.select_session, sid))
@@ -254,6 +256,8 @@ class MainWindow(QMainWindow):
         recs.section_requested.connect(lambda sid: self._with_doc(self.window_manager.go_to_section, sid))
         recs.concept_requested.connect(lambda name: self._ask_from_input(f"Explain {name}"))
         self.sidebar.feedback_given.connect(lambda verdict, ids: self._with_doc(self.window_manager.send_feedback, verdict, ids))
+        self.sidebar.again_requested.connect(self._ask_again)
+        self.sidebar.check_requested.connect(self._check_knowledge)
         self.tabs.currentChanged.connect(self._on_tab_changed)
 
         # Spoken words go into the chat box
@@ -330,6 +334,17 @@ class MainWindow(QMainWindow):
         if selected and "About this passage:" not in text:
             text = f"{text}\n\nAbout this passage: \u201c{selected[:current.MAX_CONTEXT_CHARS]}\u201d"
         self.window_manager.on_ask(current.doc_id, text, current.get_current_page(), current.get_current_position())
+
+    def _ask_again(self, text: str):
+        viewer = self.tabs.currentWidget()
+        self.sidebar.tab_widget.setCurrentWidget(self.sidebar.chat_panel)
+        self._with_doc(self.window_manager.ask_again, text, *((viewer.get_current_page(), viewer.get_current_position())
+                                                              if isinstance(viewer, BaseDocumentViewer) else (1, 0)))
+
+    def _check_knowledge(self):
+        """After feedback: a click says little about what the reader knows, a few questions say more."""
+        self.sidebar.show_learn_tab()
+        self._practice()
 
     def _toggle_microphone(self, on: bool):
         if on and not self._current_doc_id():

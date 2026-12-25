@@ -2,7 +2,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QLabel, QPushButton, QTabWidget, QVBoxLayout
 
 from ..base.base_widget import BaseWidget
-from .chat_panel import ChatPanel
+from .chat_panel import LEVEL_NAMES, ChatPanel
 from .feedback_bar import FeedbackBar
 from .learn_panel import LearnPanel
 from .recommendations_panel import RecommendationsPanel
@@ -13,11 +13,14 @@ class Sidebar(BaseWidget):
 
     details_requested = Signal()         # "show me the job status"
     feedback_given = Signal(str, list)   # verdict, concept ids the answer was about
+    again_requested = Signal(str)        # "explain that again", in words for the tutor
+    check_requested = Signal()           # test what the reader knows
 
     def __init__(self, parent=None, signals=None, speaker=None):
         self._speaker = speaker
         super().__init__(parent, signals)
         self._concept_ids = []
+        self._answer_level, self._again = "", ""
 
     def _setup_ui(self):
         layout = QVBoxLayout()
@@ -46,15 +49,43 @@ class Sidebar(BaseWidget):
         self.set_unavailable("Open a document to use the AI tutor.")
 
     def _connect_signals(self):
-        self.feedback_bar.verdict_given.connect(lambda v: self.feedback_given.emit(v, list(self._concept_ids)))
+        self.feedback_bar.verdict_given.connect(self._on_verdict)
+        self.feedback_bar.again_requested.connect(lambda: self.again_requested.emit(self._again))
+        self.feedback_bar.check_requested.connect(self.check_requested.emit)
 
     # ------------------------------------------------------------------ what a finished answer changes elsewhere
     def on_reply_done(self, result: dict) -> None:
         """The answer is complete: its resources go to the Resources tab, and feedback can now be given about it."""
         explanation = result.get("explanation") or {}
         self._concept_ids = list((explanation.get("context_used") or {}).get("concept_ids", []))
-        self.feedback_bar.reset(bool(self._concept_ids))
+        self._answer_level = (explanation.get("style") or {}).get("level", "")
+        self.feedback_bar.reset(True)
         self.recommendations_panel.set_resources(explanation.get("resources") or [])
+
+    def on_history(self, messages: list) -> None:
+        """A stored conversation is on screen: its last answer can be rated too."""
+        last = messages[-1] if messages and messages[-1]["role"] == "assistant" else None
+        meta = (last or {}).get("meta") or {}
+        self._concept_ids, self._answer_level = list(meta.get("concept_ids") or []), meta.get("level", "")
+        self.feedback_bar.reset(last is not None)
+
+    def _on_verdict(self, verdict: str) -> None:
+        """Too hard / too easy: the next answers are one level down / up from the one this answer was given at."""
+        levels, panel = list(LEVEL_NAMES), self.chat_panel
+        given = self._answer_level or panel.level() or "intermediate"
+        i = levels.index(given) + {"too_hard": -1, "too_easy": 1}.get(verdict, 0)
+        new = levels[min(max(i, 0), len(levels) - 1)]
+        if verdict == "just_right":
+            message = "Good. The next answers stay like this."
+        elif new == given:
+            message = f"{LEVEL_NAMES[new]} is already the {'simplest' if verdict == 'too_hard' else 'highest'} level."
+        else:
+            message = f"The next answers are for the level {LEVEL_NAMES[new]}."
+        if verdict != "just_right":
+            panel.choose_level(new)
+            self._again = "Explain that again, " + ("more simply." if verdict == "too_hard" else "in more depth.")
+        self.feedback_bar.show_result(message, again=verdict != "just_right", check=bool(self._concept_ids))
+        self.feedback_given.emit(verdict, list(self._concept_ids))
 
     def show_learn_tab(self):
         self.tab_widget.setCurrentWidget(self.learn_panel)

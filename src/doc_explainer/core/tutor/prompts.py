@@ -26,9 +26,20 @@ def _names(concepts: Sequence[Concept]) -> str:
     return ", ".join(c.name for c in concepts) or "(none)"
 
 
-def _adapt_block(plan: AdaptationPlan, glossary: Dict[str, str], mode: str) -> str:
+def _reader(plan: AdaptationPlan) -> List[str]:
+    """Who the answer is for."""
     lo, hi = plan.words
-    lines = [f"READER LEVEL: {plan.level}. {plan.style}", f"LENGTH: about {lo}-{hi} words."]
+    lines = [f"READER LEVEL: {plan.level}. {plan.style}"]
+    if plan.chosen:
+        lines.append("The reader chose this level: keep to it, even if earlier replies were pitched differently.")
+    if plan.background:
+        lines.append("ABOUT THE READER, in their own words (choose examples and comparisons they can relate to, and do not explain what "
+                     f"it says they know; do not repeat it to them): {plan.background}")
+    return lines + [f"LENGTH: about {lo}-{hi} words."]
+
+
+def _adapt_block(plan: AdaptationPlan, glossary: Dict[str, str], mode: str) -> str:
+    lines = _reader(plan)
     if plan.assume:
         lines.append(f"The reader already knows (do not explain): {_names(plan.assume)}.")
     if plan.define:
@@ -110,8 +121,7 @@ VISUAL = ("\n\nThe reader also wants to SEE it. One exception to the no-markdown
 
 def selection_prompt(plan: AdaptationPlan, kind: str, text: str) -> tuple:
     """Nothing but the reader's own text and how to pitch the answer: the cheapest request there is."""
-    lo, hi = plan.words
-    adapt = f"READER LEVEL: {plan.level}. {plan.style}\nLENGTH: about {lo}-{hi} words."
+    adapt = "\n".join(_reader(plan))
     task = {"explain": "Explain this text for this reader.", "summarize": "Summarise this text for this reader.",
             "ask": "Answer this for this reader."}[kind]
     return _SELECTION_SYSTEM.format(adapt=adapt), f"THE READER'S TEXT:\n{text}\n\n{task} {_SHAPE}"

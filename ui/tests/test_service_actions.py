@@ -217,3 +217,20 @@ def test_closing_the_app_cancels_a_long_wait(tmp_path, pump):
     wm._bg.shutdown()
     assert pump(lambda: wm._bg.active == 0, timeout=8)        # stops within one 2s polling slice
     assert errors == []                                       # and shows no error dialog
+
+
+def test_the_level_and_the_background_go_with_each_question(tmp_path, pump):
+    server = Server([job("succeeded")])
+    wm, _ = make_wm(server, tmp_path)
+    wm._registered.add("d1")
+    panel = wm.main_window.panel
+    panel.choose_level("expert")
+    panel.set_background("Physics  student")
+    wm.on_ask("d1", "Why?", 3, 4)
+    assert pump(lambda: not wm._chatting and len(panel.messages()) == 2)
+    panel.context_combo.setCurrentIndex(panel.context_combo.findData("selection"))
+    wm.ask_again("d1", "Explain that again, more simply.", 3, 4)
+    assert pump(lambda: not wm._chatting and len(panel.messages()) == 4)
+    first, second = [json.loads(r[2]) for r in server.bodies if r[1].endswith("/chat/stream")]
+    assert first["level"] == "expert" and first["background"] == "Physics student"
+    assert "context" not in second                                                       # "that" needs the conversation

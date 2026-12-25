@@ -523,7 +523,7 @@ class DocumentApiService:
         def events() -> Iterator[dict]:
             try:
                 for kind, payload in self._sys.tutor.stream(body.kind, user_id, doc_id, body.text, body.section_id, level, body.context,
-                                                           rec["indexed_pages"] if partial else None, body.visualize, body.image, history):
+                                                           rec["indexed_pages"] if partial else None, body.visualize, body.image, history, body.background):
                     if kind == "status":
                         yield {"event": "status", "data": {"stage": payload, "text": STAGE_TEXT.get(str(payload), str(payload))}}
                     elif kind == "delta":
@@ -533,6 +533,7 @@ class DocumentApiService:
                         exp = ExplanationOut.model_validate(_dump(answer.explanation))
                         message = chat.record_answer(session, answer.text, body.kind, {
                             "follow_ups": exp.follow_up_questions, "section_id": body.section_id, "concept_ids": answer.concept_ids,
+                            "level": answer.plan.level,
                             "resources": [r.model_dump(mode="json") for r in exp.resources]})
                         result = ChatResult(text=answer.text, explanation=exp, processing_time_ms=exp.metadata.processing_time_ms if exp.metadata else 0.0,
                                             session_id=session.id, message_id=message.id)

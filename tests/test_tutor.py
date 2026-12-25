@@ -246,6 +246,29 @@ def test_the_same_question_is_answered_differently_for_a_beginner_and_an_expert(
     assert "no jargon" not in sys_e
 
 
+def test_a_chosen_level_decides_what_is_defined_not_only_the_style(tutor, fx):
+    text = "The light reactions produce ATP, which the Calvin cycle needs."
+    at = fx.structure.node("s1.2").ordinal
+    for level in ("beginner", "expert"):                                                       # the same reader, nothing known about them
+        fx.beliefs = {("u", c): Belief(0.35, 0) for c in fx.concepts}
+        answer = tutor.explain("u", "book", text, at, level)
+        assert answer.plan.level == level
+    (beginner, _), (expert, _) = fx.llm_calls
+    assert "does NOT yet know" in beginner and "The reader chose this level" in beginner
+    assert "does NOT yet know" not in expert and "already knows (do not explain)" in expert
+    fx.beliefs = {("u", c): Belief(0.1, 5) for c in fx.concepts}                               # quizzes showed gaps: they are still explained
+    tutor.explain("u", "book", text, at, "expert")
+    assert "does NOT yet know" in fx.llm_calls[-1][0]
+
+
+@pytest.mark.parametrize("kind, context", [("ask", "earlier"), ("explain", "earlier"), ("summarize", "earlier"), ("ask", "selection")])
+def test_the_tutor_is_told_the_readers_background(tutor, fx, kind, context):
+    list(tutor.stream(kind, "u", "book", "ATP", fx.structure.node("s1.1").ordinal, context=context, background="Physics\n student"))
+    assert "Physics student" in fx.llm_calls[-1][0]
+    list(tutor.stream(kind, "u", "book", "ATP", fx.structure.node("s1.1").ordinal, context=context))
+    assert "ABOUT THE READER" not in fx.llm_calls[-1][0] and "chose this level" not in fx.llm_calls[-1][0]
+
+
 def test_the_answer_reports_how_it_was_pitched(tutor, fx):
     fx.beliefs = {("u", c): Belief(0.1, 2) for c in fx.concepts}
     answer = tutor.explain("u", "book", "The light reactions produce ATP.", fx.structure.node("s1.1").ordinal)

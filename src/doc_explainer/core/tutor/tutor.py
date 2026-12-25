@@ -16,6 +16,7 @@ from ..common.dataclasses import ExplanationStyle
 from ..common.enums import ExplanationDepth, ExplanationLevel
 from ..common.explanation import Explanation, ExplanationMetadata
 from ..common.knowledge import Concept
+from ..common.learner import LEVEL_PRIORS
 from ..common.ports import Embedder, Hit, TextLLM, VectorIndex
 from ..common.structure import DocumentStructure, Node, NodeKind
 from . import prompts
@@ -72,13 +73,15 @@ class TutorService:
     def stream(self, kind: str, user_id: str, doc_id: str, text: str, section_ordinal: Optional[int] = None,
                level: Optional[str] = None, context: str = "earlier",
                max_page: Optional[int] = None, visualize: bool = False,
-               image: Optional[str] = None, history: Sequence[Tuple[str, str]] = ()) -> Iterator[Tuple[str, object]]:
+               image: Optional[str] = None, history: Sequence[Tuple[str, str]] = (),
+               background: str = "") -> Iterator[Tuple[str, object]]:
         """kind: explain | summarize | ask.
 
         ``context``: "earlier" = also use what the reader has read before; "selection" = only ``text`` (fewer tokens).
         ``max_page``: nothing after this page is used (the later pages are not processed yet).
         ``image``: a picture the reader cut out of the page (PNG, base64); ``text`` is what they ask about it.
         ``history``: the conversation before this, as (role, text); only questions use it.
+        ``level``: the level the reader chose; None = what we believe. ``background``: what they say about themselves.
         """
         if kind not in ("explain", "summarize", "ask"):
             raise ValueError(f"Unknown request kind {kind!r}")
@@ -93,6 +96,7 @@ class TutorService:
         if kind == "ask":   # what the reader asks says what they know: record it BEFORE pitching the answer
             self.learner.question_asked(user_id, doc_id, text, [f.id for f in focus[:3]])
         plan = self._plan(user_id, doc_id, focus, kind, level)
+        plan.background = " ".join(background.split())
         hits: List[Hit] = []
         path = self._path(structure, section)
         if context == "selection":
@@ -201,7 +205,7 @@ class TutorService:
         return " > ".join(structure.section_path(section.id)) or structure.title
 
     def _plan(self, user_id, doc_id, focus, mode, level) -> AdaptationPlan:
-        plan = plan_adaptation(self._with_beliefs(user_id, doc_id, focus), mode, self._prior(user_id, doc_id))
+        plan = plan_adaptation(self._with_beliefs(user_id, doc_id, focus, level), mode, self._prior(user_id, doc_id))
         return with_level(plan, level) if level else plan
 
     def _prior(self, user_id: str, doc_id: str) -> float:
@@ -222,9 +226,12 @@ class TutorService:
                 out.append(c)
         return out[:MAX_FOCUS]
 
-    def _with_beliefs(self, user_id: str, doc_id: str, concepts: Sequence[Concept]) -> List[FocusConcept]:
+    def _with_beliefs(self, user_id: str, doc_id: str, concepts: Sequence[Concept],
+                      level: Optional[str] = None) -> List[FocusConcept]:
+        """Without evidence about a concept, a level the reader chose says more than our own starting point."""
         beliefs = self.learner.beliefs(user_id, doc_id, [c.id for c in concepts])
-        return [FocusConcept(c, beliefs[c.id].p_known, beliefs[c.id].evidence) for c in concepts]
+        return [FocusConcept(c, LEVEL_PRIORS[level] if level and not beliefs[c.id].evidence else beliefs[c.id].p_known,
+                             beliefs[c.id].evidence) for c in concepts]
 
     def _retrieve(self, doc_id: str, query: str, position: int) -> List[Hit]:
         """Passages similar to the query, from what the reader has read and nothing later."""

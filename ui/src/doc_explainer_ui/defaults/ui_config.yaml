@@ -50,6 +50,11 @@ indexing:
                        # interactive = PDFs open with page 1 only, the next unlocks when you say you finished
   pages_step: 10       # pages processed at a time in as_read mode
 
+# How answers are pitched (chosen in the chat)
+explanation:
+  level: auto          # for documents without a choice of their own: auto = match what I know; beginner | intermediate | advanced | expert
+  background: ""       # about you, e.g. "Physics student, comfortable with linear algebra"; sent with each question to the tutor's model
+
 # Cache settings
 cache:
   enabled: true

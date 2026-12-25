@@ -91,6 +91,16 @@ def test_history_keeps_both_sides_with_follow_ups_and_names_the_session_after_th
     assert detail["messages"][1]["meta"]["resources"] is not None
 
 
+def test_a_question_carries_the_chosen_level_and_background_and_the_answer_keeps_its_level(tmp_path, brain):
+    c = make_client(tmp_path, brain)
+    d = doc_id(c)
+    sid = events(stream(c, d, "What is ATP?", level="expert", background="A chemist"))[0][1]["id"]
+    assert "READER LEVEL: expert" in brain.calls[-1][0] and "A chemist" in brain.calls[-1][0]
+    messages = c.get(f"/v1/documents/{d}/sessions/{sid}").json()["messages"]
+    assert messages[1]["meta"]["level"] == "expert" and "A chemist" not in str(messages)         # who the reader is, is not stored
+    assert stream(c, d, "x", background="y" * 501).status_code == 422
+
+
 def test_sessions_can_be_created_listed_renamed_and_deleted(tmp_path, brain):
     c = make_client(tmp_path, brain)
     d = doc_id(c)

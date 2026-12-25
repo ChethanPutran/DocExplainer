@@ -57,6 +57,7 @@ class ChatBody(_Request):
     section_id: int = Field(default=0, ge=0)
     session_id: Optional[str] = Field(default=None, max_length=64)     # None = the session used last (or a new one)
     level: Optional[ExplanationLevel] = None
+    background: str = Field(default="", max_length=500)       # the reader about themselves; for the tutor, not stored
     context: Literal["earlier", "selection"] = "earlier"      # selection = send only ``text`` (fewer tokens)
     visualize: bool = False      # also describe a diagram, as a ```visual block in the reply
     image: Optional[str] = Field(default=None, max_length=6_000_000)   # a PNG the question is about, in base64
