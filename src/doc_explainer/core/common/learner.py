@@ -51,5 +51,9 @@ class LearnerProfile:
     created_at: float = 0.0
 
 
+# How likely someone at a level knows a concept of the topic, before we have seen anything of them.
+LEVEL_PRIORS = {"beginner": 0.15, "intermediate": 0.35, "advanced": 0.60, "expert": 0.80}
+
+
 def level_for(p: float) -> str:
     return "beginner" if p < 0.3 else "intermediate" if p < 0.55 else "advanced" if p < 0.78 else "expert"

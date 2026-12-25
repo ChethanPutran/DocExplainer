@@ -11,12 +11,11 @@ import json
 import time
 from typing import Callable, Dict, Iterable, List, Optional, Protocol, Sequence, Tuple
 
-from ..common.learner import (Belief, BeliefChange, Evidence, EvidenceKind, LearnerProfile, level_for)
+from ..common.learner import (LEVEL_PRIORS, Belief, BeliefChange, Evidence, EvidenceKind, LearnerProfile, level_for)
 from . import bkt
 from . import evidence as ev
 from .store import SqliteLearnerStore
 
-LEVEL_PRIORS = {"beginner": 0.15, "intermediate": 0.35, "advanced": 0.60, "expert": 0.80}
 KNOWN_TOPIC_BELIEF = 0.85
 KNOWN_TOPIC_PREREQ_BELIEF = 0.70
 GUESS_RATE = 0.25            # a four-option question answered at random

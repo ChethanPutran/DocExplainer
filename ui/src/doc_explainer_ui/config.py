@@ -130,6 +130,12 @@ class IndexingConfig:
 
 
 @dataclass
+class ExplanationConfig:
+    level: str = _D["explanation"]["level"]                    # auto | beginner | intermediate | advanced | expert
+    background: str = _D["explanation"]["background"]
+
+
+@dataclass
 class CacheConfig:
     enabled: bool = _D["cache"]["enabled"]
     size_mb: int = _D["cache"]["size_mb"]
@@ -167,7 +173,7 @@ class ServerConfig:
 
 
 _SECTIONS = {"window": WindowConfig, "theme": ThemeConfig, "sidebar": SidebarConfig, "voice": VoiceConfig,
-             "documents": DocumentConfig, "indexing": IndexingConfig, "cache": CacheConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "system": SystemConfig,
+             "documents": DocumentConfig, "indexing": IndexingConfig, "explanation": ExplanationConfig, "cache": CacheConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "system": SystemConfig,
              "server": ServerConfig}
 
 
@@ -179,6 +185,7 @@ class UIConfig:
     voice: VoiceConfig = field(default_factory=VoiceConfig)
     documents: DocumentConfig = field(default_factory=DocumentConfig)
     indexing: IndexingConfig = field(default_factory=IndexingConfig)
+    explanation: ExplanationConfig = field(default_factory=ExplanationConfig)
     cache: CacheConfig = field(default_factory=CacheConfig)
     startup: StartupConfig = field(default_factory=StartupConfig)
     knowledge: KnowledgeConfig = field(default_factory=KnowledgeConfig)

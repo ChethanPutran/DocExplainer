@@ -489,7 +489,7 @@ class WindowManager:
     def _chat_panel(self):
         return self.main_window.sidebar.chat_panel
 
-    def _chat(self, doc_id, kind: str, text: str, locate, display: Optional[str] = None) -> None:
+    def _chat(self, doc_id, kind: str, text: str, locate, display: Optional[str] = None, context: Optional[str] = None) -> None:
         """One turn, streamed: the question appears at once, then status messages, then the reply as it is written."""
         d = str(doc_id)
         if not self._ready(d):
@@ -505,10 +505,14 @@ class WindowManager:
         panel.begin_reply()
         panel.set_status("Understanding your request")
         session_id = self._sessions.get(d)
-        mode = getattr(panel, "context_mode", lambda: "earlier")()
+        mode = context or getattr(panel, "context_mode", lambda: "earlier")()
         extra = {} if mode == "earlier" else {"context": mode}
         if getattr(panel, "visualize_enabled", lambda: False)():
             extra["visualize"] = True
+        if panel.level():
+            extra["level"] = panel.level()
+        if panel.background():
+            extra["background"] = panel.background()
         if image:
             extra["image"] = base64.b64encode(image).decode()
 
@@ -596,6 +600,25 @@ class WindowManager:
         d = str(doc_id)
         self._chat(d, "ask", text, self._locator(d, page, position))
 
+    def ask_again(self, doc_id, text: str, page: int, position: int) -> None:
+        """"Explain that again": only makes sense with the conversation, so it is sent even when only selections are used."""
+        d = str(doc_id)
+        self._chat_panel().interrupt_voice()
+        self._chat(d, "ask", text, self._locator(d, page, position), context="earlier")
+
+    def save_level(self, doc_id: str, level: str) -> None:
+        self.recents.set_level(doc_id, level)
+
+    def save_background(self, text: str) -> None:
+        self.config.explanation.background = text
+        self.config.save()
+
+    def _show_pitch(self, d: str) -> None:
+        """The level chosen for this document, and what the reader said about themselves."""
+        panel = self._chat_panel()
+        panel.set_level(self.recents.level_for(d) or self.config.explanation.level)
+        panel.set_background(self.config.explanation.background or "")
+
     # ------------------------------------------------------------------ sessions and notes
     def load_sessions(self, doc_id: str, select: Optional[str] = None, show: bool = True) -> None:
         """Fetch the document's sessions; ``show`` also displays the chosen one's history."""
@@ -624,6 +647,7 @@ class WindowManager:
                     panel.show_history([m.model_dump() for m in detail.messages], [n.model_dump() for n in detail.notes])
                 else:
                     panel.show_history([], [])
+                self.main_window.sidebar.on_history([m.model_dump() for m in detail.messages] if detail is not None else [])
 
         self._bg.run(work, on_done=done, on_error=lambda e: self._notify_error("Loading conversations", e))
 
@@ -738,6 +762,7 @@ class WindowManager:
         """A document became the active one: fill the Learn and Resources tabs for it."""
         d = str(doc_id)
         sidebar = self.main_window.sidebar
+        self._show_pitch(d)
         sidebar.learn_panel.set_document(d)
         sidebar.recommendations_panel.clear()
         sidebar.recommendations_panel.set_document(d)
@@ -829,7 +854,6 @@ class WindowManager:
             return
 
         def done(_):
-            self._status("Thanks: later explanations will take that into account", 4000)
             self.refresh_learning(d)
 
         self._bg.run(lambda emit, cancel: self.client.send_feedback(d, verdict, concept_ids), on_done=done,

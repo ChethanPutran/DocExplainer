@@ -73,9 +73,9 @@ OPERATIONS: Dict[str, Operation] = {
     "pause_job":       Operation("job.pause", "POST", "/v1/jobs/{job_id}/pause"),
     "resume_job":      Operation("job.resume", "POST", "/v1/jobs/{job_id}/resume"),
     "cancel_job":      Operation("job.cancel", "POST", "/v1/jobs/{job_id}/cancel"),
-    "chat":            Operation("chat.send", "POST", "/v1/documents/{doc_id}/chat", body=("kind", "text", "section_id", "session_id", "level", "context", "visualize", "image")),
+    "chat":            Operation("chat.send", "POST", "/v1/documents/{doc_id}/chat", body=("kind", "text", "section_id", "session_id", "level", "background", "context", "visualize", "image")),
     # streamed over REST only (JSON-RPC is request/response): the client replays a non-streamed turn instead
-    "chat_stream":     Operation("chat.send", "POST", "/v1/documents/{doc_id}/chat/stream", body=("kind", "text", "section_id", "session_id", "level", "context", "visualize", "image")),
+    "chat_stream":     Operation("chat.send", "POST", "/v1/documents/{doc_id}/chat/stream", body=("kind", "text", "section_id", "session_id", "level", "background", "context", "visualize", "image")),
     "list_sessions":   Operation("session.list", "GET", "/v1/documents/{doc_id}/sessions"),
     "create_session":  Operation("session.create", "POST", "/v1/documents/{doc_id}/sessions", body=("title",)),
     "get_session":     Operation("session.get", "GET", "/v1/documents/{doc_id}/sessions/{session_id}"),

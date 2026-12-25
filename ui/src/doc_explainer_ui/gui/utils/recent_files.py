@@ -20,6 +20,7 @@ class RecentFiles:
         self._paths: List[str] = []
         self._by_doc: Dict[str, str] = {}
         self._modes: Dict[str, str] = {}       # path -> the reading mode chosen for it
+        self._levels: Dict[str, str] = {}      # doc id -> the explanation level chosen for it
         self._load()
 
     # ------------------------------------------------------------------ persistence
@@ -29,6 +30,7 @@ class RecentFiles:
             self._paths = [p for p in data.get("documents", []) if isinstance(p, str)]
             self._by_doc = {k: v for k, v in (data.get("library") or {}).items() if isinstance(v, str)}
             self._modes = {k: v for k, v in (data.get("modes") or {}).items() if isinstance(v, str)}
+            self._levels = {k: v for k, v in (data.get("levels") or {}).items() if isinstance(v, str)}
         except FileNotFoundError:
             pass
         except Exception as e:  # noqa: BLE001 - a damaged list must never stop the app
@@ -37,7 +39,8 @@ class RecentFiles:
     def _save(self) -> None:
         try:
             self.file.parent.mkdir(parents=True, exist_ok=True)
-            self.file.write_text(json.dumps({"documents": self._paths, "library": self._by_doc, "modes": self._modes}, indent=2), encoding="utf-8")
+            self.file.write_text(json.dumps({"documents": self._paths, "library": self._by_doc, "modes": self._modes,
+                                             "levels": self._levels}, indent=2), encoding="utf-8")
         except Exception as e:  # noqa: BLE001
             logger.warning("Could not save the recent files list: %s", e)
 
@@ -72,6 +75,14 @@ class RecentFiles:
             self._modes.pop(path, None)
         self._save()
 
+    # ------------------------------------------------------------------ explanation level per document
+    def level_for(self, doc_id: str) -> Optional[str]:
+        return self._levels.get(str(doc_id))
+
+    def set_level(self, doc_id: str, level: str) -> None:
+        self._levels[str(doc_id)] = level
+        self._save()
+
     # ------------------------------------------------------------------ library links
     def link(self, doc_id: str, path: str) -> None:
         self._by_doc[str(doc_id)] = os.path.abspath(path)
@@ -85,6 +96,7 @@ class RecentFiles:
         return list(self._by_doc.values())
 
     def forget_document(self, doc_id: str) -> None:
+        self._levels.pop(str(doc_id), None)
         path = self._by_doc.pop(str(doc_id), None)
         if path:
             self._paths = [p for p in self._paths if p != path]

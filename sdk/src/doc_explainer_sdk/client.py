@@ -115,14 +115,15 @@ class _Base:
 
     def _chat_params(self, doc_id: str, text: str, kind: str, section_id: int, session_id: Optional[str],
                      level: Optional[str], context: str = "earlier",
-                     visualize: bool = False, image: Optional[str] = None) -> Dict[str, Any]:
+                     visualize: bool = False, image: Optional[str] = None,
+             background: str = "") -> Dict[str, Any]:
         if kind not in ("ask", "explain", "summarize"):
             raise ValueError("kind must be 'ask', 'explain' or 'summarize'")
         level = getattr(level, "value", level)
         if context not in ("earlier", "selection"):
             raise ValueError("context must be 'earlier' or 'selection'")
         return dict(doc_id=doc_id, kind=kind, text=text, section_id=section_id, session_id=session_id, level=level,
-                    context=None if context == "earlier" else context, visualize=visualize or None, image=image)
+                    context=None if context == "earlier" else context, visualize=visualize or None, image=image, background=background or None)
 
     def _stream_spec(self, params: Dict[str, Any]):
         return self._proto.build(OPERATIONS["chat_stream"], params)
@@ -290,18 +291,20 @@ class DocExplainerClient(_Base):
     # ---- the conversation
     def chat(self, doc_id: str, text: str, *, kind: str = "ask", section_id: int = 0, session_id: Optional[str] = None,
              level: Optional[str] = None,
-             context: str = "earlier", visualize: bool = False, image: Optional[str] = None) -> m.ChatResult:
+             context: str = "earlier", visualize: bool = False, image: Optional[str] = None,
+             background: str = "") -> m.ChatResult:
         """One turn, answered in one piece and recorded in a session (the one used last unless ``session_id`` is given)."""
-        return m.ChatResult.model_validate(self._call("chat", **self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image)))
+        return m.ChatResult.model_validate(self._call("chat", **self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background)))
 
     def chat_stream(self, doc_id: str, text: str, *, kind: str = "ask", section_id: int = 0,
                     session_id: Optional[str] = None, level: Optional[str] = None,
-             context: str = "earlier", visualize: bool = False, image: Optional[str] = None) -> Iterator[m.StreamEvent]:
+             context: str = "earlier", visualize: bool = False, image: Optional[str] = None,
+             background: str = "") -> Iterator[m.StreamEvent]:
         """One turn as it happens: ``session``, ``status`` (what the tutor is doing), ``delta`` (text as it is written),
         then ``done`` (the complete ``ChatResult``). Over JSON-RPC, which cannot stream, the same events arrive at once."""
-        params = self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image)
+        params = self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background)
         if self.protocol != "rest":
-            yield from self._events_of(self.chat(doc_id, text, kind=kind, section_id=section_id, session_id=session_id, level=level, context=context, visualize=visualize, image=image))
+            yield from self._events_of(self.chat(doc_id, text, kind=kind, section_id=section_id, session_id=session_id, level=level, context=context, visualize=visualize, image=image, background=background))
             return
         spec = self._stream_spec(params)
         try:
@@ -565,17 +568,19 @@ class AsyncDocExplainerClient(_Base):
     # ---- the conversation
     async def chat(self, doc_id: str, text: str, *, kind: str = "ask", section_id: int = 0, session_id: Optional[str] = None,
              level: Optional[str] = None,
-             context: str = "earlier", visualize: bool = False, image: Optional[str] = None) -> m.ChatResult:
+             context: str = "earlier", visualize: bool = False, image: Optional[str] = None,
+             background: str = "") -> m.ChatResult:
         """One turn, answered in one piece and recorded in a session (the one used last unless ``session_id`` is given)."""
-        return m.ChatResult.model_validate(await self._call("chat", **self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image)))
+        return m.ChatResult.model_validate(await self._call("chat", **self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background)))
 
     async def chat_stream(self, doc_id: str, text: str, *, kind: str = "ask", section_id: int = 0,
                           session_id: Optional[str] = None, level: Optional[str] = None,
-             context: str = "earlier", visualize: bool = False, image: Optional[str] = None) -> AsyncIterator[m.StreamEvent]:
+             context: str = "earlier", visualize: bool = False, image: Optional[str] = None,
+             background: str = "") -> AsyncIterator[m.StreamEvent]:
         """See ``DocExplainerClient.chat_stream``."""
-        params = self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image)
+        params = self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background)
         if self.protocol != "rest":
-            for ev in self._events_of(await self.chat(doc_id, text, kind=kind, section_id=section_id, session_id=session_id, level=level, context=context, visualize=visualize, image=image)):
+            for ev in self._events_of(await self.chat(doc_id, text, kind=kind, section_id=section_id, session_id=session_id, level=level, context=context, visualize=visualize, image=image, background=background)):
                 yield ev
             return
         spec = self._stream_spec(params)

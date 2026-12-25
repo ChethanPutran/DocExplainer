@@ -1,5 +1,7 @@
 """Learn tab, feedback bar, suggested resources, and the window manager calls behind them (real SDK, mock server)."""
 import json
+import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -7,6 +9,8 @@ import pytest
 
 from doc_explainer_ui.gui.managers.window_manager import WindowManager
 from doc_explainer_ui.gui.utils.background import Background
+from doc_explainer_ui.config import UIConfig
+from doc_explainer_ui.gui.utils.recent_files import RecentFiles
 from doc_explainer_ui.gui.widgets.sidebar.feedback_bar import FeedbackBar
 from doc_explainer_ui.gui.widgets.sidebar.learn_panel import OVERVIEW, QUIZ, SETUP, LearnPanel
 from doc_explainer_ui.gui.widgets.sidebar.recommendations_panel import RecommendationsPanel, parse_doc_url
@@ -120,8 +124,56 @@ def test_sidebar_sends_feedback_with_the_concepts_of_the_answer_and_fills_resour
     sb.feedback_bar.buttons["too_easy"].click()
     assert got == [("too_easy", ["c1", "c2"])]
     assert any(w.text() == "Open resource" for w in sb.recommendations_panel.findChildren(type(sb.feedback_bar.buttons["too_easy"])))
-    sb.on_reply_done({"text": "t", "explanation": {"context_used": {}}})
-    assert not sb.feedback_bar.buttons["too_easy"].isEnabled()           # nothing to attach feedback to
+
+
+def answer(level, concepts=()):
+    return {"text": "t", "explanation": {"style": {"level": level}, "context_used": {"concept_ids": list(concepts)}}}
+
+
+def test_feedback_works_without_concepts_and_moves_the_level_of_the_next_answers(qapp):
+    sb, chosen, again = Sidebar(), [], []
+    sb.chat_panel.level_chosen.connect(chosen.append)
+    sb.again_requested.connect(again.append)
+    bar = sb.feedback_bar
+    sb.on_reply_done(answer("intermediate"))                             # "match what I know" had picked intermediate
+    bar.buttons["too_hard"].click()
+    assert chosen == ["beginner"] and sb.chat_panel.level() == "beginner" and "Beginner" in bar.label.text()
+    assert not bar.again_button.isHidden() and bar.check_button.isHidden()      # no concepts: a quiz has nothing to ask about
+    bar.again_button.click()
+    assert again == ["Explain that again, more simply."] and not bar.buttons["too_hard"].isEnabled()
+    sb.on_reply_done(answer("beginner"))
+    bar.buttons["too_hard"].click()                                      # nothing below: still says so and offers a simpler try
+    assert sb.chat_panel.level() == "beginner" and "already" in bar.label.text() and not bar.again_button.isHidden()
+    sb.on_reply_done(answer("advanced"))
+    bar.buttons["too_easy"].click()
+    assert sb.chat_panel.level() == "expert"
+
+
+def test_just_right_changes_nothing(qapp):
+    sb, chosen = Sidebar(), []
+    sb.chat_panel.level_chosen.connect(chosen.append)
+    sb.on_reply_done(answer("advanced"))
+    sb.feedback_bar.buttons["just_right"].click()
+    assert chosen == [] and sb.chat_panel.level() is None and sb.feedback_bar.again_button.isHidden()
+
+
+def test_feedback_can_lead_to_a_quiz_that_tests_what_the_reader_knows(qapp):
+    sb, asked = Sidebar(), []
+    sb.check_requested.connect(lambda: asked.append(1))
+    sb.on_reply_done(answer("advanced", ["c1"]))
+    sb.feedback_bar.buttons["too_hard"].click()
+    assert not sb.feedback_bar.check_button.isHidden()
+    sb.feedback_bar.check_button.click()
+    assert asked == [1]
+
+
+def test_the_last_answer_of_a_stored_conversation_can_be_rated(qapp):
+    sb = Sidebar()
+    sb.on_history([{"role": "user", "text": "q"}, {"role": "assistant", "text": "a", "meta": {"level": "expert", "concept_ids": []}}])
+    sb.feedback_bar.buttons["too_hard"].click()
+    assert sb.chat_panel.level() == "advanced"
+    sb.on_history([])
+    assert not sb.feedback_bar.buttons["too_hard"].isEnabled()
 
 
 def test_resources_distinguish_document_sections_from_links(qapp):
@@ -169,6 +221,7 @@ def make(handler):
     wm.logger = SimpleNamespace(info=lambda *a, **k: None, warning=lambda *a, **k: None)
     wm.client = DocExplainerClient("http://srv", http_client=httpx.Client(transport=httpx.MockTransport(handler)))
     wm._bg, wm._registered, wm._structures, wm.main_window = Background(), {"d1"}, {}, Win()
+    wm.config, wm.recents = UIConfig(), RecentFiles(Path(tempfile.mkdtemp()) / "recent.json")
     return wm
 
 
@@ -422,3 +475,43 @@ def test_the_quiz_tab_is_named_and_the_toolbar_opens_it(qapp):
     cap["done"]("d1")
     w.toolbar.quiz_action.trigger()
     assert w.sidebar.tab_widget.currentWidget() is w.sidebar.learn_panel
+
+
+def test_each_document_keeps_its_own_level_and_the_default_comes_from_the_settings(pump, qapp):
+    wm = make(Srv())
+    panel = wm.main_window.sidebar.chat_panel
+    wm.config.explanation.level, wm.config.explanation.background = "advanced", "A biologist"
+    wm.save_level("d1", "beginner")
+    wm.show_document("d2")
+    assert panel.level() == "advanced" and panel.background() == "A biologist"
+    wm.show_document("d1")
+    assert panel.level() == "beginner"
+    assert RecentFiles(wm.recents.file).level_for("d1") == "beginner"            # still known after a restart
+    wm.recents.forget_document("d1")
+    assert wm.recents.level_for("d1") is None
+
+
+def test_the_window_passes_level_background_and_feedback_on(qapp, tmp_path):
+    from doc_explainer_ui.gui.models.signals import UISignals
+    from doc_explainer_ui.gui.windows.main_window import MainWindow
+    calls, ready = [], {}
+    note = lambda name: lambda *a: calls.append((name, *a))                       # noqa: E731
+    wm = SimpleNamespace(register_document_async=lambda path, on_done=None, **k: ready.update(done=on_done), show_document=lambda d: None,
+                         **{n: note(n) for n in ("save_level", "save_background", "ask_again", "practice_quiz", "send_feedback")})
+    cfg = UIConfig()
+    cfg.voice.enabled = False
+    w = MainWindow(wm, SimpleNamespace(toggle_theme=lambda: None), SimpleNamespace(register_action=lambda *a, **k: None), None, UISignals(), cfg)
+    w.sidebar.chat_panel.choose_level("expert")                                     # nothing open: nothing to remember it for
+    assert calls == []
+    (tmp_path / "n.txt").write_text("text")
+    w.open_document(str(tmp_path / "n.txt"))
+    ready["done"]("d1")
+    w.sidebar.chat_panel.background_changed.emit("A chemist")
+    w.sidebar.on_reply_done(answer("expert", ["c1"]))
+    w.sidebar.feedback_bar.buttons["too_hard"].click()
+    w.sidebar.feedback_bar.check_button.click()
+    w.sidebar.feedback_bar.again_button.click()
+    assert calls[:4] == [("save_background", "A chemist"), ("save_level", "d1", "advanced"), ("send_feedback", "d1", "too_hard", ["c1"]),
+                         ("practice_quiz", "d1")]
+    assert calls[4][:3] == ("ask_again", "d1", "Explain that again, more simply.")
+    assert w.sidebar.tab_widget.currentWidget() is w.sidebar.chat_panel          # the new explanation is in view

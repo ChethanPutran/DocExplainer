@@ -88,6 +88,9 @@ Key ideas
 - Voice: `VoiceInput` is a hidden recogniser (Whisper, resident, idle-unload); the chat panel's mic button drives it and the words go
   into the input box. `SentenceSpeaker` (Piper) announces each sentence when its sound begins, with its length (`PiperEngine.on_audio`),
   and the chat shows the words over that time (`spoken_so_far`). Speaker off: text appears as it is written.
+- Level of the answers (D04): the chat's level box (`auto` = the tutor's guess), kept for each document in `recent.json`; "My background" is
+  `explanation.background`. Both go with each question (`ChatBody.level`, `.background`). Feedback moves the level one step from the
+  answer's own (`Sidebar._on_verdict`); a click is weak evidence of knowledge, "Check what I know" starts a quiz.
 - Every chat message shows its time (`created_at` for stored ones) and has a copy button (the text as written, no diagram data).
 - Qt gotcha: `deleteLater`'d widgets must not be reused (create placeholders fresh). Workers touch only the hub QObject.
 

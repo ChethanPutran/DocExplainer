@@ -35,3 +35,12 @@ Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](doc
 - [ ] **T12** Progress tab (R11). Done when: matches backend figures.
 - [ ] **T13** Collection roadmap (R14). Done when: uses only papers already known to the app; result can be edited.
 - [ ] **T14** CLAUDE.md, ARCHITECTURE.md, full test run (R15). Done when: all three suites pass.
+
+## Later: learn the explanation level from feedback
+Asked for by the owner; to be done after the research journey. Write a design (D05) first.
+- [ ] **L1** Record each verdict with what the answer was like: level, length, topic, kind of question, also when no concept is involved.
+  Nothing can be learned without it. Done when: stored per user, private, deleted with the document.
+- [ ] **L2** For "Match what I know", choose the level with a contextual bandit (for example Thompson sampling) instead of a fixed rule. A bandit
+  is the kind of reinforcement learning that fits: one choice, one reaction, few examples. Start from today's rule, and let quiz results count
+  as well as clicks. Done when: in simulated readers it beats the fixed rule within about 20 verdicts, and never moves more than one level at once.
+- [ ] **L3** Show what was learned ("you prefer shorter answers on this topic") with a way to reset it. A level the reader chose always wins.
