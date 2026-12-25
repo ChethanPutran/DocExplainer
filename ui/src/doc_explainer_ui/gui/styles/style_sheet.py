@@ -68,6 +68,18 @@ class StyleSheet:
         QToolButton:checked {{ background-color: {t.accent_soft}; color: {t.accent_primary}; }}
         QToolButton:disabled {{ color: {t.text_disabled}; }}
 
+        /* The conversation and the notes */
+        QLabel[muted="true"] {{ color: {t.text_secondary}; }}
+        MessageBubble {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 8px; }}
+        MessageBubble[speaker="user"] {{ background: {t.accent_soft}; border-color: transparent; }}
+        QPushButton#followUp {{ background: {t.background_primary}; color: {t.text_primary}; border: 1px solid {t.border_color};
+                               padding: 6px 8px; text-align: left; font-weight: 500; }}
+        QPushButton#followUp:hover {{ background: {t.hover}; border-color: {t.accent_primary}; }}
+        QToolButton#saveReply {{ border: none; color: {t.text_secondary}; font-size: 8pt; }}
+        QFrame#noteCard {{ background: {t.background_secondary}; border: 1px solid {t.border_color};
+                          border-left: 3px solid {t.warning}; border-radius: 6px; }}
+        QFrame#noteCard[kind="summary"] {{ border-left-color: {t.success}; }}
+
         /* Inputs */
         QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QTextEdit, QPlainTextEdit, QTextBrowser {{
             background-color: {t.background_secondary}; color: {t.text_primary}; border: 1px solid {t.border_color};

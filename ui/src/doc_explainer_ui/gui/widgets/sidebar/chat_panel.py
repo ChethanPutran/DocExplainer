@@ -16,7 +16,7 @@ from typing import Dict, List, Optional
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QKeyEvent, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPlainTextEdit,
-                               QPushButton, QScrollArea, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+                               QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from .math_render import rich_text
 from .visual import render, split_visual
@@ -38,8 +38,10 @@ def split_sentences(text: str):
     return parts, text[last:]
 
 
-def _label(text: str = "", style: str = "", markdown: bool = False) -> QLabel:
+def _label(text: str = "", style: str = "", markdown: bool = False, muted: bool = False) -> QLabel:
+    """Colours come from the theme (``styles/style_sheet.py``), so that text and background always go together."""
     label = QLabel(text)
+    label.setProperty("muted", muted)
     label.setWordWrap(True)
     label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     if markdown:
@@ -47,6 +49,35 @@ def _label(text: str = "", style: str = "", markdown: bool = False) -> QLabel:
     if style:
         label.setStyleSheet(style)
     return label
+
+
+class FollowUp(QPushButton):
+    """A suggested question. A plain button cannot break a long one into lines."""
+
+    def __init__(self, question: str):
+        super().__init__()
+        self._question = question
+        self.setObjectName("followUp")
+        self.setAccessibleName(question)
+        words = QLabel(question)
+        words.setWordWrap(True)
+        words.setTextFormat(Qt.TextFormat.PlainText)
+        words.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(9, 6, 9, 6)
+        box.addWidget(words)
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+
+    def text(self) -> str:
+        return self._question
+
+    def sizeHint(self):
+        return self.layout().sizeHint()
+
+    def minimumSizeHint(self):
+        return self.layout().minimumSize()
 
 
 class MessageBubble(QFrame):
@@ -58,10 +89,10 @@ class MessageBubble(QFrame):
         super().__init__()
         self.role, self._text = role, ""
         user = role == "user"
-        self.setStyleSheet(f"MessageBubble {{ background: {'#e8f0fe' if user else '#f4f4f4'}; border-radius: 8px; }}")
+        self.setProperty("speaker", "user" if user else "tutor")
         self._box = QVBoxLayout(self)
         self._box.setContentsMargins(10, 6, 10, 6)
-        who = _label("You" if user else "Tutor", "color: #666; font-size: 8pt; font-weight: bold;")
+        who = _label("You" if user else "Tutor", "font-size: 8pt; font-weight: bold;", muted=True)
         self.body = _label("", markdown=not user)
         self._box.addWidget(who)
         self._box.addWidget(self.body)
@@ -73,6 +104,11 @@ class MessageBubble(QFrame):
         self.extras = QVBoxLayout()
         self._box.addLayout(self.extras)
         self.set_text(text)
+
+    def changeEvent(self, e: QEvent) -> None:
+        super().changeEvent(e)
+        if e.type() == QEvent.Type.PaletteChange and hasattr(self, "extras") and "$" in self._text:
+            self.set_text(self._text)                       # equations are pictures in the colour of the text
 
     @property
     def text(self) -> str:
@@ -117,11 +153,9 @@ class MessageBubble(QFrame):
         if learning:
             notes.append(f"Learning: {', '.join(learning)}")
         if notes:
-            self.extras.addWidget(_label("   ".join(notes), "color: #888; font-size: 8pt;"))
+            self.extras.addWidget(_label("   ".join(notes), "font-size: 8pt;", muted=True))
         for q in follow_ups:
-            b = QPushButton(q)
-            b.setStyleSheet("QPushButton { text-align: left; padding: 5px; border: 1px solid #ccd; border-radius: 6px; background: white; }"
-                            "QPushButton:hover { background: #eef; }")
+            b = FollowUp(q)
             b.clicked.connect(lambda _=False, question=q: self.follow_up_clicked.emit(question))
             self.extras.addWidget(b)
         if saveable and self._text.strip():
@@ -129,7 +163,7 @@ class MessageBubble(QFrame):
             save.setText("Save to notes")
             save.setIcon(icon("note"))
             save.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-            save.setStyleSheet("QToolButton { border: none; color: #557; font-size: 8pt; }")
+            save.setObjectName("saveReply")
             save.clicked.connect(lambda: self.save_requested.emit(self._text))
             self.extras.addWidget(save, alignment=Qt.AlignmentFlag.AlignLeft)
 
@@ -233,7 +267,7 @@ class ChatPanel(QWidget):
         self.pages.addWidget(self._conversation_page())
         self.pages.addWidget(self._notes_page())
 
-        self.status_label = _label("", "color: #557; font-style: italic; font-size: 9pt;")
+        self.status_label = _label("", "font-style: italic; font-size: 9pt;", muted=True)
         root.addWidget(self.status_label)
 
         self.picture_box = QFrame()
@@ -287,7 +321,7 @@ class ChatPanel(QWidget):
         holder = QWidget()
         self.thread = QVBoxLayout(holder)
         self.thread.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.empty_label = _label("Ask a question below, or select text in the document and right-click.", "color: #999; padding: 16px;")
+        self.empty_label = _label("Ask a question below, or select text in the document and right-click.", "padding: 16px;", muted=True)
         self.thread.addWidget(self.empty_label)
         scroll.setWidget(holder)
         self.scroll = scroll
@@ -396,7 +430,7 @@ class ChatPanel(QWidget):
             item = self.thread.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
-        self.empty_label = _label("Ask a question below, or select text in the document and right-click.", "color: #999; padding: 16px;")
+        self.empty_label = _label("Ask a question below, or select text in the document and right-click.", "padding: 16px;", muted=True)
         self.thread.addWidget(self.empty_label)
         self._reply = None
 
@@ -624,17 +658,17 @@ class ChatPanel(QWidget):
                 item.widget().deleteLater()
         if not notes:
             self.notes_layout.addWidget(_label("No notes yet. Write one above, save a reply with “Save to notes”, "
-                                               "or summarize the session.", "color: #999; padding: 12px;"))
+                                               "or summarize the session.", "padding: 12px;", muted=True))
         for n in notes:
             self.notes_layout.addWidget(self._note_card(n))
         self.notes_button.setText(f"Notes ({len(notes)})" if notes else "Notes")
 
     def _note_card(self, n: dict) -> QFrame:
         card = QFrame()
-        card.setStyleSheet("QFrame { background: #fffbe6; border-radius: 6px; }" if n["kind"] == "note"
-                           else "QFrame { background: #e9f7ef; border-radius: 6px; }")
+        card.setObjectName("noteCard")
+        card.setProperty("kind", n["kind"])
         box = QVBoxLayout(card)
-        box.addWidget(_label("Summary" if n["kind"] == "summary" else "Note", "color: #777; font-size: 8pt; font-weight: bold;"))
+        box.addWidget(_label("Summary" if n["kind"] == "summary" else "Note", "font-size: 8pt; font-weight: bold;", muted=True))
         box.addWidget(_label(n["text"], markdown=True))
         row = QHBoxLayout()
         edit, delete = QToolButton(), QToolButton()
