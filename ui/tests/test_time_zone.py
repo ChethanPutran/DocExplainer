@@ -84,3 +84,8 @@ def test_a_new_zone_changes_the_messages_on_screen_at_once(qapp):
         assert panel.messages()[0].time.text() == shown and clock.zone_name() == zone
     wm._apply_time_zone()
     assert asked == ["library"] * 2                                                        # nothing changed the third time
+
+
+def test_a_computer_whose_zone_has_no_name_sends_none(monkeypatch):
+    monkeypatch.setattr(clock, "computer_zone", lambda: "IST-5:30")                      # as with TZ=IST-5:30
+    assert clock.zone_name() == ""                                                       # the service would refuse the name

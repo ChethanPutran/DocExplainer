@@ -1122,9 +1122,10 @@ class WindowManager:
     
     def _apply_time_zone(self) -> None:
         """The times on screen follow the setting at once."""
-        if clock.zone_name() == (self.config.time.zone if self.config.time.zone != clock.AUTO else clock.computer_zone()):
-            return
+        before = clock.zone_name()
         clock.set_zone(self.config.time.zone)
+        if clock.zone_name() == before:
+            return
         self.main_window.sidebar.chat_panel.show_times()
         for window, refresh in ((self.library_window, self.refresh_library), (self.research_window, self.refresh_research)):
             if window is not None and window.isVisible():

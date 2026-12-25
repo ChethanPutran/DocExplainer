@@ -40,8 +40,11 @@ def set_zone(name: str) -> None:
 
 
 def zone_name() -> str:
-    """For the service, which writes some times itself."""
-    return _name or computer_zone()
+    """For the service, which writes some times itself. Empty (the service then uses its own) when the computer's zone has no name."""
+    if _name:
+        return _name
+    name = computer_zone()
+    return name if is_zone(name) else ""
 
 
 def offset(name: str) -> str:
