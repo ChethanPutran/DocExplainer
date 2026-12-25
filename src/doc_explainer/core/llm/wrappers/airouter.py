@@ -28,6 +28,7 @@ class AIRouterWrapper(BaseLLM):
         max_retries: int = 2,
         base_url: Optional[str] = None,    # required: the caller (config) supplies the endpoint
         api_key: Optional[str] = None,
+        reasoning_level: Optional[str] = None,      # None = the model's own way
         **kwargs,
     ):
         key = api_key or os.getenv("AIROUTER_API_KEY")
@@ -41,6 +42,7 @@ class AIRouterWrapper(BaseLLM):
         self._max_tokens = max_tokens
         self._timeout = timeout
         self._max_retries = max_retries
+        self._reasoning_level = reasoning_level
         super().__init__(model_name, temperature, **kwargs)
 
     def _create_model(self, **kwargs) -> ChatOpenAI:
@@ -55,5 +57,6 @@ class AIRouterWrapper(BaseLLM):
             max_retries=self._max_retries,
             base_url=self._base_url,
             api_key=self._api_key,
+            reasoning_effort=self._reasoning_level,
             **{k: v for k, v in kwargs.items() if k != "max_tokens"},
         )

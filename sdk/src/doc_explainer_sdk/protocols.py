@@ -31,7 +31,7 @@ OPERATIONS: Dict[str, Operation] = {
     "health":          Operation("system.health", "GET", "/v1/health"),
     "register":        Operation("document.register", "POST", "/v1/documents", upload=True),
     "get_llm":         Operation("llm.get", "GET", "/v1/llm"),
-    "set_llm":         Operation("llm.set", "PUT", "/v1/llm", body=("provider", "model", "vision_model")),
+    "set_llm":         Operation("llm.set", "PUT", "/v1/llm", body=("provider", "model", "vision_model", "reasoning_level")),
     "llm_models":      Operation("llm.models", "GET", "/v1/llm/models", query=("provider",)),
     "index_pages":     Operation("document.index", "POST", "/v1/documents/{doc_id}/index", body=("up_to_page",)),
     "list_documents":  Operation("document.list", "GET", "/v1/documents"),

@@ -17,7 +17,7 @@ class OpenRouterWrapper(BaseLLM):
         max_retries: int = 2,
         base_url: Optional[str] = None,
         api_key: Optional[str] = None,
-        reasoning: Optional[dict] = None,
+        reasoning_level: Optional[str] = None,      # None = the model's own way
         **kwargs,
     ):
         self.max_tokens = max_tokens
@@ -26,7 +26,7 @@ class OpenRouterWrapper(BaseLLM):
 
         self.base_url = base_url
         self.api_key = api_key
-        self.reasoning = reasoning
+        self.reasoning_level = reasoning_level
 
         super().__init__(model_name, temperature, **kwargs)
 
@@ -34,7 +34,7 @@ class OpenRouterWrapper(BaseLLM):
 
         logger.info(f"Creating OpenRouter model: {self.model_name} with temperature={self.temperature}, \
                     max_tokens={self.max_tokens}, timeout={self.timeout}, max_retries={self.max_retries},\
-                      base_url={self.base_url}, reasoning={self.reasoning}")
+                      base_url={self.base_url}, reasoning={self.reasoning_level}")
 
 
         return ChatOpenRouter(
@@ -42,6 +42,7 @@ class OpenRouterWrapper(BaseLLM):
             temperature=self.temperature,
             max_tokens=self.max_tokens,
             max_retries=self.max_retries,
-            reasoning={"effort": "high"},
+            reasoning={"effort": self.reasoning_level} if self.reasoning_level else None,
+            **({"base_url": self.base_url} if self.base_url else {}),
             **kwargs,
         )

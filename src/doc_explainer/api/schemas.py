@@ -110,6 +110,7 @@ class LlmBody(_Request):
     provider: str = Field(min_length=1, max_length=40)
     model: Optional[str] = Field(default=None, max_length=200)        # None = the provider's default
     vision_model: Optional[str] = Field(default=None, max_length=200)  # for pictures; None = the provider's
+    reasoning_level: Optional[Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"]] = None  # None = the model's own way
 
 
 class LlmModelsParams(_Request):
@@ -128,6 +129,7 @@ class LlmInfo(_Response):
     provider: str
     model: str
     vision_model: str = ""
+    reasoning_level: Optional[str] = None                   # None = the model's own way
     env_override: List[str] = Field(default_factory=list)   # environment variables that win over the saved choice
     providers: List[LlmProvider] = Field(default_factory=list)
 
@@ -137,6 +139,7 @@ class LlmModel(_Response):
     input_price: Optional[float] = None      # US dollars for a million tokens; None = the provider does not say
     output_price: Optional[float] = None
     vision: Optional[bool] = None            # reads pictures; None = the provider does not say
+    reasoning_levels: Optional[List[str]] = None             # [] = it does not reason; None = the provider does not say
     context: int = 0                         # tokens; 0 = not known
 
 

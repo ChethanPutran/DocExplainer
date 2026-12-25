@@ -54,7 +54,24 @@ def _price(pricing: dict, name: str, tokens: Optional[int]) -> Optional[float]:
     return round(value * 1_000_000 / tokens, 6) if tokens and value >= 0 else None
 
 
-def _model(listed: dict, price_tokens: Optional[int]) -> Optional[dict]:
+def _levels(listed: dict, profile: dict) -> Optional[List[str]]:
+    """The reasoning levels a model takes; [] = it does not reason, None = the provider does not say."""
+    from doc_explainer.config.llm import REASONING_LEVELS
+
+    known, tags, told = profile.get("reasoning_levels") or {}, listed.get("tags"), listed.get("reasoning")
+    if listed["id"] in known:
+        return list(known[listed["id"]])
+    if isinstance(told, dict):                                                                   # OpenRouter
+        efforts = told.get("supported_efforts") or REASONING_LEVELS
+        return [level for level in REASONING_LEVELS if level in efforts and not (level == "none" and told.get("mandatory"))]
+    if "supported_parameters" in listed:
+        return list(REASONING_LEVELS) if "reasoning" in (listed["supported_parameters"] or []) else []
+    if tags is not None:                                                                         # AIRouter
+        return list(REASONING_LEVELS[:5]) if "reasoning" in tags else []
+    return None
+
+
+def _model(listed: dict, profile: dict) -> Optional[dict]:
     """One entry of a provider's list; None for what cannot chat (embeddings, speech, pictures). Providers tell different things
     about a model, and what one does not tell stays None or 0."""
     architecture, tags = listed.get("architecture") or {}, listed.get("tags")
@@ -62,10 +79,10 @@ def _model(listed: dict, price_tokens: Optional[int]) -> Optional[dict]:
     if listed.get("type", "language") not in ("language", "model") or (outputs and "text" not in outputs):
         return None
     sees = "image" in architecture["input_modalities"] if architecture.get("input_modalities") else "vision" in tags if tags is not None else None
-    pricing = listed.get("pricing") or {}
+    pricing, price_tokens = listed.get("pricing") or {}, profile.get("listed_price_tokens")
     return {"id": str(listed["id"]).removeprefix("models/"),                                     # (Gemini's prefix)
             "input_price": _price(pricing, "prompt", price_tokens), "output_price": _price(pricing, "completion", price_tokens),
-            "vision": sees, "context": int(listed.get("context_length") or 0)}
+            "vision": sees, "reasoning_levels": _levels(listed, profile), "context": int(listed.get("context_length") or 0)}
 
 
 class LlmSettings:
@@ -89,7 +106,9 @@ class LlmSettings:
     def describe(self) -> dict:
         cfg = self._config()
         return {"provider": cfg.provider, "model": cfg.resolved_model, "vision_model": cfg.resolved_vision_model,
-                "env_override": [k for k in ("DOC_EXPLAINER_LLM_PROVIDER", "DOC_EXPLAINER_LLM_MODEL") if os.getenv(k)],
+                "reasoning_level": cfg.reasoning_level,
+                "env_override": [k for k in ("DOC_EXPLAINER_LLM_PROVIDER", "DOC_EXPLAINER_LLM_MODEL", "DOC_EXPLAINER_LLM_REASONING_LEVEL")
+                                 if os.getenv(k)],
                 "providers": [{"name": name, "default_model": p.get("model") or "",
                                "default_vision_model": p.get("vision_model") or "", "key_env": p.get("api_key_env") or "",
                                "key_set": not p.get("api_key_env") or bool(os.getenv(p["api_key_env"]))}
@@ -106,7 +125,7 @@ class LlmSettings:
             response = httpx.get(url, timeout=15,
                                  headers={"Authorization": f"Bearer {key}"} if key else {})
             response.raise_for_status()
-            listed = [_model(m, profile.get("listed_price_tokens")) for m in response.json()["data"]]
+            listed = [_model(m, profile) for m in response.json()["data"]]
             return sorted((m for m in listed if m), key=lambda m: m["id"])
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as e:
             raise ServiceError("processing_failed", f"Could not get the model list of {provider}: {str(e)[:200]}")
@@ -117,17 +136,20 @@ class LlmSettings:
             raise ServiceError("invalid_params", f"Unknown provider {provider!r}.")
         return profile
 
-    def select(self, provider: str, model: Optional[str] = None, vision_model: Optional[str] = None) -> dict:
+    def select(self, provider: str, model: Optional[str] = None, vision_model: Optional[str] = None,
+               reasoning_level: Optional[str] = None) -> dict:
         """Try ``model`` (None = the provider's default); if it answers, use it from now on and save the choice.
 
-        A ``vision_model`` that was named is tried with a picture too."""
+        A ``vision_model`` that was named is tried with a picture too. ``reasoning_level`` (None = the model's own way) is
+        for ``model`` only: another model may refuse it."""
         profile = self._profile(provider)
         env = profile.get("api_key_env")
         if env and not os.getenv(env):
             raise ServiceError("processing_failed", f"{provider} needs {env}. Add it to the server's .env and restart the server.")
         model = (model or "").strip() or None
         vision_model = (vision_model or "").strip() or None
-        cfg = dataclasses.replace(self._config(), provider=provider, model=model, vision_model=vision_model, base_url=None)
+        cfg = dataclasses.replace(self._config(), provider=provider, model=model, vision_model=vision_model, base_url=None,
+                                  reasoning_level=reasoning_level)
         with self._lock:
             try:
                 tried = cfg.resolved_model
@@ -135,23 +157,24 @@ class LlmSettings:
                 self._sys.try_llm(wrapper)
                 if cfg.resolved_vision_model != cfg.resolved_model:
                     tried = cfg.resolved_vision_model
-                    vision = self._build(dataclasses.replace(cfg, model=tried))
+                    vision = self._build(dataclasses.replace(cfg, model=tried, reasoning_level=None))
                 if vision_model:
                     self._sys.try_llm(vision or wrapper, image=_test_picture())
             except Exception as e:  # noqa: BLE001 - whatever the provider says, the old model stays
                 raise ServiceError("processing_failed", f"{provider} / {tried} did not answer: {str(e)[:300]}")
             self._sys.use_llm(wrapper, vision)
-            self._save(provider, model, vision_model)
+            self._save(provider, model, vision_model, reasoning_level)
         return self.describe()
 
-    def _save(self, provider: str, model: Optional[str], vision_model: Optional[str]) -> None:
+    def _save(self, provider: str, model: Optional[str], vision_model: Optional[str],
+              reasoning_level: Optional[str]) -> None:
         """Put the choice in the user's file, keeping what else is there."""
         path = self.path
         path.parent.mkdir(parents=True, exist_ok=True)
         text = path.read_text(encoding="utf-8") if path.exists() else ""
         data = yaml.safe_load(text) or {}
         choice = {**(data.get("llm") or {}), "provider": provider, "model": model,
-                  "vision_model": vision_model}
+                  "vision_model": vision_model, "reasoning_level": reasoning_level}
         choice.pop("base_url", None)                    # an endpoint set for the old provider must not follow
         if data:
             path.with_suffix(".yaml.bak").write_text(text, encoding="utf-8")
