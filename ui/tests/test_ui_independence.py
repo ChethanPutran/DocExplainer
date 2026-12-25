@@ -1,7 +1,7 @@
 """Architecture guard: the UI talks to the backend only through the SDK.
 
-It must not import the backend package (``doc_explainer``) and must not start or configure the
-backend. Allowed: its own package, ``doc_explainer_sdk``, third-party libraries and the stdlib.
+It must not import the backend package (``doc_explainer``) and must not configure the backend. Only
+``gui/utils/local_server.py`` may start it, as a separate program (``--with-server``, asked for by the owner). Allowed: its own package, ``doc_explainer_sdk``, third-party libraries and the stdlib.
 """
 import ast
 from pathlib import Path
@@ -25,9 +25,9 @@ def test_ui_never_imports_the_backend():
     assert not bad, "UI must use doc_explainer_sdk, not the backend:\n  " + "\n  ".join(bad)
 
 
-def test_ui_does_not_launch_or_configure_the_backend():
+def test_ui_does_not_configure_the_backend_and_launches_it_in_one_place():
     forbidden = ("doc-explainer-server", "doc_explainer.api", "uvicorn", "LLMConfig", "BackendConfig",
                  "OrchestratorConfig")
     hits = [f"{py.relative_to(SRC)}: {word}" for py in SRC.rglob("*.py")
             for word in forbidden if word in py.read_text(encoding="utf-8")]
-    assert not hits, "\n".join(hits)
+    assert hits == ["gui/utils/local_server.py: doc-explainer-server"], "\n".join(hits)

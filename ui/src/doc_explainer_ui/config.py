@@ -18,6 +18,7 @@ from typing import Any, Dict, Optional
 import yaml
 from dotenv import load_dotenv
 
+OWN_ENVIRONMENT = dict(os.environ)       # without .env: what a program started by the app should get
 load_dotenv()
 logger = logging.getLogger(__name__)
 
