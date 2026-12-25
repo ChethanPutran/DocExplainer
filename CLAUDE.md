@@ -65,6 +65,8 @@ Key ideas
   in order); fails loudly (3 in a row or >30 %); document status `ready | partial | failed | none`.
 - **Tutor** streams plain text + a `===FOLLOW-UPS===` block (`core/tutor/splitter.py` hides the marker). `explain/summarize/ask`
   just read the stream to the end. Events: status(understanding|searching|thinking|writing|finishing), delta, done.
+- **What a question is sent with** (`ask_prompt`): title, how the document begins, what is in front of the reader, similar passages, the last
+  four messages of the session. "Seen" = to the end of the reader's page (`DocumentStructure.seen_from`), never later.
 - **LLM client** (`orchestrator/llm_client.py`): empty/cut-off answers are retried with a BIGGER `max_tokens` (×growth up to a
   cap), never the same request. Reasoning models (ling-3.0-flash, kimi) spend tokens thinking, so 1000 was too small.
   NOTE: `BaseLLM.generate` re-raises parser errors as `RuntimeError`; use `_is_format_error` (walks `__cause__`).

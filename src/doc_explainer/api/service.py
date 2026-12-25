@@ -512,6 +512,7 @@ class DocumentApiService:
         partial = 0 < rec.get("indexed_pages", 0) < rec.get("pages", 0)
         chat = self._sys.chat
         session = self._guard(lambda: chat.open_session(user_id, doc_id, body.session_id))
+        history = self._guard(lambda: chat.recent(session))
         self._guard(lambda: chat.record_question(session, body.text, body.kind,
                                                {"section_id": body.section_id, **({"image": True} if body.image else {})}))
         level = body.level.value if body.level else None
@@ -519,7 +520,7 @@ class DocumentApiService:
         def events() -> Iterator[dict]:
             try:
                 for kind, payload in self._sys.tutor.stream(body.kind, user_id, doc_id, body.text, body.section_id, level, body.context,
-                                                           rec["indexed_pages"] if partial else None, body.visualize, body.image):
+                                                           rec["indexed_pages"] if partial else None, body.visualize, body.image, history):
                     if kind == "status":
                         yield {"event": "status", "data": {"stage": payload, "text": STAGE_TEXT.get(str(payload), str(payload))}}
                     elif kind == "delta":

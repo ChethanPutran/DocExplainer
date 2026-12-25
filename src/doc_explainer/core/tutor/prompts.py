@@ -1,7 +1,7 @@
 """Prompt builders. The adaptation plan becomes concrete instructions; the passages are the ONLY source of facts."""
 from __future__ import annotations
 
-from typing import Dict, List, Sequence
+from typing import Dict, List, Sequence, Tuple
 
 from ..common.knowledge import Concept
 from ..common.ports import Hit
@@ -13,7 +13,7 @@ _SHAPE = (f"Write the reply as natural, flowing spoken-style prose, as a friendl
           f"markdown symbols of any kind, since the reply may be read aloud; write numbers and units as words where natural. Write equations and mathematical symbols in LaTeX, between single dollar signs, or between double dollar signs on their own line. Then, on its own line, write exactly {FOLLOW_UP_MARK} "
           'and under it 3 short questions the reader might ask next, one per line, each starting with "- ".')
 
-_SYSTEM = """You are a patient tutor helping a person read a document. Answer ONLY from the passages provided; if they do not contain the answer, say so plainly. The reader has read the document only up to this point, so never refer to or hint at anything later.
+_SYSTEM = """You are a patient tutor helping a person read a document. Answer ONLY from the text of the document provided below; if it does not contain the answer, say so plainly. Asked what the document is about, answer from its title and beginning. The reader has read the document only up to this point, so never refer to or hint at anything later.
 
 When part of your answer comes from a passage, say where, in words a person would say aloud: "as the section on Calvin cycle explains on page 4". Use the section name and page number given with each passage. Never write bracketed numbers like [1].
 
@@ -53,6 +53,12 @@ def _passages(hits: Sequence[Hit], max_chars: int = 6000) -> str:
     return "\n\n".join(out) or "(no passages found)"
 
 
+def _conversation(history: Sequence[Tuple[str, str]], max_chars: int = 800) -> str:
+    """Tells what the question refers to. The facts still come from the document."""
+    said = [f"{'READER' if role == 'user' else 'YOU'}: {text if len(text) <= max_chars else text[:max_chars] + '...'}" for role, text in history]
+    return "THE CONVERSATION SO FAR (to understand what the question refers to):\n" + "\n".join(said) + "\n\n" if said else ""
+
+
 def explain_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str, selected: str, hits: Sequence[Hit],
                    section_text: str = "") -> tuple:
     user = (f"SECTION: {section_path}\n\nTEXT THE READER SELECTED:\n{selected}\n\n"
@@ -68,8 +74,14 @@ def summarize_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_pat
     return _SYSTEM.format(adapt=_adapt_block(plan, glossary, "summarize")), user
 
 
-def ask_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str, question: str, hits: Sequence[Hit]) -> tuple:
-    user = (f"THE READER IS CURRENTLY IN: {section_path}\n\nQUESTION:\n{question}\n\n"
+def ask_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str, question: str, hits: Sequence[Hit],
+               title: str = "", opening: str = "", in_front: str = "", history: Sequence[Tuple[str, str]] = ()) -> tuple:
+    user = ((f"DOCUMENT: {title}\n\n" if title else "")
+            + (f"HOW THE DOCUMENT BEGINS:\n{opening}\n\n" if opening else "")
+            + f"THE READER IS CURRENTLY IN: {section_path}\n\n"
+            + (f"WHAT IS IN FRONT OF THE READER:\n{in_front}\n\n" if in_front else "")
+            + _conversation(history)
+            + f"QUESTION:\n{question}\n\n"
             f"PASSAGES (from what the reader has already read):\n{_passages(hits)}\n\n"
             f"Answer the question for this reader. {_SHAPE}")
     return _SYSTEM.format(adapt=_adapt_block(plan, glossary, "ask")), user

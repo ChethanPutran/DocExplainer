@@ -317,3 +317,52 @@ def test_a_scanned_pdf_is_read_with_ocr(tmp_path):
     parsed = default_registry().parse(path)
     body = " ".join(b.text for b in parsed.blocks).lower()
     assert "photosynthesis" in body and "energy" in body
+
+
+def _title_page(path):
+    """A paper whose first headings have no text under them, with every space in a span of its own (as LaTeX PDFs can have)."""
+    import pymupdf
+    words, spaces = pymupdf.Font("helv"), pymupdf.Font("tiro")
+    doc = pymupdf.open()
+
+    def write(page, y, text, size):
+        w, x = pymupdf.TextWriter(page.rect), 72
+        for n, word in enumerate(text.split()):
+            if n:
+                x = w.append((x, y), " ", font=spaces, fontsize=size)[1].x
+            x = w.append((x, y), word, font=words, fontsize=size)[1].x
+        w.write_text(page)
+
+    first = doc.new_page()
+    write(first, 80, "Linear Models of Sequences", 22)
+    write(first, 120, "Department of Computer Science", 18)
+    write(first, 160, "Abstract of the work", 15)
+    for n, line in enumerate(("We introduce a simple sequence model that combines", "three older families and trains fast on long inputs.")):
+        write(first, 190 + 14 * n, line, 10)
+    second = doc.new_page()
+    write(second, 80, "Results of the study", 15)
+    write(second, 110, "The model wins on every benchmark that we tried here.", 10)
+    doc.save(str(path))
+
+
+def test_words_stay_apart_when_a_pdf_keeps_its_spaces_separately(tmp_path):
+    _title_page(tmp_path / "p.pdf")
+    s = parse_document(tmp_path / "p.pdf", "d")
+    assert s.sections()[0].title == "Linear Models of Sequences"
+    assert any("simple sequence model that combines three older families" in n.text for n in s.nodes)
+
+
+def test_a_reader_on_a_title_page_has_seen_that_page_and_nothing_later(tmp_path):
+    _title_page(tmp_path / "p.pdf")
+    s = parse_document(tmp_path / "p.pdf", "d")
+    empty = next(x for x in s.sections() if x.title == "Department of Computer Science")
+    seen = [n.text for n in s.nodes if n.text and n.ordinal <= s.seen_from(empty.id)]
+    assert any("simple sequence model" in t for t in seen) and not any("benchmark" in t for t in seen)
+
+
+def test_without_pages_an_empty_first_heading_counts_as_far_as_the_first_text(tmp_path):
+    path = tmp_path / "n.md"
+    path.write_text("# Title\n\n## Authors\n\n## Start\n\nThe first words.\n\n## Later\n\nThe secret.\n")
+    s = parse_document(path, "d")
+    seen = [n.text for n in s.nodes if n.text and n.ordinal <= s.seen_from(s.sections()[0].id)]
+    assert "The first words." in seen and "The secret." not in seen
