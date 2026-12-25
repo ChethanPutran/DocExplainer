@@ -142,3 +142,22 @@ def test_the_setting_turns_it_off_and_a_file_on_the_command_line_is_opened(start
     again.main_window.close()
     start.config.startup.open_last_docs = False
     assert names(start()) == []
+
+
+def test_a_document_that_is_open_is_not_opened_twice(start, files, pump):
+    wm = start()
+    w, told = wm.main_window, []
+    w.signals.document_opened.connect(lambda d, p: told.append((d, p)))
+    book, notes = str(files / "book.pdf"), str(files / "notes.txt")
+    wm.download_document_async = lambda link, on_done, on_error, on_progress=None: on_done(book)
+    w.open_link("https://x.org/book.pdf")
+    w.open_document(notes)
+    w.open_link("https://x.org/book.pdf")
+    assert names(wm) == ["book.pdf", "notes.txt"] and w.tabs.currentIndex() == 0
+    assert "already open" in w.statusBar().currentMessage() and not told                 # it is still being processed
+    w.tabs.widget(0).set_doc_id("d1")
+    w.open_document(book)
+    assert told == [("d1", book)] and w.tabs.count() == 2
+    w._close_tab(0)
+    w.open_document(book)
+    assert names(wm) == ["notes.txt", "book.pdf"]                                        # closed: it opens again

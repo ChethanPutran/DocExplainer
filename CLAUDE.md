@@ -98,7 +98,7 @@ Key ideas
   service gets, and what is shown offline. A link followed in the tab makes the new page its document (`MainWindow._follow_page`), without a
   knowledge graph. `AA_ShareOpenGLContexts` must be set before `QApplication`; a page must be deleted before the shared profile.
 - Times: `time.zone` (Settings > General; `auto` = the computer's). Every time shown goes through `gui/utils/clock.py`; the service gets `time_zone` for
-  what it writes itself (exported chats, reading weeks). Stored times are UTC.
+  what it writes itself (exported chats, reading weeks). Stored times are UTC. A document has one tab: `MainWindow._go_to_open`.
 - Every chat message shows its time (`created_at` for stored ones) and has a copy button (the text as written, no diagram data).
 - Qt gotcha: `deleteLater`'d widgets must not be reused (create placeholders fresh). Workers touch only the hub QObject.
 

@@ -602,6 +602,8 @@ class MainWindow(QMainWindow):
         (minutes for a long document), so the tab shows a progress marker until then.
         ``place``: where to go in it. ``quiet``: the reader did not just ask for it, so problems are shown without a dialog.
         """
+        if self._go_to_open(path, quiet):
+            return
         try:
             viewer = ViewerFactory.create_viewer(path, signals=self.signals)
             if not viewer.load(path):
@@ -629,6 +631,20 @@ class MainWindow(QMainWindow):
             viewer.navigated.connect(lambda url, v=viewer: self._follow_page(v, url))
             viewer.link_requested.connect(self.open_link)
         self._process(viewer, path, name, self._wants_graph(path), quiet)
+
+    def _go_to_open(self, path: str, quiet: bool) -> bool:
+        """A document is open once: opening it again, from a link, a file or a list, goes to its tab."""
+        for i in range(self.tabs.count()):
+            viewer = self.tabs.widget(i)
+            if (os.path.abspath(getattr(viewer, "current_path", "") or os.sep) == os.path.abspath(path)
+                    and getattr(viewer, "run", None) is not None):       # (None: a web page whose reader has just left it)
+                if not quiet:
+                    self.tabs.setCurrentIndex(i)
+                    self.statusBar().showMessage(f"“{os.path.basename(path)}” is already open: this is its tab.", 8000)
+                    if viewer.doc_id:                                    # who asked may wait for the document (a paper of the research list)
+                        self.signals.document_opened.emit(viewer.doc_id, path)
+                return True
+        return False
 
     def _left_page(self, viewer) -> None:
         """A link was followed: until the new page is processed, nothing on the right belongs to it."""
