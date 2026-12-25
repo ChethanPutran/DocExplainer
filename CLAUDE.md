@@ -110,7 +110,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 ## Added 2026-11-27 (all tested offscreen/with the scripted LLM, NOT yet clicked through in the live app)
 - UI: Library window (list/open/delete, build or remove a document's knowledge graph), Recent menu (`gui/utils/recent_files.py`, `recent.json` also maps doc id -> local file),
   Settings > Learning (`knowledge.build_graph: always|ask|never`), Ctrl+F find bar, drag and drop, Ctrl+wheel zoom, Progress dashboard, Export chat (.md/.pdf),
-  "Save to notes / Bookmark / Highlight" in the viewer menu, Piper neural voice (`voice.output_engine`, falls back to pyttsx3), themed QSS in `gui/styles/`.
+  "Save to notes / Bookmark / Highlight" in the viewer menu, Piper neural voice (`voice.output_engine`), themed QSS in `gui/styles/`.
 - Backend/API/SDK: `DELETE /documents/{id}/knowledge`, `GET .../review` (spaced repetition), `GET .../history`, `GET .../sessions/{sid}/export`, re-registering a
   graph-less document builds the graph on the SAME document, deleting a document removes its stored upload, OCR for scanned PDFs (`core/document/ocr.py`, RapidOCR),
   tutor prompt asks for spoken-style prose with page citations, snake_case concept names become words.
@@ -142,6 +142,13 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   provider's `vision_model` (airouter: tencent/hy4-flash; the text model cannot see), else the main model.
 - Highlights (`widgets/viewers/highlights.py`): five colours in every viewer, stored in `~/.doc_explainer/highlights/<content hash>.json`;
   "Save highlighted PDF" writes a copy (real annotations for PDFs), never the original.
+- Contents panel (left dock, toolbar "Contents", F9; `widgets/common/contents_panel.py`): page pictures or the table of contents.
+  Viewers supply `outline()`, `place()`, `go_to_outline()`, `page_picture()`; a PDF without contents gets the server's headings.
+  The AI Tutor closes with its own button, the toolbar's (right end) or Ctrl+B.
+- Reasoning: `llm.reasoning_level` (null = the model's own way), set in Settings > Model for the main model only. Models that take
+  fewer levels are listed in `providers.airouter.reasoning_levels`. The model table sorts by input, output or total cost.
+- Microphone: `widgets/voice/speech_filter.py` drops clips without a voice before Whisper, and text Whisper doubts. Reading aloud
+  uses Piper (`voice.output_engine: piper`; voices in `~/.doc_explainer/voices`); only `auto` falls back to the system voice.
 - No emojis in the UI: use `gui/styles/icons.py` (`icon(name)`, small inline SVGs; add a shape there for a new one).
 
 ## Where things are stored
