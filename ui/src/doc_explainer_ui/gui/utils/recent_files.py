@@ -19,6 +19,7 @@ class RecentFiles:
         self.file, self.limit = Path(file), max(1, int(limit))
         self._paths: List[str] = []
         self._by_doc: Dict[str, str] = {}
+        self._modes: Dict[str, str] = {}       # path -> the reading mode chosen for it
         self._load()
 
     # ------------------------------------------------------------------ persistence
@@ -27,6 +28,7 @@ class RecentFiles:
             data = json.loads(self.file.read_text(encoding="utf-8"))
             self._paths = [p for p in data.get("documents", []) if isinstance(p, str)]
             self._by_doc = {k: v for k, v in (data.get("library") or {}).items() if isinstance(v, str)}
+            self._modes = {k: v for k, v in (data.get("modes") or {}).items() if isinstance(v, str)}
         except FileNotFoundError:
             pass
         except Exception as e:  # noqa: BLE001 - a damaged list must never stop the app
@@ -35,7 +37,7 @@ class RecentFiles:
     def _save(self) -> None:
         try:
             self.file.parent.mkdir(parents=True, exist_ok=True)
-            self.file.write_text(json.dumps({"documents": self._paths, "library": self._by_doc}, indent=2), encoding="utf-8")
+            self.file.write_text(json.dumps({"documents": self._paths, "library": self._by_doc, "modes": self._modes}, indent=2), encoding="utf-8")
         except Exception as e:  # noqa: BLE001
             logger.warning("Could not save the recent files list: %s", e)
 
@@ -56,6 +58,18 @@ class RecentFiles:
 
     def clear(self) -> None:
         self._paths = []
+        self._save()
+
+    # ------------------------------------------------------------------ reading mode per file
+    def mode_for(self, path: str) -> Optional[str]:
+        return self._modes.get(os.path.abspath(path))
+
+    def set_mode(self, path: str, mode: Optional[str]) -> None:
+        path = os.path.abspath(path)
+        if mode:
+            self._modes[path] = mode
+        else:
+            self._modes.pop(path, None)
         self._save()
 
     # ------------------------------------------------------------------ library links

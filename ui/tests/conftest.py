@@ -30,6 +30,12 @@ def pump(qapp):
 
 
 @pytest.fixture(autouse=True)
+def _highlights_in_a_temporary_folder(tmp_path, monkeypatch):
+    from doc_explainer_ui.gui.widgets.viewers.highlights import HighlightStore
+    monkeypatch.setattr(HighlightStore, "folder", tmp_path / "highlights")
+
+
+@pytest.fixture(autouse=True)
 def _collect_garbage_on_the_main_thread():
     """Qt objects caught in reference cycles must be destroyed on the GUI thread. If the garbage
     collector instead runs inside a worker thread (any allocation can trigger it), Qt aborts."""

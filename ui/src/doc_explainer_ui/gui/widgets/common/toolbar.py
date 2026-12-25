@@ -3,6 +3,7 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon, QAction
 
 from ..base.base_widget import BaseWidget
+from ...styles.icons import icon
 
 
 class MainToolbar(QToolBar):
@@ -11,19 +12,46 @@ class MainToolbar(QToolBar):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setMovable(False)
-        self.setIconSize(QSize(24, 24))
+        self.setIconSize(QSize(20, 20))
+        self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
         self._setup_actions()
+        self.toolButtonStyleChanged.connect(self.recent_button.setToolButtonStyle)   # an added widget does not follow
+        self._labelled_width = 0                    # what the toolbar needs with every name shown
+
+    def resizeEvent(self, event) -> None:
+        """A narrow window drops the names (they stay as tooltips) rather than hiding the last buttons."""
+        super().resizeEvent(event)
+        if self.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextUnderIcon:
+            self._labelled_width = self.sizeHint().width()
+        wanted = (Qt.ToolButtonStyle.ToolButtonTextUnderIcon if event.size().width() >= self._labelled_width
+                  else Qt.ToolButtonStyle.ToolButtonIconOnly)
+        if wanted != self.toolButtonStyle():
+            self.setToolButtonStyle(wanted)
     
     def _setup_actions(self):
         """Setup toolbar actions"""
         # Open action
-        self.open_action = QAction("📂 Open", self)
+        self.open_action = QAction(icon("open"), "Open", self)
         self.open_action.setStatusTip("Open document")
         self.addAction(self.open_action)
 
+        # Open from a web link (arXiv, a PDF or a page)
+        self.open_link_action = QAction(icon("link"), "Open link", self)
+        self.open_link_action.setStatusTip("Open a document from a web link or an arXiv id (Ctrl+L)")
+        self.open_link_action.setShortcut("Ctrl+L")
+        self.addAction(self.open_link_action)
+
+        # Cut a rectangle out of the page and ask about it
+        self.snip_action = QAction(icon("snip"), "Snip", self)
+        self.snip_action.setStatusTip("Drag a rectangle over a figure, table or equation and ask about it (Ctrl+Shift+S)")
+        self.snip_action.setShortcut("Ctrl+Shift+S")
+        self.addAction(self.snip_action)
+
         # Recent files (menu filled by the window each time it opens)
         self.recent_button = QToolButton(self)
-        self.recent_button.setText("🕘 Recent")
+        self.recent_button.setText("Recent")
+        self.recent_button.setIcon(icon("recent"))
+        self.recent_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
         self.recent_button.setToolTip("Files you opened recently")
         self.recent_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.recent_menu = QMenu(self.recent_button)
@@ -31,50 +59,64 @@ class MainToolbar(QToolBar):
         self.addWidget(self.recent_button)
 
         # Library
-        self.library_action = QAction("📚 Library", self)
+        self.library_action = QAction(icon("library"), "Library", self)
         self.library_action.setStatusTip("All documents on the server: open or delete them")
         self.addAction(self.library_action)
 
         self.addSeparator()
         
         # View actions
-        self.zoom_in_action = QAction("🔍+ Zoom In", self)
-        self.zoom_out_action = QAction("🔍- Zoom Out", self)
+        self.zoom_in_action = QAction(icon("zoom_in"), "Zoom In", self)
+        self.zoom_out_action = QAction(icon("zoom_out"), "Zoom Out", self)
         self.addAction(self.zoom_in_action)
         self.addAction(self.zoom_out_action)
         
         self.addSeparator()
         
+        self.mode_action = QAction(icon("mode"), "Reading mode", self)
+        self.mode_action.setStatusTip("Choose how this document is read: interactive, as you go, or all at once")
+        self.addAction(self.mode_action)
+
+        # Process more of a long document
+        self.index_action = QAction(icon("pages"), "Process pages", self)
+        self.index_action.setStatusTip("Choose how many pages from the start to process for the AI tutor")
+        self.addAction(self.index_action)
+
         # Quiz
-        self.quiz_action = QAction("\U0001F9E0 Quiz me", self)
+        self.quiz_action = QAction(icon("quiz"), "Quiz me", self)
         self.quiz_action.setStatusTip("Check your level or practise with a quiz on this document")
         self.addAction(self.quiz_action)
 
         # Progress dashboard
-        self.progress_action = QAction("\U0001F4C8 Progress", self)
+        self.progress_action = QAction(icon("progress"), "Progress", self)
         self.progress_action.setStatusTip("Your mastery over time and what to review")
         self.addAction(self.progress_action)
 
         # Export the conversation
-        self.export_action = QAction("\u2B07 Export chat", self)
+        self.export_action = QAction(icon("export"), "Export chat", self)
         self.export_action.setStatusTip("Save this conversation and its notes as Markdown or PDF")
         self.addAction(self.export_action)
 
         # Job status
-        self.jobs_action = QAction("\U0001F4CB Job status", self)
+        self.jobs_action = QAction(icon("jobs"), "Job status", self)
         self.jobs_action.setStatusTip("Show what the server is doing with your documents")
         self.addAction(self.jobs_action)
 
         self.addSeparator()
 
         # Sidebar toggle
-        self.toggle_sidebar_action = QAction("📋 Toggle Sidebar", self)
+        self.toggle_sidebar_action = QAction(icon("sidebar"), "Toggle Sidebar", self)
         self.toggle_sidebar_action.setCheckable(True)
         self.toggle_sidebar_action.setChecked(True)
         self.addAction(self.toggle_sidebar_action)
         
         self.addSeparator()
         
+        self.settings_action = QAction(icon("settings"), "Settings", self)
+        self.settings_action.setStatusTip("Indexing mode, knowledge graph, voice and server (Ctrl+,)")
+        self.settings_action.setShortcut("Ctrl+,")
+        self.addAction(self.settings_action)
+
         # Theme toggle
-        self.theme_action = QAction("🌓 Theme", self)
+        self.theme_action = QAction(icon("theme"), "Theme", self)
         self.addAction(self.theme_action)

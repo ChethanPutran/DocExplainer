@@ -16,6 +16,7 @@ class UISignals(QObject):
     explain_requested = Signal(str, str, int, int)  # doc_id, text, page, position
     summarize_requested = Signal(str, str, int, int)
     ask_requested = Signal(str, str, int, int)
+    image_snipped = Signal(str, object, int)        # doc_id, PNG bytes, page (a rectangle cut out to ask about)
     note_requested = Signal(str, str)               # doc_id, note text (selection saved to the notes, or a bookmark)
     
     # Explanation signals

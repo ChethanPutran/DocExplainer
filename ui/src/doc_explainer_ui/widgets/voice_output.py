@@ -8,7 +8,7 @@ class VoiceOutput(QPushButton):
     tts_finished = Signal()
 
     def __init__(self, parent=None):
-        super().__init__("🔊 Read Explanation", parent)
+        super().__init__("Read Explanation", parent)
         self.clicked.connect(self.play_voice)
         self.engine = pyttsx3.init()
         self.text_to_speak = "This is a placeholder explanation."  # default

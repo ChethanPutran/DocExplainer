@@ -12,5 +12,7 @@ class OfficeViewer(HTMLViewer):
             raise ValueError(f"Could not read this file: {e}") from e
         self.browser.setHtml(self.content)
         self.current_path = path
+        self._load_highlights(path)
+        self._repaint_highlights()
         self.document_loaded.emit(self.doc_id)
         return True

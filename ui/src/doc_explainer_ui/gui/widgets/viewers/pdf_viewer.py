@@ -1,24 +1,37 @@
+import os
 from typing import Optional
 
 import pymupdf as fitz
-from PySide6.QtWidgets import QVBoxLayout, QScrollArea, QLabel, QWidget
-from PySide6.QtCore import Qt, QRect, QTimer
-from PySide6.QtGui import QPixmap, QImage, QPainter, QPen, QColor
+from PySide6.QtWidgets import QApplication, QVBoxLayout, QScrollArea, QLabel, QPushButton, QWidget
+from PySide6.QtCore import QEvent, Qt, QRect, QTimer, Signal
+from PySide6.QtGui import QKeySequence, QPixmap, QImage, QPainter, QPen, QColor, QShortcut
 
 from .document_viewer import DocumentViewer
+from .highlights import COLOURS, Highlights, qcolour
 from ...base.exceptions import ViewerError
+from ...styles.icons import icon, inline
 
 
-class PDFViewer(DocumentViewer):
+class PDFViewer(Highlights, DocumentViewer):
     """PDF document viewer"""
+
+    page_finished = Signal(int)          # the reader says they are done with the last unlocked page
     
     def __init__(self, parent=None, signals=None):
         super().__init__(parent, signals)
         self.doc = None
         self.current_page_index = 0
-        self.zoom = 1.0
         self.current_zoom = 1.0
+        self.zoom = self._points_to_pixels(1.0)     # logical pixels per PDF point
+        self._ratio = 0.0                           # device pixels per logical one, when last drawn
         self._find_key, self._hits, self._find_index = None, [], -1
+        self.unlocked: Optional[int] = None          # pages 1..unlocked are shown; None = all of them
+        self._unlocking = False
+        self._words = {}                             # page index -> words in reading order
+        self._clean = {}                             # page index -> the page as drawn, without marks
+        self._marked = set()                         # pages that show marks now
+        self._selection = None                       # (page index, first word, last word)
+        self._anchor = None
     
     def _setup_ui(self):
         """Setup PDF viewer UI"""
@@ -35,18 +48,34 @@ class PDFViewer(DocumentViewer):
         self.pages_layout.setAlignment(Qt.AlignTop)
         
         self.scroll_area.setWidget(self.pages_container)
+        self.scroll_area.verticalScrollBar().valueChanged.connect(self._on_scrolled)
         layout.addWidget(self.scroll_area)
         
         self.setLayout(layout)
         self._attach_context_menu(self.scroll_area)
         self._attach_zoom(self.scroll_area)
+        QShortcut(QKeySequence.StandardKey.Copy, self, self._copy, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
     
+    def _on_scrolled(self, value: int) -> None:
+        """The current page is the one a third of the way down the view."""
+        line = value + self.scroll_area.viewport().height() // 3
+        for i in range(self.pages_layout.count()):
+            container = self.pages_layout.itemAt(i).widget()
+            if container is not None and container.y() <= line:
+                self.current_page = i + 1
+            else:
+                break
+
     def load(self, path: str) -> bool:
         """Load PDF document"""
         try:
             self.doc = fitz.open(path)
+            self._words, self._selection = {}, None
             self.current_path = path
             self._render_pages()
+            self._load_highlights(path)
+            self._repaint_highlights()
             self.document_loaded.emit(self.doc_id)
             return True
         except Exception as e:
@@ -60,7 +89,7 @@ class PDFViewer(DocumentViewer):
         if key != getattr(self, "_find_key", None):
             self._find_key, self._find_index = key, -1
             hits = []
-            for i in range(len(self.doc)):
+            for i in range(self._shown_pages()):
                 page = self.doc.load_page(i)
                 found = page.search_for(text)
                 if found and case_sensitive:
@@ -81,19 +110,31 @@ class PDFViewer(DocumentViewer):
         return True
 
     def _paint_hits(self):
+        """Draw find matches and the selected text on the pages."""
         by_page = {}
+        for item in self.highlights():
+            for rect in item["rects"]:
+                by_page.setdefault(item["page"], []).append((fitz.Rect(rect), qcolour(item["color"])))
         for n, (i, r) in enumerate(self._hits):
-            by_page.setdefault(i, []).append((r, n == self._find_index))
-        for i in range(self.pages_layout.count()):
-            label = self.pages_layout.itemAt(i).widget().layout().itemAt(1).widget()
-            pix = self._page_pixmap(i)
+            by_page.setdefault(i, []).append((r, QColor(255, 140, 0, 120) if n == self._find_index else QColor(255, 235, 0, 110)))
+        if self._selection:
+            page, first, last = self._selection
+            for word in self._page_words(page)[first:last + 1]:
+                by_page.setdefault(page, []).append((fitz.Rect(word[:4]), QColor(66, 133, 244, 90)))
+        # Only pages whose marks appear or disappear are touched, on a copy of the drawn page: rendering the PDF
+        # again for every mouse movement made selecting text crawl.
+        for i in set(by_page) | self._marked:
+            if i >= min(self.pages_layout.count(), self._shown_pages()) or i not in self._clean:
+                continue
+            pix = QPixmap(self._clean[i])
             if i in by_page:
                 painter = QPainter(pix)
-                for r, current in by_page[i]:
+                for r, colour in by_page[i]:
                     painter.fillRect(int(r.x0 * self.zoom), int(r.y0 * self.zoom), int((r.x1 - r.x0) * self.zoom),
-                                     int((r.y1 - r.y0) * self.zoom), QColor(255, 140, 0, 120) if current else QColor(255, 235, 0, 110))
+                                     int((r.y1 - r.y0) * self.zoom), colour)
                 painter.end()
-            label.setPixmap(pix)
+            self._label(i).setPixmap(pix)
+        self._marked = set(by_page)
 
     def clear_find(self) -> None:
         self._find_key, self._hits = None, []
@@ -101,8 +142,22 @@ class PDFViewer(DocumentViewer):
             self._paint_hits()
 
     def _page_pixmap(self, index: int) -> QPixmap:
-        pix = self.doc.load_page(index).get_pixmap(matrix=fitz.Matrix(self.zoom, self.zoom))
-        return QPixmap.fromImage(QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888).copy())
+        # drawn with as many pixels as the screen really has, or a scaled (HiDPI) screen stretches it into a blur
+        self._ratio = self.devicePixelRatioF()
+        scale = self.zoom * self._ratio
+        pix = self.doc.load_page(index).get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+        out = QPixmap.fromImage(QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888).copy())
+        out.setDevicePixelRatio(self._ratio)
+        return out
+
+    def _points_to_pixels(self, zoom: float) -> float:
+        """100% = the page at its printed size on this screen (a point is 1/72 inch, a screen pixel usually 1/96)."""
+        return zoom * self.logicalDpiX() / 72.0
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self.doc and self._ratio and abs(self.devicePixelRatioF() - self._ratio) > 0.01:
+            self._redraw()
 
     def _render_pages(self):
         """Render all pages"""
@@ -110,29 +165,236 @@ class PDFViewer(DocumentViewer):
         self._clear_pages()
         
         for page_num in range(len(self.doc)):
-            page = self.doc.load_page(page_num)
-            pixmap = self._page_pixmap(page_num)
-            
-            # Create page label
+            locked = page_num >= self._shown_pages()
             page_label = QLabel()
-            page_label.setPixmap(pixmap)
             page_label.setAlignment(Qt.AlignCenter)
-            
+            if locked:                       # same size as the page, so nothing jumps when it unlocks
+                rect = self.doc.load_page(page_num).rect
+                page_label.setText(inline("lock", 20) + "&nbsp; Locked. Finish the page before to open this one.")
+                page_label.setFixedHeight(int(rect.height * self.zoom))
+                page_label.setMinimumWidth(int(rect.width * self.zoom))
+                page_label.setStyleSheet("background: #d9d9d9; color: #555;")
+            else:
+                self._clean[page_num] = self._page_pixmap(page_num)
+                page_label.setPixmap(self._clean[page_num])
+                page_label.installEventFilter(self)
+                page_label.setCursor(Qt.CursorShape.IBeamCursor)
+
             # Add page number label
             page_number = QLabel(f"Page {page_num + 1}")
             page_number.setAlignment(Qt.AlignCenter)
             page_number.setStyleSheet("color: #666; font-size: 10pt;")
-            
+
             # Container for page with number
             page_container = QWidget()
             page_container_layout = QVBoxLayout(page_container)
             page_container_layout.addWidget(page_number)
             page_container_layout.addWidget(page_label)
-            
+            if self.unlocked is not None and page_num + 1 == self.unlocked < len(self.doc):
+                button = QPushButton(f"Processing page {self.unlocked + 1}..." if self._unlocking
+                                     else f"I finished page {self.unlocked}: unlock page {self.unlocked + 1}")
+                button.setIcon(icon("check"))
+                button.setObjectName("finishPage")
+                button.setEnabled(bool(self.doc_id) and not self._unlocking)
+                button.clicked.connect(lambda _=False, n=self.unlocked: self.page_finished.emit(n))
+                page_container_layout.addWidget(button, alignment=Qt.AlignCenter)
+
             self.pages_layout.addWidget(page_container)
-    
+
+    # ------------------------------------------------------------------ locked pages
+    def _shown_pages(self) -> int:
+        total = len(self.doc) if self.doc else 0
+        return total if self.unlocked is None else max(1, min(self.unlocked, total))
+
+    def set_unlocked(self, pages: Optional[int], busy: bool = False) -> None:
+        """Show pages 1..``pages`` (None = all). ``busy`` = the next page is being processed."""
+        if self.doc and pages is not None and pages >= len(self.doc):
+            pages = None
+        self.unlocked, self._unlocking = pages, busy
+        self._hits, self._find_key = [], None
+        self._redraw()
+
+    def set_doc_id(self, doc_id: str):
+        super().set_doc_id(doc_id)
+        if self.unlocked is not None:        # the button works once the document is ready
+            self._redraw()
+
+    def _redraw(self) -> None:
+        """Render again, staying where the reader is."""
+        if not self.doc:
+            return
+        bar = self.scroll_area.verticalScrollBar()
+        value, page = bar.value(), self.current_page
+        self._render_pages()
+        self._paint_hits()
+        self.pages_container.adjustSize()
+        bar.setValue(value)
+        self.current_page = page
+        QTimer.singleShot(0, lambda: bar.setValue(value))
+
+    def _snip_surface(self):
+        return self.scroll_area.viewport()
+
+    # ------------------------------------------------------------------ highlights
+    def _repaint_highlights(self) -> None:
+        if self.doc and self.pages_layout.count():
+            self._paint_hits()
+
+    def highlight_selection(self, colour: str = "yellow") -> None:
+        if not self._selection:
+            return
+        page, first, last = self._selection
+        lines = {}                                       # one bar per line, not one box per word
+        for w in self._page_words(page)[first:last + 1]:
+            rect = fitz.Rect(w[:4])
+            lines[w[5:7]] = lines[w[5:7]] | rect if w[5:7] in lines else rect
+        item = {"page": page, "color": colour, "rects": [[round(v, 2) for v in r] for r in lines.values()],
+                "text": self.get_selected_text()}
+        keep = [h for h in self.highlights() if h["page"] != page or h["rects"] != item["rects"]]
+        self._highlights = keep + [item]
+        self._selection = None
+        self._changed()
+
+    def highlight_at(self, pos) -> int:
+        """Index of the highlight under a point of the scroll area's viewport, else -1."""
+        page = self._page_at(pos) - 1
+        if not 0 <= page < self._shown_pages() or page not in self._clean:
+            return -1
+        at = self._to_page(page, pos)
+        for i, item in reversed(list(enumerate(self.highlights()))):
+            if item["page"] == page and any(fitz.Rect(r).contains(at) for r in item["rects"]):
+                return i
+        return -1
+
+    def _to_page(self, page: int, pos) -> "fitz.Point":
+        """A point of the scroll area's viewport as a point of ``page`` (which may lie outside it)."""
+        label, shown = self._label(page), self._clean[page].deviceIndependentSize()
+        point = label.mapFrom(self.scroll_area.viewport(), pos)
+        return fitz.Point((point.x() - (label.width() - shown.width()) / 2) / self.zoom,
+                          (point.y() - (label.height() - shown.height()) / 2) / self.zoom)
+
+    def capture(self, rect):
+        """(PNG, page) of what is in ``rect``. Drawn from the PDF again, so small print stays readable."""
+        page = self._page_at(rect.center()) - 1
+        if 0 <= page < self._shown_pages() and page in self._clean:
+            clip = fitz.Rect(self._to_page(page, rect.topLeft()), self._to_page(page, rect.bottomRight())) & self.doc[page].rect
+            if not clip.is_empty:
+                scale = min(4.0, self.SNIP_MAX_SIDE / max(clip.width, clip.height))
+                return self.doc[page].get_pixmap(matrix=fitz.Matrix(scale, scale), clip=clip).tobytes("png"), page + 1
+        return super().capture(rect)
+
+    def remove_highlight(self, index: int) -> None:
+        del self._highlights[index]
+        self._changed()
+
+    def export_highlighted(self, path: str) -> None:
+        """A copy of the PDF with the highlights as real annotations, readable by any PDF program."""
+        if os.path.abspath(path) == os.path.abspath(self.current_path):
+            raise ValueError("Choose another name: your original file is not overwritten.")
+        with fitz.open(self.current_path) as copy:
+            for item in self.highlights():
+                page = copy[item["page"]]
+                # (rects are in the page as displayed; annotations are stored in its unrotated coordinates)
+                annot = page.add_highlight_annot([fitz.Rect(r) * page.derotation_matrix for r in item["rects"]])
+                colour = COLOURS.get(item["color"], COLOURS["yellow"])
+                annot.set_colors(stroke=[int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)])
+                annot.set_info(content=item.get("text", ""))
+                annot.update()
+            copy.save(path)
+
+    # ------------------------------------------------------------------ selecting text (the page is a picture)
+    def _label(self, index: int) -> QLabel:
+        return self.pages_layout.itemAt(index).widget().layout().itemAt(1).widget()
+
+    def _page_words(self, index: int) -> list:
+        """``(x0, y0, x1, y1, word, block, ...)`` in reading order: down the left column, then the right."""
+        if index not in self._words:
+            page = self.doc.load_page(index)
+            mid = page.rect.width / 2
+            words = page.get_text("words")
+            extent = {}                  # (block, line) -> where the line starts and ends
+            for w in words:
+                x0, x1 = extent.get(w[5:7], (w[0], w[2]))
+                extent[w[5:7]] = (min(x0, w[0]), max(x1, w[2]))
+            blocks = {}                      # a block can hold level lines of BOTH columns, so split it by side
+            for w in words:
+                x0, x1 = extent[w[5:7]]
+                column = 0 if x1 <= mid + 8 else 1 if x0 >= mid - 8 else -1
+                blocks.setdefault((w[5], column), []).append(w)
+
+            def side(words):
+                if max(w[2] for w in words) <= mid + 8:
+                    return 0
+                return 1 if min(w[0] for w in words) >= mid - 8 else -1
+
+            ordered, band = [], []
+            for words in sorted(blocks.values(), key=lambda b: (round(min(w[1] for w in b)), min(w[0] for w in b))) + [None]:
+                if words is not None and side(words) >= 0:
+                    band.append(words)
+                    continue
+                ordered += [w for b in sorted(band, key=side) for w in b]
+                ordered += words or []
+                band = []
+            self._words[index] = ordered
+        return self._words[index]
+
+    def _word_at(self, index: int, pos) -> Optional[int]:
+        """The word under (or nearest to) a point in the page's label."""
+        label, words = self._label(index), self._page_words(index)
+        shown = self._clean[index].deviceIndependentSize()
+        x = (pos.x() - (label.width() - shown.width()) / 2) / self.zoom
+        y = (pos.y() - (label.height() - shown.height()) / 2) / self.zoom
+        if not words:
+            return None
+        return min(range(len(words)), key=lambda n: (max(words[n][1] - y, 0, y - words[n][3]) * 4
+                                                     + max(words[n][0] - x, 0, x - words[n][2])))
+
+    def select(self, index: int, first: int, last: int) -> None:
+        selection = (index, min(first, last), max(first, last))
+        if selection != self._selection:                 # the mouse moves far more often than it changes word
+            self._selection = selection
+            self._paint_hits()
+
+    def clear_selection(self) -> None:
+        if self._selection:
+            self._selection = None
+            self._paint_hits()
+
+    def eventFilter(self, obj, event):
+        kinds = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease,
+                 QEvent.Type.MouseButtonDblClick)
+        if self.doc and event.type() in kinds:
+            index = next((i for i in range(self.pages_layout.count()) if self._label(i) is obj), None)
+            if index is not None:
+                left = Qt.MouseButton.LeftButton
+                if event.type() == QEvent.Type.MouseButtonPress and event.button() == left:
+                    self.setFocus()
+                    self.clear_selection()
+                    word = self._word_at(index, event.position())
+                    self._anchor = None if word is None else (index, word)
+                    self.current_page = index + 1
+                    return True
+                if event.type() == QEvent.Type.MouseMove and self._anchor and self._anchor[0] == index \
+                        and event.buttons() & left:
+                    self.select(index, self._anchor[1], self._word_at(index, event.position()))
+                    return True
+                if event.type() == QEvent.Type.MouseButtonDblClick and event.button() == left:
+                    word = self._word_at(index, event.position())        # double click: the whole paragraph
+                    if word is not None:
+                        words = self._page_words(index)
+                        same = [n for n, w in enumerate(words) if w[5] == words[word][5]]
+                        self.select(index, same[0], same[-1])
+                    return True
+        return super().eventFilter(obj, event)
+
+    def _copy(self) -> None:
+        if self.get_selected_text():
+            QApplication.clipboard().setText(self.get_selected_text())
+
     def _clear_pages(self):
         """Clear all rendered pages"""
+        self._clean, self._marked = {}, set()
+        self._anchor = None
         while self.pages_layout.count():
             item = self.pages_layout.takeAt(0)
             if item.widget():
@@ -143,9 +405,11 @@ class PDFViewer(DocumentViewer):
         if self.doc:
             self.doc.close()
             self.doc = None
+        self._words, self._selection = {}, None
         
         self._clear_pages()
         self.current_path = ""
+        self._highlights, self._store = [], None
         self.current_page = 1
         self.current_position = 0
         
@@ -160,9 +424,18 @@ class PDFViewer(DocumentViewer):
                 return i + 1
         return self.current_page
 
+    def _edit_actions(self, menu) -> None:
+        if self.get_selected_text():
+            menu.addAction("Copy").triggered.connect(self._copy)
+
     def _context_target(self, pos):
-        """A rendered PDF page has no selectable text, so the menu acts on the text of the page that was clicked."""
+        """The selected text if there is some, else the text of the page that was clicked (never a locked one)."""
         page = self._page_at(pos)
+        if self.get_selected_text():
+            self.current_page = self._selection[0] + 1
+            return self.get_selected_text(), self.current_page, "selection"
+        if page > self._shown_pages():
+            return "", self.current_page, "page"
         text = self.doc.load_page(page - 1).get_text().strip() if self.doc and 1 <= page <= len(self.doc) else ""
         self.current_page = page
         return text, page, "page"
@@ -198,7 +471,7 @@ class PDFViewer(DocumentViewer):
 
     def go_to_page(self, page: int) -> bool:
         """Scroll to a 1-based page."""
-        item = self.pages_layout.itemAt(page - 1) if 1 <= page <= self.pages_layout.count() else None
+        item = self.pages_layout.itemAt(page - 1) if 1 <= page <= self._shown_pages() else None
         if item is None or item.widget() is None:
             return False
         self.scroll_area.ensureWidgetVisible(item.widget(), 0, 0)
@@ -207,19 +480,24 @@ class PDFViewer(DocumentViewer):
         return True
 
     def get_selected_text(self) -> str:
-        """Get selected text from current page"""
-        # This would need to be implemented with text selection
-        return ""
+        """The text the reader dragged over."""
+        if not self.doc or not self._selection:
+            return ""
+        page, first, last = self._selection
+        out = ""
+        for word in self._page_words(page)[first:last + 1]:
+            out = out[:-1] + word[4] if out.endswith("-") and word[4][:1].islower() else f"{out} {word[4]}".strip()
+        return out
     
     def set_zoom(self, zoom: float):
         """Set zoom level"""
-        self.zoom = self.current_zoom = zoom
+        self.current_zoom = zoom
+        self.zoom = self._points_to_pixels(zoom)
         if self.doc:
             bar = self.scroll_area.verticalScrollBar()
             fraction = bar.value() / bar.maximum() if bar.maximum() else 0.0
             self._render_pages()
-            if self._hits:
-                self._paint_hits()
+            self._paint_hits()
             self.pages_container.adjustSize()
             bar.setValue(int(fraction * bar.maximum()))
             QTimer.singleShot(0, lambda: bar.setValue(int(fraction * bar.maximum())))

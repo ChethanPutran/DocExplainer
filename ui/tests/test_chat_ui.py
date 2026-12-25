@@ -183,7 +183,7 @@ def test_the_mic_button_reports_toggles_and_shows_the_real_state(panel):
     panel.mic_button.click()
     assert toggles == [True, False]
     panel.set_listening(True)
-    assert panel.mic_button.isChecked() and panel.mic_button.text() == "🔴" and toggles == [True, False]   # no echo signal
+    assert panel.mic_button.isChecked() and panel.mic_button.property("listening") and toggles == [True, False]   # no echo signal
     panel.set_listening(False)
     assert not panel.mic_button.isChecked()
 

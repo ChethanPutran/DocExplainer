@@ -119,6 +119,13 @@ class DocumentConfig:
     max_recent_files: int = _D["documents"]["max_recent_files"]
     auto_save_interval: int = _D["documents"]["auto_save_interval"]
     default_path: str = _D["documents"]["default_path"]
+    max_download_mb: int = _D["documents"]["max_download_mb"]
+
+
+@dataclass
+class IndexingConfig:
+    mode: str = _D["indexing"]["mode"]                        # ask | as_read | interactive | all
+    pages_step: int = _D["indexing"]["pages_step"]
 
 
 @dataclass
@@ -159,7 +166,7 @@ class ServerConfig:
 
 
 _SECTIONS = {"window": WindowConfig, "theme": ThemeConfig, "sidebar": SidebarConfig, "voice": VoiceConfig,
-             "documents": DocumentConfig, "cache": CacheConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "system": SystemConfig,
+             "documents": DocumentConfig, "indexing": IndexingConfig, "cache": CacheConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "system": SystemConfig,
              "server": ServerConfig}
 
 
@@ -170,6 +177,7 @@ class UIConfig:
     sidebar: SidebarConfig = field(default_factory=SidebarConfig)
     voice: VoiceConfig = field(default_factory=VoiceConfig)
     documents: DocumentConfig = field(default_factory=DocumentConfig)
+    indexing: IndexingConfig = field(default_factory=IndexingConfig)
     cache: CacheConfig = field(default_factory=CacheConfig)
     startup: StartupConfig = field(default_factory=StartupConfig)
     knowledge: KnowledgeConfig = field(default_factory=KnowledgeConfig)

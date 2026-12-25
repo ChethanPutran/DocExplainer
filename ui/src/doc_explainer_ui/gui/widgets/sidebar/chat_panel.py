@@ -14,11 +14,16 @@ import re
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QKeyEvent, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPlainTextEdit,
                                QPushButton, QScrollArea, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
+from .math_render import rich_text
+from .visual import render, split_visual
+from ...styles.icons import ALERT, icon
+
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n{1,}")
+DIAGRAM_WIDTH = 330                 # the sidebar is narrow
 AUTOSEND_PAUSE_MS = 1500            # silence after the last spoken phrase before an auto-send
 
 
@@ -26,6 +31,8 @@ def split_sentences(text: str):
     """(complete sentences each with its trailing whitespace, the unfinished rest)."""
     parts, last = [], 0
     for m in _SENTENCE_END.finditer(text):
+        if text[:m.end()].count("$$") % 2 or text[:m.end()].count("```") % 2:   # never cut an equation or a block
+            continue
         parts.append(text[last:m.end()])
         last = m.end()
     return parts, text[last:]
@@ -58,6 +65,11 @@ class MessageBubble(QFrame):
         self.body = _label("", markdown=not user)
         self._box.addWidget(who)
         self._box.addWidget(self.body)
+        self.diagram = QLabel()
+        self.diagram.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.diagram.hide()
+        self._diagram_source = None
+        self._box.addWidget(self.diagram)
         self.extras = QVBoxLayout()
         self._box.addLayout(self.extras)
         self.set_text(text)
@@ -68,7 +80,33 @@ class MessageBubble(QFrame):
 
     def set_text(self, text: str) -> None:
         self._text = text
-        self.body.setText(text if text else ("" if self.role == "user" else "…"))
+        shown = text if text else ("" if self.role == "user" else "…")
+        if self.role != "user":
+            shown, source, complete = split_visual(shown)
+            self._show_diagram(source, complete)
+            font = self.body.font()
+            size = font.pointSizeF() if font.pointSizeF() > 0 else 10.0
+            typeset = rich_text(shown, size, self.body.palette().windowText().color().name())
+            self.body.setTextFormat(Qt.TextFormat.RichText if typeset else Qt.TextFormat.MarkdownText)
+            shown = typeset or shown
+        self.body.setText(shown)
+
+    def _show_diagram(self, source: Optional[str], complete: bool) -> None:
+        if source is None:
+            self.diagram.hide()
+        elif not complete:                                  # still being written: no raw JSON on screen
+            self.diagram.setText("Drawing the diagram...")
+            self.diagram.show()
+        elif source != self._diagram_source:
+            png, picture = render(source), QPixmap()
+            if png and picture.loadFromData(png):
+                if picture.width() > DIAGRAM_WIDTH:
+                    picture = picture.scaledToWidth(DIAGRAM_WIDTH, Qt.TransformationMode.SmoothTransformation)
+                self.diagram.setPixmap(picture)
+            else:
+                self.diagram.setText("The diagram for this answer could not be drawn.")
+            self._diagram_source = source
+            self.diagram.show()
 
     def finish(self, follow_ups: List[str], known: List[str], learning: List[str], saveable: bool = True) -> None:
         """Everything that comes after the text: what the reader knows/learns, follow-up questions, save-to-notes."""
@@ -88,7 +126,9 @@ class MessageBubble(QFrame):
             self.extras.addWidget(b)
         if saveable and self._text.strip():
             save = QToolButton()
-            save.setText("📝 Save to notes")
+            save.setText("Save to notes")
+            save.setIcon(icon("note"))
+            save.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             save.setStyleSheet("QToolButton { border: none; color: #557; font-size: 8pt; }")
             save.clicked.connect(lambda: self.save_requested.emit(self._text))
             self.extras.addWidget(save, alignment=Qt.AlignmentFlag.AlignLeft)
@@ -141,6 +181,7 @@ class ChatPanel(QWidget):
         self._full = ""
         self._done_payload: Optional[dict] = None
         self._speaking_reply = False
+        self._image: Optional[bytes] = None        # a picture cut out of the document, asked about
         self._autosend_timer = QTimer(self)
         self._autosend_timer.setSingleShot(True)
         self._autosend_timer.timeout.connect(self._send)
@@ -152,6 +193,13 @@ class ChatPanel(QWidget):
                 speaker.unavailable.connect(self._on_speaker_unavailable)
 
     # ------------------------------------------------------------------ layout
+    def context_mode(self) -> str:
+        """``earlier`` or ``selection``: see the combo box."""
+        return self.context_combo.currentData()
+
+    def visualize_enabled(self) -> bool:
+        return self.visualize_check.isChecked()
+
     def _build(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(4, 4, 4, 4)
@@ -160,15 +208,25 @@ class ChatPanel(QWidget):
         self.session_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.session_combo.setMinimumContentsLength(12)
         self.session_combo.setToolTip("Conversations about this document")
-        self.new_button = QToolButton(); self.new_button.setText("＋"); self.new_button.setToolTip("Start a new session")
-        self.rename_button = QToolButton(); self.rename_button.setText("✎"); self.rename_button.setToolTip("Rename this session")
-        self.delete_button = QToolButton(); self.delete_button.setText("🗑"); self.delete_button.setToolTip("Delete this session")
-        self.notes_button = QToolButton(); self.notes_button.setText("📝 Notes"); self.notes_button.setCheckable(True)
+        self.new_button = QToolButton(); self.new_button.setIcon(icon("add")); self.new_button.setToolTip("Start a new session")
+        self.rename_button = QToolButton(); self.rename_button.setIcon(icon("edit")); self.rename_button.setToolTip("Rename this session")
+        self.delete_button = QToolButton(); self.delete_button.setIcon(icon("delete")); self.delete_button.setToolTip("Delete this session")
+        self.notes_button = QToolButton(); self.notes_button.setText("Notes"); self.notes_button.setIcon(icon("note")); self.notes_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon); self.notes_button.setCheckable(True)
         self.notes_button.setToolTip("Notes and summaries of this session")
         bar.addWidget(self.session_combo, 1)
         for b in (self.new_button, self.rename_button, self.delete_button, self.notes_button):
             bar.addWidget(b)
         root.addLayout(bar)
+
+        self.context_combo = QComboBox()
+        self.context_combo.addItem("Use what I have read so far", "earlier")
+        self.context_combo.addItem("Only my selection (fewer tokens)", "selection")
+        self.context_combo.setToolTip("What the tutor gets besides your question")
+        root.addWidget(self.context_combo)
+        self.visualize_check = QCheckBox("Visualize answers")
+        self.visualize_check.setIcon(icon("chart"))
+        self.visualize_check.setToolTip("Ask for a diagram or chart with each answer (uses a few more tokens)")
+        root.addWidget(self.visualize_check)
 
         self.pages = QStackedWidget()
         root.addWidget(self.pages, 1)
@@ -178,14 +236,28 @@ class ChatPanel(QWidget):
         self.status_label = _label("", "color: #557; font-style: italic; font-size: 9pt;")
         root.addWidget(self.status_label)
 
+        self.picture_box = QFrame()
+        self.picture_box.setFrameShape(QFrame.Shape.StyledPanel)
+        chip = QHBoxLayout(self.picture_box)
+        chip.setContentsMargins(4, 4, 4, 4)
+        self.picture_label = QLabel()
+        self.picture_note = _label("", "font-size: 9pt;")
+        remove = QToolButton(); remove.setIcon(icon("close")); remove.setToolTip("Remove the picture")
+        remove.clicked.connect(self.remove_image)
+        chip.addWidget(self.picture_label)
+        chip.addWidget(self.picture_note, 1)
+        chip.addWidget(remove, alignment=Qt.AlignmentFlag.AlignTop)
+        self.picture_box.hide()
+        root.addWidget(self.picture_box)
+
         row = QHBoxLayout()
         self.input = _InputBox()
         self.input.setPlaceholderText("Ask anything about this document...  (Enter to send, Shift+Enter for a new line)")
         self.input.setFixedHeight(64)
         side = QVBoxLayout()
-        self.mic_button = QToolButton(); self.mic_button.setText("🎤"); self.mic_button.setCheckable(True)
+        self.mic_button = QToolButton(); self.mic_button.setIcon(icon("mic")); self.mic_button.setCheckable(True)
         self.mic_button.setToolTip("Speak your question: the words appear here so you can edit them, then send")
-        self.speaker_button = QToolButton(); self.speaker_button.setText("🔊"); self.speaker_button.setCheckable(True)
+        self.speaker_button = QToolButton(); self.speaker_button.setIcon(icon("speaker")); self.speaker_button.setCheckable(True)
         self.speaker_button.setToolTip("Read the answer aloud (the text appears as it is spoken)")
         self.send_button = QPushButton("Send")
         side.addWidget(self.mic_button); side.addWidget(self.speaker_button)
@@ -225,7 +297,7 @@ class ChatPanel(QWidget):
         page = QWidget()
         box = QVBoxLayout(page)
         top = QHBoxLayout()
-        self.summarize_button = QPushButton("✨ Summarize this session")
+        self.summarize_button = QPushButton(icon("summary"), "Summarize this session")
         top.addWidget(self.summarize_button)
         box.addLayout(top)
         self.note_input = QPlainTextEdit()
@@ -245,6 +317,26 @@ class ChatPanel(QWidget):
         self.summarize_button.clicked.connect(self.summarize_requested.emit)
         self.add_note_button.clicked.connect(self._add_note)
         return page
+
+    # ------------------------------------------------------------------ a picture to ask about
+    def attach_image(self, png: bytes, page: int) -> None:
+        """Goes with every question typed from now on, until it is removed or replaced."""
+        picture = QPixmap()
+        if not picture.loadFromData(png):
+            return
+        self._image = png
+        self.picture_label.setPixmap(picture.scaled(150, 80, Qt.AspectRatioMode.KeepAspectRatio,
+                                                    Qt.TransformationMode.SmoothTransformation))
+        self.picture_note.setText(f"Asking about this picture (page {page})")
+        self.picture_box.show()
+        self.input.setFocus()
+
+    def remove_image(self) -> None:
+        self._image = None
+        self.picture_box.hide()
+
+    def image(self) -> Optional[bytes]:
+        return self._image
 
     # ------------------------------------------------------------------ sessions
     def set_sessions(self, sessions: List[dict], current_id: str) -> None:
@@ -293,6 +385,7 @@ class ChatPanel(QWidget):
 
     def clear(self) -> None:
         self._abort_reply()
+        self.remove_image()                       # it belongs to the document that was open
         self._clear_thread()
         self.set_notes([])
         self.set_sessions([], "")
@@ -360,6 +453,8 @@ class ChatPanel(QWidget):
             self._speak(s)
 
     def _speak(self, sentence: str) -> None:
+        if sentence.lstrip().startswith("```visual"):
+            return                                   # nothing to read out; the finished text brings the diagram
         if not sentence.strip():
             self._shown += sentence                  # whitespace only: nothing to say, nothing to wait for
             return
@@ -409,7 +504,7 @@ class ChatPanel(QWidget):
         reply = self._reply
         if reply is not None:
             shown = self._shown or ""
-            reply.set_text((shown + "\n\n" if shown else "") + f"⚠ {message}")
+            reply.set_text((shown + "\n\n" if shown else "") + f"Error: {message}")
         self._abort_reply()
         self.set_status("")
         self.set_busy(False)
@@ -489,6 +584,8 @@ class ChatPanel(QWidget):
         if self._busy:
             return
         text = self.input.toPlainText().strip()
+        if not text and self._image is not None and self.input.isEnabled():
+            text = "What does this picture show?"
         if not text:
             return
         self.input.clear()
@@ -516,7 +613,8 @@ class ChatPanel(QWidget):
         self.mic_button.blockSignals(True)
         self.mic_button.setChecked(on)
         self.mic_button.blockSignals(False)
-        self.mic_button.setText("🔴" if on else "🎤")
+        self.mic_button.setIcon(icon("stop", ALERT) if on else icon("mic"))
+        self.mic_button.setProperty("listening", on)
 
     # ------------------------------------------------------------------ notes
     def set_notes(self, notes: List[dict]) -> None:
@@ -529,7 +627,7 @@ class ChatPanel(QWidget):
                                                "or summarize the session.", "color: #999; padding: 12px;"))
         for n in notes:
             self.notes_layout.addWidget(self._note_card(n))
-        self.notes_button.setText(f"📝 Notes ({len(notes)})" if notes else "📝 Notes")
+        self.notes_button.setText(f"Notes ({len(notes)})" if notes else "Notes")
 
     def _note_card(self, n: dict) -> QFrame:
         card = QFrame()

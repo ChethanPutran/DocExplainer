@@ -41,6 +41,14 @@ documents:
   max_recent_files: 10
   auto_save_interval: 5  # minutes
   default_path: "~/Documents"
+  max_download_mb: 50          # largest file "Open link" will fetch; copies are kept in <cache.location>/downloads
+
+# How much of a long PDF / slide deck is processed when you open it
+indexing:
+  mode: ask            # ask = choose when a PDF or slide deck is first opened (remembered per file); or always one of:
+                       # as_read = the first pages, then more as you read on; all = the whole file at once;
+                       # interactive = PDFs open with page 1 only, the next unlocks when you say you finished
+  pages_step: 10       # pages processed at a time in as_read mode
 
 # Cache settings
 cache:

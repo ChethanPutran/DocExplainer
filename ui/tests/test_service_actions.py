@@ -51,6 +51,7 @@ def make_wm(handler, tmp_path):
     wm.client = DocExplainerClient("http://srv", http_client=httpx.Client(transport=httpx.MockTransport(handler)))
     wm._bg, wm._registered, wm._structures, wm.main_window = Background(), set(), {}, FakeMainWindow()
     wm._sessions, wm._chatting, wm._chat_stop = {}, False, None
+    wm._pages = {}
     f = tmp_path / "f.pdf"
     f.write_bytes(b"%PDF-1.4 x")
     return wm, str(f)

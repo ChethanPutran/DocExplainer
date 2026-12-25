@@ -12,6 +12,7 @@ from PySide6.QtCore import Signal, QThread, Qt, QTimer
 from ..base.base_widget import BaseWidget
 from ...utils.audio_noise import silence_audio_library_noise
 from .speech_model import ModelLoadError, get_model_cache, pick_device  # noqa: F401  (pick_device re-exported)
+from ...styles.icons import ALERT, icon
 
 logger = logging.getLogger(__name__)
 
@@ -206,7 +207,7 @@ class VoiceInput(BaseWidget):
         self.status_label.setStyleSheet("color: #666; font-size: 9pt;")
         layout.addWidget(self.status_label)
 
-        self.record_button = QPushButton("🎤 Start Listening")
+        self.record_button = QPushButton(icon("mic"), "Start Listening")
         self.record_button.clicked.connect(self.toggle_listening)
         layout.addWidget(self.record_button)
         self.setLayout(layout)
@@ -270,7 +271,8 @@ class VoiceInput(BaseWidget):
             self.is_recording = True
             self._mic_ready = False
             self._model_ready = get_model_cache().is_ready(self._model_name())
-            self.record_button.setText("🔴 Stop Listening")
+            self.record_button.setText("Stop Listening")
+            self.record_button.setIcon(icon("stop", ALERT))
             self._refresh_status()  # "Starting microphone..." until the thread says it is capturing
             thread.start()
             self.recording_changed.emit(True)
@@ -291,7 +293,8 @@ class VoiceInput(BaseWidget):
 
         self.is_recording = False
         self._mic_ready = False
-        self.record_button.setText("🎤 Start Listening")
+        self.record_button.setText("Start Listening")
+        self.record_button.setIcon(icon("mic"))
         self._set_status("Click to start voice input", "#666")
         self.recording_changed.emit(False)
 

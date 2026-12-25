@@ -26,7 +26,8 @@ class FakeWM:
     def __init__(self):
         self.calls, self.progress, self.shown = [], [], []
 
-    def register_document_async(self, path, on_done=None, on_error=None, on_progress=None, on_cancelled=None, build_graph=True):
+    def register_document_async(self, path, on_done=None, on_error=None, on_progress=None, on_cancelled=None, build_graph=True, pages=None):
+        self.pages = pages
         self.calls.append((path, on_done, on_error))
         self.build_graph = build_graph
         self.progress.append(on_progress)
@@ -47,6 +48,8 @@ def env(qapp, monkeypatch):
     signals.document_opened.connect(lambda d, p: opened.append((d, p)))
     window = SimpleNamespace(tabs=QTabWidget(), signals=signals, window_manager=FakeWM(), sidebar=Sidebar(),
                              config=UIConfig())
+    window.config.indexing.mode = "as_read"
+    window._index_mode = lambda path: mw.MainWindow._index_mode(window, path)
     window._wants_graph = lambda path: mw.MainWindow._wants_graph(window, path)
     window._refresh_ai = lambda: mw.MainWindow._refresh_ai(window)       # the real gating logic, without the full window
     return SimpleNamespace(w=window, viewers=viewers, warnings=warnings, opened=opened)
@@ -58,7 +61,7 @@ def open_(env, path):
 
 def test_tab_appears_immediately_marked_as_processing_then_becomes_ready(env):
     open_(env, "/x/paper.pdf")
-    assert env.w.tabs.count() == 1 and env.w.tabs.tabText(0).endswith("paper.pdf") and "⏳" in env.w.tabs.tabText(0)
+    assert env.w.tabs.count() == 1 and env.w.tabs.tabText(0).endswith("paper.pdf") and env.viewers[0].tab_state == "wait" and not env.w.tabs.tabIcon(0).isNull()
     assert env.viewers[0].doc_id == ""                       # not usable for questions yet
     _, on_done, _ = env.w.window_manager.calls[0]
     on_done("doc-9")
@@ -104,7 +107,7 @@ def test_failure_marks_the_tab_and_explains_why(env):
     open_(env, "/x/paper.pdf")
     _, _, on_error = env.w.window_manager.calls[0]
     on_error("cannot parse")
-    assert "⚠" in env.w.tabs.tabText(0) and env.viewers[0].doc_id == ""
+    assert env.viewers[0].tab_state == "warning" and env.viewers[0].doc_id == ""
     assert env.warnings and "cannot parse" in str(env.warnings[0])
     assert env.opened == []
 
@@ -127,7 +130,7 @@ def test_a_file_the_viewer_cannot_load_opens_no_tab_and_registers_nothing(env, m
 def test_a_paused_document_shows_a_pause_marker_and_says_how_to_continue(env):
     open_(env, "/x/paper.pdf")
     env.w.window_manager.progress[0](SimpleNamespace(state="paused", progress=0.4, stage="paused"))
-    assert "\u23f8" in env.w.tabs.tabText(0)
+    assert env.viewers[0].tab_state == "pause"
     assert "paused" in env.w.sidebar.unavailable_label.text() and "Job status" in env.w.sidebar.unavailable_label.text()
     assert not env.w.sidebar.available
 
@@ -135,7 +138,7 @@ def test_a_paused_document_shows_a_pause_marker_and_says_how_to_continue(env):
 def test_a_cancelled_document_is_marked_without_an_error_dialog(env):
     open_(env, "/x/paper.pdf")
     env.w.window_manager.cancelled()
-    assert "\u26d4" in env.w.tabs.tabText(0) and env.warnings == []
+    assert env.viewers[0].tab_state == "cancelled" and env.warnings == []
     assert "cancelled" in env.w.sidebar.unavailable_label.text() and not env.w.sidebar.available
 
 
@@ -155,3 +158,12 @@ def test_knowledge_graph_choice_follows_the_setting_and_asks_once_per_new_file(e
     wm.is_known_file = lambda p: True
     open_(env, "/x/c.pdf")
     assert len(asked) == 1                                            # a file the server already has: no question
+
+
+def test_a_link_is_downloaded_and_then_opened_like_a_file(env):
+    window, wm = env.w, env.w.window_manager
+    wm.download_document_async = lambda link, on_done, on_error, on_progress=None: on_done("/tmp/arxiv_1706.03762.pdf")
+    window.statusBar = lambda: SimpleNamespace(showMessage=lambda *a: None, clearMessage=lambda: None)
+    window.open_document = lambda path: open_(env, path)
+    mw.MainWindow.open_link(window, "1706.03762")
+    assert wm.calls[0][0] == "/tmp/arxiv_1706.03762.pdf"

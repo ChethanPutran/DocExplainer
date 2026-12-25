@@ -1,9 +1,12 @@
 from abc import abstractmethod
 from typing import Optional, Tuple
 
-from PySide6.QtCore import QEvent, QObject, QPoint, Qt, Signal
+from PySide6.QtCore import QBuffer, QByteArray, QEvent, QIODevice, QObject, QPoint, QRect, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import QInputDialog, QMenu
+from ..common.snip import SnipOverlay
 from .base_widget import BaseWidget
+from ...styles.icons import icon
 
 class BaseDocumentViewer(BaseWidget):
     """Base class for document viewers"""
@@ -125,26 +128,80 @@ class BaseDocumentViewer(BaseWidget):
         save.setEnabled(ready and bool(text))
         save.triggered.connect(lambda: self.signals.note_requested.emit(
             self.doc_id, f"\u201c{' '.join(text.split())[: self.MAX_CONTEXT_CHARS]}\u201d  (page {page})"))
-        mark = menu.addAction("Bookmark this place")
+        mark = menu.addAction(icon("bookmark"), "Bookmark this place")
         mark.setEnabled(ready)
         mark.triggered.connect(lambda: self.signals.note_requested.emit(self.doc_id, self.bookmark_text(page, text)))
+        if self._snip_surface() is not None:
+            snip = menu.addAction("Snip an area to ask about...")
+            snip.setEnabled(bool(self.doc_id))
+            snip.triggered.connect(self.start_snip)
         if hasattr(self, "highlight_selection"):
-            hi = menu.addAction("Highlight selection")
-            hi.setEnabled(bool(self.get_selected_text().strip()))
-            hi.triggered.connect(self.highlight_selection)
-            menu.addAction("Clear highlights").triggered.connect(self.clear_highlights)
+            self._highlight_actions(menu, pos)
         if not ready:                                     # everything else stays usable; say why these are grey
             menu.addSeparator()
             note = self.ai_note.split("\n")[0] if self.ai_note else "Document is being processed..."
-            menu.addAction("\u23f3 " + note + "  (AI tutor available when ready)").setEnabled(False)
+            menu.addAction(icon("wait"), note + "  (AI tutor available when ready)").setEnabled(False)
         explain.triggered.connect(lambda: emit(self.signals.explain_requested, text))
         summarize.triggered.connect(lambda: emit(self.signals.summarize_requested, text))
         ask.triggered.connect(lambda: self._ask(text, page))
         return menu
 
+    # ------------------------------------------------------------------ cutting out a picture to ask about
+    SNIP_MAX_SIDE = 1600                        # pixels; more costs tokens and adds nothing
+
+    def _snip_surface(self):
+        """The widget the document is drawn on (None: nothing to cut from)."""
+        return None
+
+    def start_snip(self) -> None:
+        surface = self._snip_surface()
+        if surface is None:
+            return
+        overlay = SnipOverlay(surface)
+        overlay.snipped.connect(self._snipped)
+
+    def capture(self, rect: QRect):
+        """(PNG, page) of what is in ``rect`` of the surface."""
+        picture = self._snip_surface().grab(rect)
+        if max(picture.width(), picture.height()) > self.SNIP_MAX_SIDE:
+            picture = picture.scaled(self.SNIP_MAX_SIDE, self.SNIP_MAX_SIDE, Qt.AspectRatioMode.KeepAspectRatio,
+                                     Qt.TransformationMode.SmoothTransformation)
+        data = QByteArray()
+        buffer = QBuffer(data)
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        picture.save(buffer, "PNG")
+        return bytes(data), getattr(self, "current_page", 1)
+
+    def _snipped(self, rect: QRect) -> None:
+        if self.signals is not None and self.doc_id:
+            png, page = self.capture(rect)
+            self.signals.image_snipped.emit(str(self.doc_id), png, page)
+
+    def _highlight_actions(self, menu: QMenu, pos: QPoint) -> None:
+        """Highlighting works without the server: it is between the reader and the file."""
+        from ..viewers.highlights import COLOURS, qcolour
+
+        selected = bool(self.get_selected_text().strip())
+        yellow = menu.addAction("Highlight selection")
+        yellow.setEnabled(selected)
+        yellow.triggered.connect(lambda: self.highlight_selection("yellow"))
+        colours = menu.addMenu("Highlight in colour")
+        colours.setEnabled(selected)
+        for name in COLOURS:
+            swatch = QPixmap(14, 14)
+            swatch.fill(QColor(COLOURS[name]))
+            colours.addAction(QIcon(swatch), name.capitalize(), lambda n=name: self.highlight_selection(n))
+        at = self.highlight_at(pos)
+        if at >= 0:
+            menu.addAction("Remove this highlight", lambda: self.remove_highlight(at))
+        menu.addAction("Clear highlights").triggered.connect(self.clear_highlights)
+        save = menu.addAction("Save highlighted PDF...")
+        save.setEnabled(bool(self.highlights()))
+        save.triggered.connect(self.ask_export)
+
     def bookmark_text(self, page: int, text: str = "") -> str:
         snippet = " ".join(text.split())[:80]
-        return f"\U0001F516 Bookmark: page {page}" + (f" \u2014 {snippet}" if snippet else "")
+        return f"Bookmark: page {page}" + (f" \u2014 {snippet}" if snippet else "")
 
     def _ask(self, context: str, page: int) -> None:
         question, ok = QInputDialog.getText(self, "Ask the tutor", "Your question:")

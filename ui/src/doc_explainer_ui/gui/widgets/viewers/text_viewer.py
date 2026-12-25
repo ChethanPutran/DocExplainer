@@ -3,10 +3,11 @@ from PySide6.QtCore import Qt, QRect
 from PySide6.QtGui import QTextCursor, QFont, QColor, QTextCharFormat, QSyntaxHighlighter, QTextDocument
 
 from .document_viewer import DocumentViewer
+from .highlights import TextHighlights
 from ...utils.file_utils import FileUtils
 
 
-class TextViewer(DocumentViewer):
+class TextViewer(TextHighlights, DocumentViewer):
     """Text document viewer"""
     
     def __init__(self, parent=None, signals=None):
@@ -56,21 +57,11 @@ class TextViewer(DocumentViewer):
         self.text_edit.setTextCursor(cursor)
         return self.text_edit.find(text, flags)
 
-    def highlight_selection(self) -> None:
-        from PySide6.QtGui import QColor
-        from PySide6.QtWidgets import QTextEdit
-        cursor = self.text_edit.textCursor()
-        if not cursor.hasSelection():
-            return
-        extra = QTextEdit.ExtraSelection()
-        extra.cursor = cursor
-        extra.format.setBackground(QColor(255, 235, 59, 140))
-        self._highlights = getattr(self, "_highlights", []) + [extra]
-        self.text_edit.setExtraSelections(self._highlights)
+    def _snip_surface(self):
+        return self.text_edit.viewport()
 
-    def clear_highlights(self) -> None:
-        self._highlights = []
-        self.text_edit.setExtraSelections([])
+    def _text_widget(self):
+        return self.text_edit
 
     def section_at_position(self, sections):
         from .section_locator import section_at_position
@@ -95,6 +86,8 @@ class TextViewer(DocumentViewer):
             
             self.text_edit.setText(self.content)
             self.current_path = path
+            self._load_highlights(path)
+            self._repaint_highlights()
             
             # Set syntax highlighting based on extension
             ext = FileUtils.get_file_extension(path)
