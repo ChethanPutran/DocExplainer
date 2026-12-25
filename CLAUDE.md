@@ -150,6 +150,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   fewer levels are listed in `providers.airouter.reasoning_levels`. The model table sorts by input, output or total cost.
 - Microphone: `widgets/voice/speech_filter.py` drops clips without a voice before Whisper, and text Whisper doubts. Reading aloud
   uses Piper (`voice.output_engine: piper`; voices in `~/.doc_explainer/voices`); only `auto` falls back to the system voice.
+- Splash (`widgets/common/splash.py`) is drawn in code, one branch for each start-up step; the app icon is `assets/icons/app_icon.svg`.
 - No emojis in the UI: use `gui/styles/icons.py` (`icon(name)`, small inline SVGs; add a shape there for a new one).
 
 ## Where things are stored

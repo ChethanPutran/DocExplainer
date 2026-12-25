@@ -413,6 +413,7 @@ def main() -> int:
         app = DocExplainerApp(
             config_paths={"ui": args.uiconfig},
             debug=args.debug,
+            show_splash=not args.no_splash,
             server_overrides={
                 "url": args.server_url,
                 "protocol": args.protocol,

@@ -11,9 +11,10 @@ import json
 from pathlib import Path
 from typing import Optional, Dict, Any
 
-from PySide6.QtWidgets import QApplication, QSplashScreen, QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QPixmap, QIcon
+from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 import yaml
 
 from ..managers.window_manager import WindowManager
@@ -27,6 +28,20 @@ from ..utils.file_utils import FileUtils
 from ..utils.signal_utils import SignalInspector
 from ..factories.widget_factory import WidgetFactory
 from ..factories.viewer_factory import ViewerFactory
+from ..widgets.common.splash import Splash
+
+def app_icon() -> QIcon:
+    """The icon that comes with the app, drawn for each size so that it is sharp in the task bar too."""
+    drawing, icon = QSvgRenderer(str(Path(__file__).parents[2] / "assets" / "icons" / "app_icon.svg")), QIcon()
+    for size in (16, 24, 32, 48, 64, 128, 256):
+        picture = QPixmap(size, size)
+        picture.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(picture)
+        drawing.render(painter)
+        painter.end()
+        icon.addPixmap(picture)
+    return icon
+
 
 class DocExplainerApp:
     """Main application class"""
@@ -42,8 +57,9 @@ class DocExplainerApp:
     logger: logging.Logger = None
 
     def __init__(self, config_paths: Dict[str, str] = None, debug: bool = False,
-                 server_overrides: Dict[str, str] = None):
+                 server_overrides: Dict[str, str] = None, show_splash: bool = True):
         self.debug = debug
+        self.show_splash = show_splash
         self.server_overrides = {k: v for k, v in (server_overrides or {}).items() if v}
         self.logger = logging.getLogger(self.__class__.__name__)
         self.config_paths = config_paths
@@ -80,45 +96,35 @@ class DocExplainerApp:
         QApplication.setOrganizationName("DocExplainer")
         QApplication.setApplicationVersion("1.0.0")
         
-        # Set application icon (if available)
-        icon_path = Path.home() / '.doc_explainer' / "resources" / "icons" / "app_icon.png"
-        if icon_path.exists():
-            self.logger.info(f"Setting application icon from {icon_path}")
-            self.app.setWindowIcon(QIcon(str(icon_path)))
-        else:
-            self.logger.warning(f"App icon not found at {icon_path}, using default icon")
+        self.app.setWindowIcon(app_icon())
     
-    def _show_splash_screen(self) -> Optional[QSplashScreen]:
-        """Show splash screen on startup"""
-        splash_path =  Path.home() / '.doc_explainer' / "resources" / "images" / "splash.png"
-        self.logger.info("Showing splash screen")
-        self.logger.debug(f"Looking for splash image at {splash_path}")
-        if splash_path.exists():
-            splash_pix = QPixmap(str(splash_path))
-            splash = QSplashScreen(splash_pix, Qt.WindowType.WindowStaysOnTopHint)
-            splash.show()
-            self.app.processEvents()
-            return splash
-        self.logger.warning("Splash image not found, skipping splash screen")
-        return None
+    def _show_splash_screen(self) -> Optional[Splash]:
+        """Show the start-up picture, unless the settings or --no-splash say not to."""
+        if not (self.show_splash and self.ui_config.system.show_splash):
+            return None
+        splash = Splash(self.ui_config.theme.name)
+        splash.show()
+        self.app.processEvents()
+        return splash
     
-    def _init_components(self, splash: Optional[QSplashScreen] = None):
+    def _init_components(self, splash: Optional[Splash] = None):
         """Initialize all components"""
         components = [
-            ("Initializing UI...", self._init_ui_components),
-            ("Loading themes...", self._init_themes),
-            ("Setting up shortcuts...", self._init_shortcuts),
-            ("Connecting to the service...", self._init_client),
-            ("Creating window manager...", self._init_window_manager),
-            ("Setting up factories...", self._init_factories),
+            ("Preparing the window", self._init_ui_components),
+            ("Loading themes", self._init_themes),
+            ("Setting up shortcuts", self._init_shortcuts),
+            ("Connecting to the service", self._init_client),
+            ("Opening your library", self._init_window_manager),
+            ("Almost ready", self._init_factories),
         ]
         
         for message, init_func in components:
             if splash:
-                splash.showMessage(message, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignCenter, Qt.GlobalColor.white)
-                self.app.processEvents()
+                splash.begin(message)
             self.logger.info(message)
             init_func()
+            if splash:
+                splash.finished_step()
     
     def _init_ui_components(self):
         """Initialize UI components"""
