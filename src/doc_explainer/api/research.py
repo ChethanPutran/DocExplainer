@@ -1,0 +1,112 @@
+"""The research side of the API: papers, dependencies, the queue, collections and progress. A thin layer over
+``ResearchService``: it checks who owns a document and measures it; everything else is decided there."""
+from __future__ import annotations
+
+import re
+from typing import Any, Callable, List, Optional, Tuple
+
+from doc_explainer.core.common.structure import DocumentStructure, NodeKind
+from doc_explainer.core.research import difficulty
+
+from .errors import ServiceError
+from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, PaperBody, PaperChanges,
+                      PaperDetail, PaperGraph, PaperList, PaperOut, QueueOut, ResearchProgress)
+
+_REFERENCES = re.compile(r"^\W*(?:\d+\W+)?(?:references|bibliography)\W*$", re.I)
+_FILE_ID = re.compile(r"(?<!\d)(\d{4}\.\d{4,5})(?:v\d+)?(?!\d)")
+_STAMP = re.compile(r"arXiv:(\d{4}\.\d{4,5})(?:v\d+)?\s*\[")        # printed in the margin of page 1; a cited id has no category
+
+
+def measure(structure: DocumentStructure) -> Tuple[int, float]:
+    """(words, difficulty) of what is read: the reference list and what follows it are left out."""
+    parts: List[str] = []
+    for node in structure.nodes:
+        if node.kind is NodeKind.SECTION and _REFERENCES.match(node.title):
+            break
+        if node.kind in (NodeKind.PARAGRAPH, NodeKind.TABLE, NodeKind.EQUATION):
+            parts.append(node.text)
+    text = "\n".join(parts)
+    return len(text.split()), difficulty(text)
+
+
+def arxiv_id_of(filename: str, structure: DocumentStructure) -> str:
+    first_page = " ".join(n.text for n in structure.nodes if n.page_start == 1 and n.kind is NodeKind.PARAGRAPH)
+    found = _STAMP.search(first_page) or _FILE_ID.search(filename)
+    return found.group(1) if found else ""
+
+
+class ResearchApi:
+    def __init__(self, system: Any, owned: Callable[[str, str], dict], guard: Callable[[Callable[[], Any]], Any]):
+        self._sys, self._owned, self._guard = system, owned, guard
+
+    @property
+    def _research(self):
+        return self._sys.research
+
+    # ------------------------------------------------------------------ papers
+    def papers(self, user_id: str, collection_id: Optional[str] = None, status: Optional[str] = None) -> PaperList:
+        return PaperList(papers=self._guard(lambda: self._research.papers(user_id, collection_id, status)))
+
+    def add_paper(self, user_id: str, body: PaperBody) -> PaperOut:
+        given = body.model_dump(exclude_none=True)
+        if body.doc_id:
+            record = self._owned(user_id, body.doc_id)
+            structure = self._guard(lambda: self._sys.structure(body.doc_id))
+            words, hard = measure(structure)
+            found = {"title": record["title"], "pages": record.get("pages") or structure.page_count,
+                     "arxiv_id": arxiv_id_of(record["filename"], structure)}
+            given = {**{k: v for k, v in found.items() if v}, **given, "words": words, "difficulty": hard}
+        if not given.get("title"):
+            raise ServiceError("invalid_params", "Give the title of the paper, or the document it is.")
+        return PaperOut.model_validate(self._guard(lambda: self._research.add_paper(user_id, **given)))
+
+    def paper(self, user_id: str, paper_id: str) -> PaperDetail:
+        return PaperDetail.model_validate(self._guard(lambda: self._research.paper(user_id, paper_id)))
+
+    def update_paper(self, user_id: str, paper_id: str, body: PaperChanges) -> PaperOut:
+        changes = body.model_dump(exclude_none=True, include=set(PaperChanges.model_fields))
+        return PaperOut.model_validate(self._guard(lambda: self._research.update_paper(user_id, paper_id, **changes)))
+
+    def delete_paper(self, user_id: str, paper_id: str) -> None:
+        self._guard(lambda: self._research.delete_paper(user_id, paper_id))
+
+    # ------------------------------------------------------------------ dependencies
+    def set_dependency(self, user_id: str, paper_id: str, prerequisite_id: str, body: DependencyBody) -> DependencyOut:
+        changes = body.model_dump(exclude_none=True, include=set(DependencyBody.model_fields))
+        return DependencyOut.model_validate(self._guard(lambda: self._research.set_dependency(user_id, paper_id, prerequisite_id, **changes)))
+
+    def remove_dependency(self, user_id: str, paper_id: str, prerequisite_id: str) -> None:
+        self._guard(lambda: self._research.remove_dependency(user_id, paper_id, prerequisite_id))
+
+    def graph(self, user_id: str, collection_id: Optional[str] = None) -> PaperGraph:
+        return PaperGraph.model_validate(self._guard(lambda: self._research.graph(user_id, collection_id)))
+
+    # ------------------------------------------------------------------ the queue
+    def queue(self, user_id: str) -> QueueOut:
+        return QueueOut(items=self._guard(lambda: self._research.queue(user_id)))
+
+    def enqueue(self, user_id: str, paper_ids: List[str]) -> QueueOut:
+        return QueueOut(items=self._guard(lambda: self._research.enqueue(user_id, paper_ids)))
+
+    def reorder(self, user_id: str, paper_ids: List[str]) -> QueueOut:
+        return QueueOut(items=self._guard(lambda: self._research.reorder(user_id, paper_ids)))
+
+    def dequeue(self, user_id: str, paper_id: str) -> QueueOut:
+        return QueueOut(items=self._guard(lambda: self._research.dequeue(user_id, paper_id)))
+
+    # ------------------------------------------------------------------ collections and progress
+    def collections(self, user_id: str) -> CollectionList:
+        return CollectionList(collections=self._guard(lambda: self._research.collections(user_id)))
+
+    def add_collection(self, user_id: str, body: CollectionBody) -> CollectionOut:
+        return CollectionOut.model_validate(self._guard(lambda: self._research.add_collection(user_id, **body.model_dump())))
+
+    def update_collection(self, user_id: str, collection_id: str, body: CollectionChanges) -> CollectionOut:
+        changes = body.model_dump(exclude_none=True, include=set(CollectionChanges.model_fields))
+        return CollectionOut.model_validate(self._guard(lambda: self._research.update_collection(user_id, collection_id, **changes)))
+
+    def delete_collection(self, user_id: str, collection_id: str) -> None:
+        self._guard(lambda: self._research.delete_collection(user_id, collection_id))
+
+    def progress(self, user_id: str) -> ResearchProgress:
+        return ResearchProgress.model_validate(self._guard(lambda: self._research.progress(user_id)))

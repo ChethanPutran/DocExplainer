@@ -341,3 +341,87 @@ class StreamEvent(_Model):
     @property
     def result(self) -> Optional[ChatResult]:
         return ChatResult.model_validate(self.data) if self.type == "done" else None
+
+
+# ----------------------------------------------------------------------------- research journey
+class Paper(_Model):
+    id: str
+    title: str
+    authors: str = ""
+    year: int = 0                        # 0 = not known
+    arxiv_id: str = ""
+    doi: str = ""
+    url: str = ""
+    doc_id: str = ""                     # empty until the paper is opened in the app
+    pages: int = 0
+    words: int = 0
+    difficulty: float = 1.0
+    status: str
+    depth: str
+    priority: str
+    deadline: str = ""
+    queue_position: int = 0              # 0 = not in the queue
+    completed_at: float = 0.0
+    created_at: float = 0.0
+    readiness: str                       # ready | blocked | in_progress | completed. Blocked is advice, not a lock
+    blocked_by: List[str] = Field(default_factory=list)
+    unlocks: int = 0                     # unfinished papers waiting for this one, directly or not
+    estimated_minutes: float = 0.0
+    estimate_is_rough: bool = False      # the length is a guess
+    spent_minutes: float = 0.0
+    collections: List[str] = Field(default_factory=list)
+
+
+class Dependency(_Model):
+    paper_id: str
+    prerequisite_id: str
+    strength: str                        # required | recommended | optional. Only required blocks
+    reason: str = ""
+    teaches: str = ""
+    evidence: str = ""
+    confidence: float = 1.0
+    source: str = "user"                 # user | ai
+    state: str = "accepted"              # suggested | accepted | rejected
+    waived: bool = False
+
+
+class PaperDetail(_Model):
+    paper: Paper
+    prerequisites: List[Dependency] = Field(default_factory=list)
+    dependents: List[Dependency] = Field(default_factory=list)
+
+
+class PaperGraph(_Model):
+    papers: List[Paper] = Field(default_factory=list)            # in reading order
+    dependencies: List[Dependency] = Field(default_factory=list)
+
+
+class QueueItem(_Model):
+    paper: Paper
+    recommended_rank: int                # its place by dependencies, priority and deadline
+    read_first: List[str] = Field(default_factory=list)          # prerequisites that stand further down in the queue
+
+
+class ResearchProgress(_Model):
+    total: int = 0                       # without the skipped ones; a paper in several collections counts once
+    completed: int = 0
+    in_progress: int = 0
+    remaining: int = 0
+    blocked: int = 0
+    skipped: int = 0
+    percent: float = 0.0
+    spent_minutes: float = 0.0
+    remaining_minutes: float = 0.0
+    weekly_minutes: List[float] = Field(default_factory=list)    # oldest first; the last is the current week
+    projected_date: str = ""             # empty = nothing left, or too little reading to judge by
+
+
+class Collection(_Model):
+    id: str
+    name: str
+    description: str = ""
+    objective: str = ""
+    target_date: str = ""
+    created_at: float = 0.0
+    paper_ids: List[str] = Field(default_factory=list)           # in learning order
+    progress: ResearchProgress

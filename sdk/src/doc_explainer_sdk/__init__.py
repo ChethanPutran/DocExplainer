@@ -3,7 +3,7 @@ from .client import AsyncDocExplainerClient, DocExplainerClient
 from .errors import (AuthenticationError, DocExplainerError, InvalidRequestError, JobCancelledError, JobTimeoutError,
                      NotFoundError, ProcessingError, ProtocolError, ServerBusyError, ServerError,
                      ServerUnavailableError)
-from .models import (AnswerResult, Belief, ChatResult, Export, HistoryPoint, ReviewItem, ConceptInfo, ConceptResult, Context, Diagnostic, Document, Explanation,
+from .models import (AnswerResult, Belief, ChatResult, Collection, Dependency, LlmModel, Paper, PaperDetail, PaperGraph, QueueItem, ResearchProgress, Export, HistoryPoint, ReviewItem, ConceptInfo, ConceptResult, Context, Diagnostic, Document, Explanation,
                      ExplanationDepth, ExplanationLevel, ExplanationResult, ExplanationStyle, GrowthPoint, Health, Job,
                      JobError, Knowledge, Learner, Message, Note, QuizQuestion, Relation, Resource, Section, SectionDependency,
                      SectionKnowledge, Session, SessionDetail, StreamEvent, Structure)
@@ -16,6 +16,7 @@ __all__ = [
     "ExplanationDepth", "Job", "JobError", "Context", "ConceptResult", "Health", "Resource", "Structure",
     "Section", "ConceptInfo", "Relation", "Knowledge", "SectionKnowledge", "SectionDependency", "GrowthPoint", "Learner",
     "Belief", "Export", "HistoryPoint", "ReviewItem", "QuizQuestion", "Diagnostic", "AnswerResult", "ChatResult", "Session", "SessionDetail", "Message", "Note",
-    "StreamEvent", "JobCancelledError",
+    "StreamEvent", "JobCancelledError", "LlmModel",
+    "Paper", "PaperDetail", "PaperGraph", "Dependency", "QueueItem", "Collection", "ResearchProgress",
 ]
 __version__ = "1.0.0"

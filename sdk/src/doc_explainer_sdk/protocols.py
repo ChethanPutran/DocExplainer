@@ -85,6 +85,23 @@ OPERATIONS: Dict[str, Operation] = {
     "add_note":        Operation("note.add", "POST", "/v1/documents/{doc_id}/sessions/{session_id}/notes", body=("text", "kind")),
     "edit_note":       Operation("note.edit", "PUT", "/v1/documents/{doc_id}/sessions/{session_id}/notes/{note_id}", body=("text",)),
     "delete_note":     Operation("note.delete", "DELETE", "/v1/documents/{doc_id}/sessions/{session_id}/notes/{note_id}"),
+    "research_papers": Operation("research.papers", "GET", "/v1/research/papers", query=("collection_id", "status")),
+    "add_paper": Operation("research.add_paper", "POST", "/v1/research/papers", body=("doc_id", "title", "authors", "year", "arxiv_id", "doi", "url", "pages", "status", "depth", "priority", "deadline")),
+    "get_paper": Operation("research.paper", "GET", "/v1/research/papers/{paper_id}"),
+    "update_paper": Operation("research.update_paper", "PATCH", "/v1/research/papers/{paper_id}", body=("title", "authors", "year", "arxiv_id", "doi", "url", "pages", "status", "depth", "priority", "deadline")),
+    "delete_paper": Operation("research.delete_paper", "DELETE", "/v1/research/papers/{paper_id}"),
+    "set_dependency": Operation("research.set_dependency", "PUT", "/v1/research/papers/{paper_id}/prerequisites/{prerequisite_id}", body=("strength", "state", "waived", "reason")),
+    "remove_dependency": Operation("research.remove_dependency", "DELETE", "/v1/research/papers/{paper_id}/prerequisites/{prerequisite_id}"),
+    "paper_graph": Operation("research.graph", "GET", "/v1/research/graph", query=("collection_id",)),
+    "reading_queue": Operation("research.queue", "GET", "/v1/research/queue"),
+    "enqueue": Operation("research.enqueue", "POST", "/v1/research/queue", body=("paper_ids",)),
+    "reorder_queue": Operation("research.reorder", "PUT", "/v1/research/queue", body=("paper_ids",)),
+    "dequeue": Operation("research.dequeue", "DELETE", "/v1/research/queue/{paper_id}"),
+    "list_collections": Operation("research.collections", "GET", "/v1/research/collections"),
+    "add_collection": Operation("research.add_collection", "POST", "/v1/research/collections", body=("name", "description", "objective", "target_date")),
+    "update_collection": Operation("research.update_collection", "PATCH", "/v1/research/collections/{collection_id}", body=("name", "description", "objective", "target_date", "paper_ids")),
+    "delete_collection": Operation("research.delete_collection", "DELETE", "/v1/research/collections/{collection_id}"),
+    "research_progress": Operation("research.progress", "GET", "/v1/research/progress"),
 }
 
 

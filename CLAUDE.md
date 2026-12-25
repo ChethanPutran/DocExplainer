@@ -47,6 +47,7 @@ core/knowledge   temporal knowledge graph, built section by section, only earlie
 core/learner     learner model: BKT per concept, evidence, diagnostic planner
 core/tutor       adaptation policy, prompts, streamed answers, quizzes, in-document + web resources
 core/chat        sessions, messages, notes, summaries (per user AND document)
+core/research    the reader's papers: prerequisites, readiness, reading queue, collections, time estimates (D03; no UI yet)
 core/llm         provider wrappers + LLMFactory (shared clients, shared rate limiter)
 orchestrator     composition root: adapters, IngestionPipeline, System, LLMJsonClient
 api              FastAPI service: jobs, REST, JSON-RPC (one service layer), SSE streaming, http log
@@ -146,7 +147,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 
 ## Where things are stored
 - Server data: `~/.doc_explainer/server/` — `uploads/`, `documents.json`, `jobs.json`, and `system/` with `structure.db`,
-  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`. (`server/memory` is a leftover.)
+  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`. (`server/memory` is a leftover.)
 - Logs: `~/.doc_explainer/logs/` — `app.log`, and `http_logs.log` (server requests: method, path, status, ms, bytes; no bodies, headers
   or queries). The UI writes its own `http_logs.log` (requests it sends) in the same folder.
 - Config: `~/.doc_explainer/config/`. UI extras: `recent.json`, `cache/`.
@@ -154,7 +155,8 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 ## API surface (REST `/v1`, JSON-RPC `/rpc`; the SDK's `OPERATIONS` table drives both)
 Documents, jobs (`pause|resume|cancel`), structure/knowledge/growth/concepts, learner/diagnostic/quiz/feedback/progress,
 chat: `POST /documents/{id}/chat/stream` (SSE: session, status, delta, done|error), `/chat` (one piece), sessions + notes +
-`/sessions/{sid}/summary`. JSON-RPC cannot stream: the SDK replays a non-streamed turn as events.
+`/sessions/{sid}/summary`. Research: `/v1/research/...` (papers, dependencies, graph, queue, collections, progress; `api/research.py`).
+JSON-RPC cannot stream: the SDK replays a non-streamed turn as events.
 Add an operation in `sdk/src/doc_explainer_sdk/protocols.py` + `client.py` (sync AND async: a parity test enforces it),
 `api/schemas.py`, `api/rest.py`, `api/rpc.py`, `api/service.py`, and the error table in `api/errors.py` (+ SDK `_BY_CODE`).
 

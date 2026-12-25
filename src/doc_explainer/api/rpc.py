@@ -20,6 +20,8 @@ from .schemas import (IndexParams, LlmBody, LlmModelsParams,
     JobIdParams, KnowledgeParams, LearningPathParams, NoParams, PrerequisiteParams, ProgressParams, QuizParams, RecommendParams,
     LimitParams, RegisterParams, SectionAtParams, SectionParams, SummarizeParams,
 )
+from .schemas import (CollectionBody, CollectionChangesParams, CollectionIdParams, DependencyIdParams, DependencyParams, PaperBody,
+                      PaperChangesParams, PaperFilterParams, PaperGraphParams, PaperIdParams, QueueBody)
 from .service import DocumentApiService
 
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL = -32700, -32600, -32601, -32602, -32603
@@ -83,6 +85,24 @@ METHODS: Dict[str, RpcMethod] = {
     "learner.progress":     RpcMethod(ProgressParams, lambda s, u, p: s.learning.progress(u, p.doc_id, p.section_id)),
     "quiz.new":             RpcMethod(QuizParams, lambda s, u, p: s.learning.quiz(u, p.doc_id, p.section_id, p.count)),
     "quiz.answer":          RpcMethod(AnswerParams, lambda s, u, p: s.learning.answer(u, p.doc_id, p.question_id, p.choice)),
+    "research.papers":      RpcMethod(PaperFilterParams, lambda s, u, p: s.research.papers(u, p.collection_id, p.status)),
+    "research.add_paper":   RpcMethod(PaperBody, lambda s, u, p: s.research.add_paper(u, p)),
+    "research.paper":       RpcMethod(PaperIdParams, lambda s, u, p: s.research.paper(u, p.paper_id)),
+    "research.update_paper": RpcMethod(PaperChangesParams, lambda s, u, p: s.research.update_paper(u, p.paper_id, p)),
+    "research.delete_paper": RpcMethod(PaperIdParams, lambda s, u, p: (s.research.delete_paper(u, p.paper_id), Ack())[1]),
+    "research.set_dependency": RpcMethod(DependencyParams, lambda s, u, p: s.research.set_dependency(u, p.paper_id, p.prerequisite_id, p)),
+    "research.remove_dependency": RpcMethod(DependencyIdParams, lambda s, u, p: (
+                                s.research.remove_dependency(u, p.paper_id, p.prerequisite_id), Ack())[1]),
+    "research.graph":       RpcMethod(PaperGraphParams, lambda s, u, p: s.research.graph(u, p.collection_id)),
+    "research.queue":       RpcMethod(NoParams, lambda s, u, p: s.research.queue(u)),
+    "research.enqueue":     RpcMethod(QueueBody, lambda s, u, p: s.research.enqueue(u, p.paper_ids)),
+    "research.reorder":     RpcMethod(QueueBody, lambda s, u, p: s.research.reorder(u, p.paper_ids)),
+    "research.dequeue":     RpcMethod(PaperIdParams, lambda s, u, p: s.research.dequeue(u, p.paper_id)),
+    "research.collections": RpcMethod(NoParams, lambda s, u, p: s.research.collections(u)),
+    "research.add_collection": RpcMethod(CollectionBody, lambda s, u, p: s.research.add_collection(u, p)),
+    "research.update_collection": RpcMethod(CollectionChangesParams, lambda s, u, p: s.research.update_collection(u, p.collection_id, p)),
+    "research.delete_collection": RpcMethod(CollectionIdParams, lambda s, u, p: (s.research.delete_collection(u, p.collection_id), Ack())[1]),
+    "research.progress":    RpcMethod(NoParams, lambda s, u, p: s.research.progress(u)),
 }
 
 

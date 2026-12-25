@@ -29,6 +29,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 from pydantic import BaseModel
 
 from doc_explainer.core.chat import ChatError
+from doc_explainer.core.research import ResearchError
 from doc_explainer.core.common.ports import LLMError
 from doc_explainer.core.document import ParseError, UnsupportedFormat
 from doc_explainer.orchestrator import EmptyDocumentError
@@ -37,6 +38,7 @@ from .errors import ServiceError
 from .jobs import CANCELLED, FAILED, PAUSED, QUEUED, RUNNING, SUCCEEDED, JobStore, now
 from .learning import LearningApi
 from .llm_settings import LlmSettings
+from .research import ResearchApi
 from .schemas import (AskBody, ChatBody, ChatResult, ContextOut, DocumentInfo, DocumentList, ExplainBody, ExplanationOut, ExportOut,
                       ExplanationResult, Health, JobError, JobInfo, JobList, MessageOut, NoteOut, SectionRef, SessionDetail,
                       SessionList, SessionOut, SummarizeBody)
@@ -144,6 +146,7 @@ class DocumentApiService:
         self._closing = False
         self._control: Dict[str, str] = {}     # job id -> "pause" | "cancel", read by the running job between steps
         self.learning = LearningApi(system, self._owned)
+        self.research = ResearchApi(system, self._owned, self._guard)
         self.llm = LlmSettings(system, settings.llm_config_path)
 
     def close(self) -> None:
@@ -162,7 +165,7 @@ class DocumentApiService:
     def _translate(e: BaseException) -> ServiceError:
         if isinstance(e, ServiceError):
             return e
-        if isinstance(e, ChatError):
+        if isinstance(e, (ChatError, ResearchError)):
             return ServiceError(e.code, str(e))
         if isinstance(e, UnsupportedFormat):
             return ServiceError("unsupported_file_type", str(e))

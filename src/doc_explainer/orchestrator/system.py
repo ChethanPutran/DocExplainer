@@ -16,6 +16,7 @@ from ..core.common.structure import DocumentStructure
 from ..core.indexing import (ChromaVectorIndex, Indexer, JsonContentStore, SentenceTransformerEmbedder, SqliteStructureStore)
 from ..core.knowledge import (Canonicalizer, ConceptExtractor, KnowledgeView, SqliteKnowledgeStore, TemporalKnowledgeBuilder)
 from ..core.learner import LearnerTracker, SqliteLearnerStore
+from ..core.research import ResearchService, SqliteResearchStore
 from ..core.tutor import QuizService, SqliteQuizStore, TutorService
 from .adapters import KnowledgeAdapter, LearnerAdapter, StoreGraph, StructureLoader
 from .ingestion import IngestionPipeline, IngestReport
@@ -60,6 +61,7 @@ class System:
         self.learner_store = SqliteLearnerStore(d / "learner.db")
         self.quiz_store = SqliteQuizStore(d / "quiz.db")
         self.chat_store = SqliteChatStore(d / "chat.db")
+        self.research_store = SqliteResearchStore(d / "research.db")
         # services
         self.indexer = Indexer(self.embedder, self.vectors, self.structure_store, self.content_store)
         self.knowledge_builder = TemporalKnowledgeBuilder(ConceptExtractor(self.llm), Canonicalizer(self.embedder), self.knowledge_store)
@@ -73,6 +75,7 @@ class System:
         self.tutor = TutorService(self.llm, self.embedder, self.vectors, self.knowledge, self.learner, self.structures)
         self.quiz = QuizService(self.llm, self.embedder, self.vectors, self.knowledge, self.learner, self.quiz_store)
         self.chat = ChatService(self.chat_store, self.llm)
+        self.research = ResearchService(self.research_store)
 
     # ------------------------------------------------------------------ the language model
     def try_llm(self, wrapper, image: Optional[str] = None) -> None:
@@ -95,6 +98,7 @@ class System:
         self.ingestion.remove(doc_id)
         self.structures.forget(doc_id)
         self.chat.forget_document(doc_id)
+        self.research.forget_document(doc_id)
 
     def structure(self, doc_id: str) -> DocumentStructure:
         return self.structures.load(doc_id)

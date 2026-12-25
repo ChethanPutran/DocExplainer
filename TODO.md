@@ -15,9 +15,9 @@ the app working.
 Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](docs/design/d03-research-design.md).
 
 ### Phase 1: papers, queue and collections by hand
-- [ ] **T1** `models.py`, `store.py` (R3, R7, R8, R15). Done when: papers unique per user by arXiv id, DOI, title; users isolated.
-- [ ] **T2** `graph.py`, `estimate.py`, `progress.py` (R3, R4, R11, R12). Done when: cycles refused with path; readiness, order, distinct totals and projections tested.
-- [ ] **T3** `service.py`, System wiring, REST/RPC/SDK for papers, dependencies, queue, collections (R4, R5, R7, R8, R15). Done when: parity test passes; document delete keeps the paper.
+- [x] **T1** `models.py`, `store.py` (R3, R7, R8, R15). Done when: papers unique per user by arXiv id, DOI, title; users isolated.
+- [x] **T2** `graph.py`, `estimate.py`, `progress.py` (R3, R4, R11, R12). Done when: cycles refused with path; readiness, order, distinct totals and projections tested.
+- [x] **T3** `service.py`, System wiring, REST/RPC/SDK for papers, dependencies, queue, collections (R4, R5, R7, R8, R15). Done when: parity test passes; document delete keeps the paper.
 
 ### Phase 2: prerequisites and completion
 - [ ] **T4** `references.py` (R1). Done when: splits numbered and author-year lists from real parsed PDFs; finds arXiv ids and DOIs.

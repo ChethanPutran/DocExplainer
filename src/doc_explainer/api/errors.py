@@ -28,6 +28,11 @@ ERRORS = {
     "job_not_active":         ErrorSpec(409, -32014),
     "nothing_to_summarize":   ErrorSpec(409, -32015),
     "empty_summary":          ErrorSpec(422, -32016),
+    "paper_not_found":        ErrorSpec(404, -32017),
+    "collection_not_found":   ErrorSpec(404, -32018),
+    "dependency_not_found":   ErrorSpec(404, -32019),
+    "dependency_cycle":       ErrorSpec(409, -32020),
+    "paper_exists":           ErrorSpec(409, -32021),
 }
 
 
