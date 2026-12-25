@@ -13,7 +13,8 @@ questions in a chat. Answers are pitched to what the reader already knows. Three
 ui/   (doc_explainer_ui)   PySide6 desktop app   ──►  sdk/ (doc_explainer_sdk)  ──REST /v1 or JSON-RPC /rpc──►  src/doc_explainer (backend service)
 ```
 
-The UI talks to the backend ONLY through the SDK; the backend runs on its own as a service. Details: `docs/ARCHITECTURE.md`.
+The UI talks to the backend ONLY through the SDK; the backend runs on its own as a service
+(`doc-explainer --with-server` starts it if none answers, see `gui/utils/local_server.py`). Details: `docs/ARCHITECTURE.md`.
 
 ---
 
@@ -26,6 +27,7 @@ changes need a restart, not a reinstall (reinstall only if `pyproject.toml` depe
 ```bash
 .venv/bin/doc-explainer-server                    # the backend (REST /v1, JSON-RPC /rpc), http://127.0.0.1:8000
 .venv/bin/doc-explainer                           # the desktop UI
+.venv/bin/doc-explainer --with-server --server-logs   # the UI, the backend if none runs, and a terminal with its output (logs/server.log)
 .venv/bin/doc-explainer-server --init-config      # create the (commented) override files in ~/.doc_explainer/config
 
 .venv/bin/python -m pytest tests -q               # backend, ~3.5 min (339 tests). Real System + scripted LLM, no network
@@ -82,7 +84,7 @@ Key ideas
   readable and the sidebar shows progress. Right-click menu on the viewers: Copy/Select all always; Explain/Summarize/Ask greyed
   until ready. PDF pages are images: the menu acts on the clicked page's text.
 - Voice: `VoiceInput` is a hidden recogniser (Whisper, resident, idle-unload); the chat panel's mic button drives it and the words go
-  into the input box. `SentenceSpeaker` (pyttsx3) reads sentences and announces each start, so text is revealed in step with the voice.
+  into the input box. `SentenceSpeaker` (Piper) reads sentences and announces each start, so text is revealed in step with the voice.
 - Qt gotcha: `deleteLater`'d widgets must not be reused (create placeholders fresh). Workers touch only the hub QObject.
 
 ---
@@ -147,6 +149,9 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   The AI Tutor closes with its own button, the toolbar's (right end) or Ctrl+B.
 - Reasoning: `llm.reasoning_level` (null = the model's own way), set in Settings > Model for the main model only. Models that take
   fewer levels are listed in `providers.airouter.reasoning_levels`. The model table sorts by input, output or total cost.
+- Sound devices: `widgets/voice/audio_devices.py`. Always go through the sound server (`pulse`), never the audio library's default
+  device. `voice.input_device: auto` = the microphone of the Bluetooth headset sound plays through.
+- Colours: text and background both come from `gui/styles/style_sheet.py` (object names, properties). Never fix one of them in a widget.
 - Microphone: `widgets/voice/speech_filter.py` drops clips without a voice before Whisper, and text Whisper doubts. Reading aloud
   uses Piper (`voice.output_engine: piper`; voices in `~/.doc_explainer/voices`); only `auto` falls back to the system voice.
 - Splash (`widgets/common/splash.py`) is drawn in code, one branch for each start-up step; the app icon is `assets/icons/app_icon.svg`.
