@@ -24,6 +24,7 @@ from .math_render import rich_text
 from .visual import render, split_visual
 from ...styles.icons import ALERT, icon
 from ...utils import clock
+from ...utils.layouts import clear_layout
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n{1,}")
 LEVEL_NAMES = {"beginner": "Beginner", "intermediate": "Intermediate", "advanced": "Advanced", "expert": "Expert"}
@@ -247,10 +248,7 @@ class MessageBubble(QFrame):
             self.extras.addWidget(save, alignment=Qt.AlignmentFlag.AlignLeft)
 
     def _clear_extras(self) -> None:
-        while self.extras.count():
-            item = self.extras.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+        clear_layout(self.extras)
 
     def follow_up_buttons(self) -> List[QPushButton]:
         return [b for b in self.findChildren(QPushButton)]
@@ -560,10 +558,7 @@ class ChatPanel(QWidget):
         self.set_status("")
 
     def _clear_thread(self) -> None:
-        while self.thread.count():
-            item = self.thread.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+        clear_layout(self.thread)
         self.empty_label = _label("Ask a question below, or select text in the document and right-click.", "padding: 16px;", muted=True)
         self.thread.addWidget(self.empty_label)
         self._reply = None
@@ -824,10 +819,7 @@ class ChatPanel(QWidget):
 
     # ------------------------------------------------------------------ notes
     def set_notes(self, notes: List[dict]) -> None:
-        while self.notes_layout.count():
-            item = self.notes_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+        clear_layout(self.notes_layout)
         if not notes:
             self.notes_layout.addWidget(_label("No notes yet. Write one above, save a reply with “Save to notes”, "
                                                "or summarize the session.", "padding: 12px;", muted=True))

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from PySide6.QtWidgets import QPushButton
 
 from doc_explainer_ui.gui.managers.window_manager import WindowManager
 from doc_explainer_ui.gui.utils.background import Background
@@ -193,6 +194,16 @@ def test_resources_distinguish_document_sections_from_links(qapp):
     assert sections == ["sec-3"] and concepts == ["ATP"]          # strong and unseen concepts are not suggested
     panel.clear()
     assert panel._resources == [] and panel._review == []
+
+
+def test_cards_taken_off_the_list_leave_the_panel_at_once(qapp):
+    """Else a panel that dies with one of its cards deletes that card twice, and the app crashes."""
+    panel = RecommendationsPanel()
+    panel.set_resources([{"title": "Web", "url": "https://x.org"}])
+    card = next(b for b in panel.findChildren(QPushButton) if b.text() == "Open resource").parent()
+    assert panel.isAncestorOf(card)
+    panel.set_resources([])
+    assert not panel.isAncestorOf(card)
 
 
 # ----------------------------------------------------------------------------- window manager

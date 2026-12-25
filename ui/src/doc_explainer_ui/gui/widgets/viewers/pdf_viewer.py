@@ -13,6 +13,7 @@ from ..base.base_viewer import OutlineItem
 from .highlights import COLOURS, Highlights, qcolour
 from ...base.exceptions import ViewerError
 from ...styles.icons import icon, inline
+from ...utils.layouts import clear_layout
 
 
 class PDFViewer(Highlights, DocumentViewer):
@@ -553,10 +554,7 @@ class PDFViewer(Highlights, DocumentViewer):
         """Clear all rendered pages"""
         self._clean, self._marked = {}, set()
         self._anchor = None
-        while self.pages_layout.count():
-            item = self.pages_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+        clear_layout(self.pages_layout)
     
     def clear(self) -> bool:
         """Clear document and free resources"""
