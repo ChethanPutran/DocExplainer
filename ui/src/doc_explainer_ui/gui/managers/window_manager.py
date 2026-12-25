@@ -475,9 +475,20 @@ class WindowManager:
         self._bg.run(work, on_done=done, on_error=failed,
                      on_progress=lambda job: self._status(self._describe(job)))
 
-    def register_in_background(self, path: str) -> None:
-        """Fire-and-forget registration (recent documents, command line)."""
-        self.register_document_async(path)
+    def remember_tabs(self, tabs: list, front: str) -> None:
+        self.recents.set_open(tabs, front)
+
+    def open_at_start(self, path: Optional[str] = None) -> None:
+        """The documents that were open last time (unless the settings say no), and the one named on the command line."""
+        tabs, front = self.recents.open_tabs() if self.config.startup.open_last_docs else ([], "")
+        path = os.path.abspath(path) if path else ""
+        if path in [p for p, _ in tabs]:
+            front, path = path, ""
+        if tabs:
+            self.logger.info(f"Reopening {len(tabs)} document(s)")
+            self.main_window.reopen(tabs, front)
+        if path:
+            self.main_window.open_document(path)
 
     def _ready(self, doc_id) -> bool:
         if str(doc_id) in self._registered:

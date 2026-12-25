@@ -34,6 +34,15 @@ class TextOutline:
         view = self._text_widget()
         return (view.cursorForPosition(QPoint(12, view.viewport().height() // 4)).position(),)
 
+    def go_to_place(self, place: tuple) -> bool:
+        view = self._text_widget()
+        cursor = QTextCursor(view.document())
+        cursor.setPosition(min(max(0, int(place[0])), max(0, view.document().characterCount() - 1)))
+        view.setTextCursor(cursor)
+        bar = view.verticalScrollBar()
+        bar.setValue(bar.value() + view.cursorRect(cursor).center().y() - view.viewport().height() // 4)
+        return True
+
     def go_to_outline(self, item: OutlineItem) -> bool:
         view = self._text_widget()
         block = view.document().findBlock(item.place[0])

@@ -76,7 +76,7 @@ knowledge:
   build_graph: always          # always | ask (asked for each new file) | never. A file can also be built later from the Library.
 
 startup:
-  open_last_docs: true
+  open_last_docs: true         # open the documents that were open when the app was closed, where you were in them
   check_updates: true
 
 # Debug & Privacy settings

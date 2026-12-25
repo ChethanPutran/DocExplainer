@@ -240,21 +240,6 @@ class DocExplainerApp:
         # This would connect to a update server
         pass
     
-    def _load_recent_documents(self):
-        """Load recently opened documents"""
-        recent_file = Path.home() / '.doc_explainer' / 'recent.json'
-        if recent_file.exists() and self.ui_config.startup.open_last_docs:
-            try:
-                with open(recent_file, 'r') as f:
-                    recent_docs = json.load(f)
-                
-                for doc_path in recent_docs.get('documents', [])[:5]:
-                    if Path(doc_path).exists():
-                        self.logger.info(f"Loading recent document: {doc_path}")
-                        self.window_manager.register_in_background(doc_path)
-            except Exception as e:
-                self.logger.error(f"Error loading recent documents: {e}")
-
     def _setup_exception_handling(self):
         """Setup global exception handling"""
         def excepthook(exc_type, exc_value, exc_traceback):
@@ -288,17 +273,12 @@ class DocExplainerApp:
             # Launch main window
             self.window_manager.launch()
 
-            if document_path:
-                self.logger.info(f"Opening document from command line: {document_path}")
-                self.window_manager.register_in_background(document_path)
-            
             # Close splash screen
             if splash:
                 splash.finish(self.window_manager.main_window)
             
-            # Load recent documents if enabled
-            if self.ui_config.startup.open_last_docs:
-                QTimer.singleShot(100, self._load_recent_documents)
+            # The documents of last time, once the window is on screen
+            QTimer.singleShot(100, lambda: self.window_manager.open_at_start(document_path))
             
             # Check for updates
             if self.ui_config.startup.check_updates:

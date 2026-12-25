@@ -81,6 +81,12 @@ class BaseDocumentViewer(BaseWidget):
     def go_to_outline(self, item: OutlineItem) -> bool:
         return False
 
+    resume_at: Optional[tuple] = None        # a ``place()`` from last time, to go to once the document is on screen
+
+    def go_to_place(self, place: tuple) -> bool:
+        """Scroll so that ``place()`` is this again. False when that is not possible (yet), as for a locked page."""
+        return False
+
     # ------------------------------------------------------------------ find
     def find(self, text: str, forward: bool = True, case_sensitive: bool = False) -> bool:
         """Select/show the next (or previous) match; wraps around. False when there is none."""
