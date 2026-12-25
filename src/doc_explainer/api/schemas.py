@@ -4,9 +4,12 @@ Request models are strict (unknown fields are rejected); response models mirror 
 The SDK keeps its own copy of the response models, so it never imports the backend.
 """
 from __future__ import annotations
+
+import base64
+import binascii
 from typing import Any, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from doc_explainer.core.common.enums import ExplanationDepth, ExplanationLevel
 
@@ -53,6 +56,21 @@ class ChatBody(_Request):
     section_id: int = Field(default=0, ge=0)
     session_id: Optional[str] = Field(default=None, max_length=64)     # None = the session used last (or a new one)
     level: Optional[ExplanationLevel] = None
+    context: Literal["earlier", "selection"] = "earlier"      # selection = send only ``text`` (fewer tokens)
+    visualize: bool = False      # also describe a diagram, as a ```visual block in the reply
+    image: Optional[str] = Field(default=None, max_length=6_000_000)   # a PNG the question is about, in base64
+
+    @field_validator("image")
+    @classmethod
+    def _a_png(cls, value):
+        if value is not None:
+            try:
+                data = base64.b64decode(value, validate=True)
+            except binascii.Error:
+                raise ValueError("image must be base64")
+            if not data.startswith(b"\x89PNG"):
+                raise ValueError("image must be a PNG")
+        return value
 
 
 class SessionCreateBody(_Request):
@@ -73,10 +91,49 @@ class RegisterParams(_Request):
     filename: str = Field(min_length=1, max_length=255)
     content_b64: str = Field(min_length=1)
     build_graph: bool = True
+    pages: Optional[int] = Field(default=None, ge=1)
 
 
 class DocIdParams(_Request):
     doc_id: str = Field(min_length=1, max_length=64)
+
+
+class IndexBody(_Request):
+    up_to_page: int = Field(ge=1)
+
+
+class IndexParams(DocIdParams, IndexBody):
+    pass
+
+
+class LlmBody(_Request):
+    provider: str = Field(min_length=1, max_length=40)
+    model: Optional[str] = Field(default=None, max_length=200)        # None = the provider's default
+    vision_model: Optional[str] = Field(default=None, max_length=200)  # for pictures; None = the provider's
+
+
+class LlmModelsParams(_Request):
+    provider: str = Field(min_length=1, max_length=40)
+
+
+class LlmProvider(_Response):
+    name: str
+    default_model: str = ""
+    default_vision_model: str = ""
+    key_env: str = ""
+    key_set: bool = False
+
+
+class LlmInfo(_Response):
+    provider: str
+    model: str
+    vision_model: str = ""
+    env_override: List[str] = Field(default_factory=list)   # environment variables that win over the saved choice
+    providers: List[LlmProvider] = Field(default_factory=list)
+
+
+class LlmModels(_Response):
+    models: List[str] = Field(default_factory=list)
 
 
 class SectionAtParams(DocIdParams):
@@ -266,6 +323,8 @@ class DocumentInfo(_Response):
     knowledge: str = "none"        # ready | partial | failed | none: whether the knowledge graph was built
     sections: int = 0
     concepts: int = 0
+    pages: int = 0
+    indexed_pages: int = 0         # pages 1..this are processed (equal to pages when all of it is)
 
 
 class JobError(_Response):

@@ -4,6 +4,7 @@
 llm:
   provider: airouter          # one of the names under `providers`
   model: null                 # null = that provider's own default model (providers.<name>.model)
+  vision_model: null          # for questions about a picture; null = providers.<name>.vision_model, else the model above
   base_url: null              # null = that provider's endpoint (providers.<name>.base_url)
 
   temperature: 1.0
@@ -24,27 +25,33 @@ llm:
   ollama_base_url: "http://localhost:11434"
 
 # What is specific to each provider. Add an entry to make a model or endpoint the default for it.
+# models_url = where the list in Settings > Model comes from (default: <base_url>/models).
 providers:
   airouter:                   # list the models your key can use: GET https://api.airouter.in/v1/models
     model: inclusionai/ling-3.0-flash
+    vision_model: tencent/hy4-flash   # ling-3.0-flash itself cannot see pictures
     base_url: https://api.airouter.in/v1
     api_key_env: AIROUTER_API_KEY
   openrouter:
     model: moonshotai/kimi-k3
     base_url: null            # the OpenRouter client has its own endpoint
     api_key_env: OPENROUTER_API_KEY
+    models_url: https://openrouter.ai/api/v1/models
   openai:
     model: gpt-4o-mini
     base_url: null
     api_key_env: OPENAI_API_KEY
+    models_url: https://api.openai.com/v1/models
   gemini:
     model: gemini-3.5-flash
     base_url: null
     api_key_env: GEMINI_API_KEY
+    models_url: https://generativelanguage.googleapis.com/v1beta/openai/models
   ollama:
     model: "llama3.2:3b"
     base_url: null
     api_key_env: null
+    models_url: http://localhost:11434/v1/models
   local:
     model: local-extractive
     base_url: null

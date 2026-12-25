@@ -36,6 +36,7 @@ from doc_explainer.orchestrator import EmptyDocumentError
 from .errors import ServiceError
 from .jobs import CANCELLED, FAILED, PAUSED, QUEUED, RUNNING, SUCCEEDED, JobStore, now
 from .learning import LearningApi
+from .llm_settings import LlmSettings
 from .schemas import (AskBody, ChatBody, ChatResult, ContextOut, DocumentInfo, DocumentList, ExplainBody, ExplanationOut, ExportOut,
                       ExplanationResult, Health, JobError, JobInfo, JobList, MessageOut, NoteOut, SectionRef, SessionDetail,
                       SessionList, SessionOut, SummarizeBody)
@@ -69,7 +70,8 @@ def _version() -> str:
 def _public(record: dict) -> dict:
     """The fields of a registry record that clients see (no paths, hashes or owner)."""
     return {k: record.get(k, d) for k, d in (("doc_id", ""), ("title", ""), ("filename", ""), ("size_bytes", 0), ("uploaded_at", ""),
-                                             ("knowledge", "none"), ("sections", 0), ("concepts", 0))}
+                                             ("knowledge", "none"), ("sections", 0), ("concepts", 0),
+                                             ("pages", 0), ("indexed_pages", 0))}
 
 
 def _dump(model: BaseModel) -> dict:
@@ -142,6 +144,7 @@ class DocumentApiService:
         self._closing = False
         self._control: Dict[str, str] = {}     # job id -> "pause" | "cancel", read by the running job between steps
         self.learning = LearningApi(system, self._owned)
+        self.llm = LlmSettings(system, settings.llm_config_path)
 
     def close(self) -> None:
         """Stop accepting work and ask a running ingest to stop between steps."""
@@ -187,11 +190,13 @@ class DocumentApiService:
                       supported_types=self.supported_suffixes(), jobs_pending=self._jobs.pending())
 
     # ------------------------------------------------------------------ documents (background jobs)
-    def register_document(self, user_id: str, filename: str, data: bytes, build_graph: bool = True) -> JobInfo:
+    def register_document(self, user_id: str, filename: str, data: bytes, build_graph: bool = True,
+                          pages: Optional[int] = None) -> JobInfo:
         """Validate and store the upload, then process it in the background. Returns the job at once.
 
         Cheap problems (bad name/type/size) fail here, synchronously. Identical content that is already
-        registered, or already being processed, is not processed twice. ``build_graph`` = build the knowledge graph."""
+        registered, or already being processed, is not processed twice. ``build_graph`` = build the knowledge graph.
+        ``pages`` = only process the first N pages for now (see ``index_pages``); None = all of it."""
         name = Path(filename.replace("\\", "/")).name.strip()
         if not name or name.startswith("."):
             raise ServiceError("invalid_params", "A file name is required.")
@@ -213,6 +218,10 @@ class DocumentApiService:
         # A document whose knowledge graph failed, is partial or was skipped is not "done" when a graph is wanted:
         # uploading it again resumes the SAME document (finished sections are kept, failed ones are retried).
         resume = bool(existing and build_graph and existing.get("knowledge", "none") in ("failed", "partial", "none"))
+        if existing and not resume and self._is_partial(existing, pages):    # already there, but more of it is wanted now
+            return self.index_pages(user_id, existing["doc_id"], pages or existing["pages"])
+        if existing and resume and pages:
+            pages = max(pages, existing.get("indexed_pages", 0))             # never forget pages already done
         if existing and not resume:
             job = self._jobs.create(user_id, name, state=SUCCEEDED, started_at=now(), finished_at=now(),
                                     document=_public(existing), reused=True, progress=1.0, stage="done")
@@ -229,23 +238,54 @@ class DocumentApiService:
         path = folder / name
         path.write_bytes(data)
         job = self._jobs.create(user_id, name, sha256=sha, build_graph=build_graph, path=str(path), upload_dir=str(folder),
-                                size_bytes=len(data), doc_id=existing["doc_id"] if resume else uuid.uuid4().hex, resume=resume)
+                                size_bytes=len(data), doc_id=existing["doc_id"] if resume else uuid.uuid4().hex, resume=resume, up_to_page=pages)
+        return self._submit(job)
+
+    def _submit(self, job: dict) -> JobInfo:
         try:
             self._worker.submit(self._run_job, job["job_id"])
         except RuntimeError:  # shutting down
-            shutil.rmtree(folder, ignore_errors=True)
+            shutil.rmtree(job.get("upload_dir") or "", ignore_errors=True)
             self._jobs.update(job["job_id"], state=FAILED, finished_at=now(), error={"code": "not_ready", "message": "The server is shutting down."})
             raise ServiceError("not_ready", "The server is shutting down.")
         return self._job_info(job)
 
-    def register_document_b64(self, user_id: str, filename: str, content_b64: str, build_graph: bool = True) -> JobInfo:
+    @staticmethod
+    def _is_partial(rec: dict, wanted: Optional[int]) -> bool:
+        """Does ``wanted`` (None = everything) go beyond the pages processed so far?"""
+        total, done = rec.get("pages", 0), rec.get("indexed_pages", 0)
+        return 0 < done < total and min(wanted or total, total) > done
+
+    def index_pages(self, user_id: str, doc_id: str, up_to_page: int) -> JobInfo:
+        """Process a partly indexed document further, up to ``up_to_page``. Only the new pages cost anything."""
+        rec = self._owned(user_id, doc_id)
+        if up_to_page < 1:
+            raise ServiceError("invalid_params", "up_to_page must be 1 or more.")
+        if not self._is_partial(rec, up_to_page):
+            job = self._jobs.create(user_id, rec["filename"], state=SUCCEEDED, started_at=now(), finished_at=now(),
+                                    document=_public(rec), reused=True, progress=1.0, stage="done")
+            return self._job_info(job)
+        build_graph = bool(rec.get("build_graph", True)) and rec.get("knowledge", "none") != "none"
+        active = self._jobs.find_active(user_id, rec["sha256"], build_graph)
+        if active:                                  # one at a time; ask again when it has finished
+            return self._job_info(active)
+        if not Path(rec.get("path", "")).is_file():
+            raise ServiceError("processing_failed", "The stored copy of this file is gone. Upload it again.")
+        # upload_dir stays empty: a failed or cancelled extension must not delete the registered document's file
+        job = self._jobs.create(user_id, rec["filename"], sha256=rec["sha256"], build_graph=build_graph, path=rec["path"],
+                                upload_dir="", size_bytes=rec["size_bytes"], doc_id=doc_id, extend=True,
+                                up_to_page=up_to_page, after_page=rec["indexed_pages"])
+        return self._submit(job)
+
+    def register_document_b64(self, user_id: str, filename: str, content_b64: str, build_graph: bool = True,
+                              pages: Optional[int] = None) -> JobInfo:
         if len(content_b64) > self._settings.max_upload_bytes * 4 // 3 + 16:
             raise ServiceError("file_too_large", f"Maximum upload size is {self._settings.max_upload_mb} MB.")
         try:
             data = base64.b64decode(content_b64, validate=True)
         except (binascii.Error, ValueError):
             raise ServiceError("invalid_params", "content_b64 is not valid base64.")
-        return self.register_document(user_id, filename, data, build_graph)
+        return self.register_document(user_id, filename, data, build_graph, pages)
 
     def _progress_callback(self, job_id: str) -> Callable[[str, float], None]:
         last = {"t": 0.0, "f": -1.0, "s": ""}
@@ -269,13 +309,20 @@ class DocumentApiService:
         doc_id = job["doc_id"]
         try:
             report = self._sys.ingest(job["path"], doc_id, build_knowledge=job["build_graph"],
-                                      progress=self._progress_callback(job_id), cancelled=lambda: self._closing)
+                                      progress=self._progress_callback(job_id), cancelled=lambda: self._closing,
+                                      up_to_page=job.get("up_to_page"), after_page=job.get("after_page", 0))
+            earlier = self._registry.get(doc_id, job["user_id"])
+            if job.get("extend") and earlier is None:      # deleted while we were working on it
+                self._sys.remove(doc_id)
+                self._jobs.update(job_id, state=CANCELLED, finished_at=now(), stage="cancelled")
+                return
             record = {
                 "doc_id": doc_id, "user_id": job["user_id"], "title": report.title or job["filename"],
                 "filename": job["filename"], "size_bytes": job["size_bytes"], "path": job["path"],
-                "uploaded_at": job["created_at"], "sha256": job["sha256"], "build_graph": job["build_graph"],
+                "uploaded_at": earlier["uploaded_at"] if job.get("extend") else job["created_at"], "sha256": job["sha256"], "build_graph": job["build_graph"],
                 "knowledge": report.knowledge, "knowledge_error": report.knowledge_error,
                 "sections": report.sections, "concepts": report.concepts,
+                "pages": report.pages, "indexed_pages": report.indexed_pages,
             }
             self._registry.add(doc_id, record)
             self._jobs.update(job_id, state=SUCCEEDED, finished_at=now(), document=_public(record), progress=1.0, stage="done")
@@ -461,15 +508,18 @@ class DocumentApiService:
     def chat_stream(self, user_id: str, doc_id: str, body: ChatBody) -> Tuple[SessionOut, Iterator[dict]]:
         """Validate and record the question NOW (so a bad document/session is a normal error), then return the events:
         {"event": "status"|"delta"|"done"|"error", "data": {...}}. The answer is recorded when it is complete."""
-        self._owned(user_id, doc_id)
+        rec = self._owned(user_id, doc_id)
+        partial = 0 < rec.get("indexed_pages", 0) < rec.get("pages", 0)
         chat = self._sys.chat
         session = self._guard(lambda: chat.open_session(user_id, doc_id, body.session_id))
-        self._guard(lambda: chat.record_question(session, body.text, body.kind, {"section_id": body.section_id}))
+        self._guard(lambda: chat.record_question(session, body.text, body.kind,
+                                               {"section_id": body.section_id, **({"image": True} if body.image else {})}))
         level = body.level.value if body.level else None
 
         def events() -> Iterator[dict]:
             try:
-                for kind, payload in self._sys.tutor.stream(body.kind, user_id, doc_id, body.text, body.section_id, level):
+                for kind, payload in self._sys.tutor.stream(body.kind, user_id, doc_id, body.text, body.section_id, level, body.context,
+                                                           rec["indexed_pages"] if partial else None, body.visualize, body.image):
                     if kind == "status":
                         yield {"event": "status", "data": {"stage": payload, "text": STAGE_TEXT.get(str(payload), str(payload))}}
                     elif kind == "delta":

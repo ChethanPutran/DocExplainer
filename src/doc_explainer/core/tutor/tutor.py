@@ -68,32 +68,51 @@ class TutorService:
     # Each is a stream of events: ("status", stage), ("delta", text), ("done", Answer). The plain calls below just
     # read the stream to the end, so streaming and non-streaming answers are the same thing.
     def stream(self, kind: str, user_id: str, doc_id: str, text: str, section_ordinal: Optional[int] = None,
-               level: Optional[str] = None) -> Iterator[Tuple[str, object]]:
-        """kind: explain | summarize | ask."""
+               level: Optional[str] = None, context: str = "earlier",
+               max_page: Optional[int] = None, visualize: bool = False,
+               image: Optional[str] = None) -> Iterator[Tuple[str, object]]:
+        """kind: explain | summarize | ask.
+
+        ``context``: "earlier" = also use what the reader has read before; "selection" = only ``text`` (fewer tokens).
+        ``max_page``: nothing after this page is used (the later pages are not processed yet).
+        ``image``: a picture the reader cut out of the page (PNG, base64); ``text`` is what they ask about it.
+        """
         if kind not in ("explain", "summarize", "ask"):
             raise ValueError(f"Unknown request kind {kind!r}")
         yield ("status", "understanding")
         structure, section, position = self._where(user_id, doc_id, section_ordinal)
+        if max_page:
+            position = min(position, max((n.ordinal for n in structure.nodes
+                                          if n.kind is not NodeKind.SECTION and n.page_start <= max_page), default=0))
         focus = self._focus(user_id, doc_id, structure, section, position, text)
         if kind == "ask":   # what the reader asks says what they know: record it BEFORE pitching the answer
             self.learner.question_asked(user_id, doc_id, text, [f.id for f in focus[:3]])
         plan = self._plan(user_id, doc_id, focus, kind, level)
         hits: List[Hit] = []
         path = self._path(structure, section)
-        if kind == "summarize":
+        if context == "selection":
+            system, user = prompts.selection_prompt(plan, kind, text)
+        elif kind == "summarize":
             system, user = prompts.summarize_prompt(plan, {}, path, text)
         else:
             yield ("status", "searching")
             glossary = self.knowledge.glossary(doc_id, position, [c.id for c in plan.define])
             hits = self._retrieve(doc_id, text, position)
             if kind == "explain":
-                system, user = prompts.explain_prompt(plan, glossary, path, text, hits,
-                                                      structure.text_of(section.id)[:2500] if section.kind is NodeKind.SECTION else "")
+                around = ""
+                if section.kind is NodeKind.SECTION:
+                    around = "\n\n".join(n.text for n in structure.own_content(section.id)
+                                         if n.text and (not max_page or n.page_start <= max_page))
+                system, user = prompts.explain_prompt(plan, glossary, path, text, hits, around[:2500])
             else:
                 system, user = prompts.ask_prompt(plan, glossary, path, text, hits)
+        if visualize:
+            user += prompts.VISUAL
+        if image:
+            user += prompts.PICTURE
         yield ("status", "thinking")
         started, splitter, writing = self.clock(), FollowUpSplitter(prompts.FOLLOW_UP_MARK), False
-        for piece in self.llm.stream_text(system, user):
+        for piece in self.llm.stream_text(system, user, **({"image": image} if image else {})):
             for out in splitter.feed(piece):
                 if not writing:
                     writing = True

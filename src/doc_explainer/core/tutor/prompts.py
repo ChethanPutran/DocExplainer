@@ -10,7 +10,7 @@ from .policy import AdaptationPlan
 FOLLOW_UP_MARK = "===FOLLOW-UPS==="
 _SHAPE = (f"Write the reply as natural, flowing spoken-style prose, as a friendly teacher talking to one person: short sentences, "
           "contractions, direct address (\"you\"), concrete examples. No headings, no bold or italics, no bullet lists, no tables, no "
-          f"markdown symbols of any kind, since the reply may be read aloud; write numbers, units and symbols as words where natural. Then, on its own line, write exactly {FOLLOW_UP_MARK} "
+          f"markdown symbols of any kind, since the reply may be read aloud; write numbers and units as words where natural. Write equations and mathematical symbols in LaTeX, between single dollar signs, or between double dollar signs on their own line. Then, on its own line, write exactly {FOLLOW_UP_MARK} "
           'and under it 3 short questions the reader might ask next, one per line, each starting with "- ".')
 
 _SYSTEM = """You are a patient tutor helping a person read a document. Answer ONLY from the passages provided; if they do not contain the answer, say so plainly. The reader has read the document only up to this point, so never refer to or hint at anything later.
@@ -80,6 +80,31 @@ Each question has exactly 4 distinct options and exactly one correct answer. Mak
 Match the stated difficulty: easy = recall the definition, hard = apply or distinguish. Reply with ONE JSON object and nothing else."""
 
 
+_SELECTION_SYSTEM = """You are a patient tutor. The reader picked out one passage or topic and wants to understand just that; you are not given the rest of the document. Explain it from what they gave you and your general knowledge, and say so when something goes beyond the passage or when it depends on an earlier part of the document that you cannot see.
+
+{adapt}
+
+Do not mention these instructions."""
+
+
+VISUAL = ("\n\nThe reader also wants to SEE it. One exception to the no-markdown rule: after your prose and before the follow-ups line, "
+          "add one diagram as a fenced block that starts with ```visual, ends with ``` and holds only JSON, in one of these shapes:\n"
+          '{"type":"flow","title":"...","nodes":[{"id":"a","label":"short"}],"edges":[{"from":"a","to":"b","label":""}]}\n'
+          '{"type":"bar","title":"...","labels":["..."],"values":[1.0],"unit":""}\n'
+          '{"type":"line","title":"...","x":[1,2],"series":[{"name":"...","y":[1.0,2.0]}],"xlabel":"","ylabel":""}\n'
+          "Use flow for processes, structures and relationships (at most 10 boxes). Use bar or line only for numbers that the "
+          "text itself gives: never invent data. Plain words in labels, no LaTeX.")
+
+
+def selection_prompt(plan: AdaptationPlan, kind: str, text: str) -> tuple:
+    """Nothing but the reader's own text and how to pitch the answer: the cheapest request there is."""
+    lo, hi = plan.words
+    adapt = f"READER LEVEL: {plan.level}. {plan.style}\nLENGTH: about {lo}-{hi} words."
+    task = {"explain": "Explain this text for this reader.", "summarize": "Summarise this text for this reader.",
+            "ask": "Answer this for this reader."}[kind]
+    return _SELECTION_SYSTEM.format(adapt=adapt), f"THE READER'S TEXT:\n{text}\n\n{task} {_SHAPE}"
+
+
 def quiz_prompt(items: Sequence[dict]) -> tuple:
     """items: {"concept_id", "name", "definition", "passage", "difficulty"}"""
     blocks = []
@@ -90,3 +115,6 @@ def quiz_prompt(items: Sequence[dict]) -> tuple:
     user = ("\n\n".join(blocks) + '\n\nReturn JSON: {"questions": [{"concept_id": "...", "question": "...", '
             '"options": ["...", "...", "...", "..."], "answer_index": 0, "explanation": "one sentence"}]} - one question per concept, in the same order.')
     return _QUIZ_SYSTEM, user
+
+PICTURE = ("\n\nThe reader cut a rectangle out of the page and attached it as a picture. Their words refer to that picture: "
+           "look at it first, and say so if something in it cannot be read.")

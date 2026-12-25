@@ -19,6 +19,7 @@ _PROVIDERS = lambda: copy.deepcopy(packaged_defaults("llm_config")["providers"])
 class LLMConfig:
     provider: str = _D["provider"]
     model: Optional[str] = _D["model"]                     # None = the provider's default
+    vision_model: Optional[str] = _D["vision_model"]       # for pictures; None = the provider's, else ``model``
     base_url: Optional[str] = _D["base_url"]               # None = the provider's endpoint
     temperature: float = _D["temperature"]
     max_tokens: Optional[int] = _D["max_tokens"]
@@ -52,6 +53,10 @@ class LLMConfig:
     @property
     def resolved_model(self) -> str:
         return self.model or self.profile.get("model") or ""
+
+    @property
+    def resolved_vision_model(self) -> str:
+        return self.vision_model or self.profile.get("vision_model") or self.resolved_model
 
     @property
     def resolved_base_url(self) -> Optional[str]:

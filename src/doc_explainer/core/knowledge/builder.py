@@ -53,25 +53,31 @@ class TemporalKnowledgeBuilder:
 
     # ------------------------------------------------------------------ whole document
     def build(self, structure: DocumentStructure, progress: Optional[Callable[[str, float], None]] = None,
-              cancelled: Optional[Callable[[], bool]] = None) -> BuildReport:
+              cancelled: Optional[Callable[[], bool]] = None, up_to_page: Optional[int] = None) -> BuildReport:
+        """Build the graph, or with ``up_to_page`` only the steps that start on those pages (call again to go on)."""
         doc_id = structure.doc_id
-        steps = plan_steps(structure)
+        # a document built a few pages at a time is cut at page breaks, and stays so for its later builds
+        by_page = bool(self.store.get_meta(doc_id, "by_page")) or (up_to_page is not None and up_to_page < structure.page_count)
+        steps = plan_steps(structure, by_page=by_page)
         signature = hashlib.sha256("\x1f".join(f"{s.index}|{s.section_id}|{t}" for s in steps for _, _, t in s.paragraphs).encode()).hexdigest()
         if self.store.get_meta(doc_id, "plan") != signature:     # the document changed: start over
             self.store.reset(doc_id)
             self.store.set_meta(doc_id, "plan", signature)
+        if by_page:
+            self.store.set_meta(doc_id, "by_page", "1")
         done = {r.step for r in self.store.steps(doc_id) if r.status == "done"}
-        unfinished = [s.index for s in steps if s.index not in done]
+        wanted = [s for s in steps if up_to_page is None or structure.node(s.paragraphs[0][0]).page_start <= up_to_page]
+        unfinished = [s.index for s in wanted if s.index not in done]
         if unfinished and any(d > unfinished[0] for d in done):
             # a middle step is being redone: forget everything after it so the graph stays in reading order
             self.store.rewind(doc_id, unfinished[0])
             done = {r.step for r in self.store.steps(doc_id) if r.status == "done"}
         self.canon.load(self.store.concepts(doc_id))
-        report = BuildReport(steps_total=len(steps), steps_skipped=len(done))
+        report = BuildReport(steps_total=len(wanted), steps_skipped=len(done))
         consecutive = 0
-        for i, step in enumerate(steps):
+        for i, step in enumerate(wanted):
             if progress:
-                progress(f"reading: {step.path or step.title}", i / max(len(steps), 1))
+                progress(f"reading: {step.path or step.title}", i / max(len(wanted), 1))
             if step.index in done:
                 continue
             if cancelled and cancelled():
