@@ -15,7 +15,10 @@ from ..models.signals import UISignals
 from doc_explainer_ui.config import UIConfig
 from PySide6.QtGui import QCursor, QIcon
 from .mode_dialog import ask_mode
+from ..managers.viewer_lifecycle import ViewerLifecycle
 from ..styles.icons import ALERT, COLOUR, icon
+from ..widgets.base.base_viewer import ViewerState
+from ..widgets.viewers.sleeping_tab import SleepingTab
 
 if TYPE_CHECKING:
     from ..managers import ShortcutManager, ThemeManager
@@ -76,6 +79,7 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
         self.tabs.setDocumentMode(True)
+        self.lifecycle = ViewerLifecycle(self.tabs, self._build_viewer, lambda: self.config.documents.live_viewers, self.signals, self)
         self.find_bar = FindBar()
         centre = QWidget()
         column = QVBoxLayout(centre)
@@ -362,6 +366,7 @@ class MainWindow(QMainWindow):
             self.sidebar.chat_panel.set_status(text if self.voice_input.is_recording else "")
 
     def _on_tab_changed(self, index: int):
+        self.lifecycle.activate(index)
         self._resume(self.tabs.currentWidget())
         self.remember_tabs()
         if self.voice_input.is_recording:               # never let a question meant for one document reach another
@@ -424,6 +429,7 @@ class MainWindow(QMainWindow):
             viewer = self.tabs.widget(i)
             if getattr(viewer, "doc_id", None) == doc_id:
                 self.tabs.setCurrentIndex(i)
+                viewer = self.tabs.widget(i)                    # (it may have been asleep)
                 moved = viewer.go_to_section(page, title) if hasattr(viewer, "go_to_section") else False
                 where = f"page {page}" + (f": {title}" if title else "")
                 self.statusBar().showMessage(("Jumped to " if moved else "This section is on ") + where, 5000)
@@ -566,6 +572,7 @@ class MainWindow(QMainWindow):
     def reopen(self, tabs: list, front: str) -> None:
         """Open the documents that were open when the app was left, each at the place where the reader was."""
         self._keep_tabs = False                             # half of the tabs are not "the tabs that were open"
+        blocked = self.tabs.blockSignals(True)              # only the tab in front is built, the others when they are looked at
         try:
             for path, place in tabs:
                 self.open_document(path, place=place, quiet=True)
@@ -573,7 +580,13 @@ class MainWindow(QMainWindow):
                 if os.path.abspath(getattr(self.tabs.widget(i), "current_path", "")) == front:
                     self.tabs.setCurrentIndex(i)
         finally:
+            self.tabs.blockSignals(blocked)
             self._keep_tabs = True
+        if self.tabs.count():
+            self._on_tab_changed(self.tabs.currentIndex())
+        while isinstance(self.tabs.currentWidget(), SleepingTab):       # a file that cannot be read any more: on to the next one
+            self.statusBar().showMessage(f"Could not reopen {self.tabs.currentWidget().current_path}", 10000)
+            self._close_tab(self.tabs.currentIndex())
 
     def remember_tabs(self) -> None:
         """Note which documents are open, and where the reader is in each. Also while working: a crash loses nothing."""
@@ -600,25 +613,31 @@ class MainWindow(QMainWindow):
 
         The file is readable straight away. Asking questions needs the service to have processed it
         (minutes for a long document), so the tab shows a progress marker until then.
-        ``place``: where to go in it. ``quiet``: the reader did not just ask for it, so problems are shown without a dialog.
+        ``place``: where to go in it. ``quiet``: the reader did not just ask for it (it was open last time), so problems are shown
+        without a dialog, and the document itself is loaded when its tab is looked at.
         """
         if self._go_to_open(path, quiet):
             return
         try:
-            viewer = ViewerFactory.create_viewer(path, signals=self.signals)
-            if not viewer.load(path):
-                if quiet:
-                    self.statusBar().showMessage(f"Could not reopen {path}", 10000)
-                else:
+            if quiet:
+                if not os.path.isfile(path):
+                    raise FileNotFoundError("the file is not there any more")
+                viewer = self.lifecycle.sleeping(ViewerState(path, tuple(place)))
+            else:
+                viewer = self._new_viewer(path)
+                if not viewer.load(path):
                     QMessageBox.warning(self, "Error", f"Failed to load document: {path}")
-                return
+                    return
             name = os.path.basename(path)
             note = getattr(self.window_manager, "note_opened", None)
             if note:
                 note(path)
             viewer.tab_state = "wait"
             viewer.resume_at = tuple(place) or None
-            self.tabs.setCurrentIndex(self.tabs.addTab(viewer, icon("wait"), name))
+            self.lifecycle.add(viewer)
+            index = self.tabs.addTab(viewer, icon("wait"), name)
+            if not quiet:
+                self.tabs.setCurrentIndex(index)
         except Exception as e:
             if quiet:
                 self.statusBar().showMessage(f"Could not reopen {path}: {e}", 10000)
@@ -626,11 +645,34 @@ class MainWindow(QMainWindow):
                 QMessageBox.critical(self, "Error", f"Failed to open document: {e}")
             return
 
+        self._process(viewer, path, name, self._wants_graph(path), quiet)
+
+    def _new_viewer(self, path: str):
+        """A viewer for ``path``, connected but without the document."""
+        viewer = ViewerFactory.create_viewer(path, signals=self.signals)
+        if hasattr(viewer, "page_memory_mb"):
+            viewer.page_memory_mb = self.config.documents.page_memory_mb
+        if hasattr(viewer, "page_finished"):
+            viewer.page_finished.connect(lambda n, v=viewer: self.window_manager.finish_page(v.doc_id, n))
         if hasattr(viewer, "left_page"):                     # a web page: its links open in the same tab
             viewer.left_page.connect(lambda v=viewer: self._left_page(v))
             viewer.navigated.connect(lambda url, v=viewer: self._follow_page(v, url))
             viewer.link_requested.connect(self.open_link)
-        self._process(viewer, path, name, self._wants_graph(path), quiet)
+        return viewer
+
+    def _build_viewer(self, state: ViewerState):
+        """For a tab that was asleep."""
+        if not os.path.isfile(state.path):
+            raise FileNotFoundError(f"{state.path} is not there any more.")
+        viewer = self._new_viewer(state.path)
+        try:
+            if not viewer.restore(state):
+                raise ValueError("the file could not be read.")
+        except Exception:
+            viewer.clear()
+            viewer.deleteLater()
+            raise
+        return viewer
 
     def _go_to_open(self, path: str, quiet: bool) -> bool:
         """A document is open once: opening it again, from a link, a file or a list, goes to its tab."""
@@ -667,54 +709,61 @@ class MainWindow(QMainWindow):
                 return False
 
         def done(path: str):
+            viewer.saving = False
             if still_there():
                 viewer.set_copy(path)
                 self.remember_tabs()
                 self._process(viewer, path, os.path.basename(path), False, True)    # a graph for each link would cost too much
 
         def failed(error: BaseException):
+            viewer.saving = False
             if still_there():
                 viewer.ai_note = f"You can read this page, but the AI tutor cannot: {error}"
                 self.tabs.setTabIcon(self.tabs.indexOf(viewer), icon("warning", ALERT))
                 if self.tabs.currentWidget() is viewer:
                     self._refresh_ai()
 
+        viewer.saving = True                                 # its tab is not put away while the page has no copy
         self.window_manager.download_document_async(url, on_done=done, on_error=failed)
 
     def _process(self, viewer, path: str, name: str, build_graph: bool, quiet: bool) -> None:
-        """Have the service process ``path``, and show how that goes on the tab of ``viewer``."""
-        run = viewer.run = object()
+        """Have the service process ``path``, and show how that goes on the tab of ``viewer``. That takes minutes, in which the
+        tab can fall asleep and wake: the callbacks keep its handle, not the viewer."""
+        run, tab = object(), viewer.tab
+        viewer.run = run
         first_pages = {}
         indexing = self.config.indexing
         mode = viewer.index_mode = self._index_mode(path)
-        if mode == "interactive" and hasattr(viewer, "set_unlocked"):      # PDFs: page 1 first
+        if mode == "interactive" and path.lower().endswith(".pdf"):        # page 1 first
             first_pages["pages"] = 1
             viewer.set_unlocked(1)
-            viewer.page_finished.connect(lambda n, v=viewer: self.window_manager.finish_page(v.doc_id, n))
         elif mode == "as_read" and path.lower().endswith((".pdf", ".pptx")):
             first_pages["pages"] = indexing.pages_step
 
+        del viewer
+
         def retitle(text: str, state: str = "") -> bool:
-            try:  # the tab may have been closed while we waited
-                index = self.tabs.indexOf(viewer)
-                if index < 0 or viewer.run is not run:       # (or the reader followed a link to another page)
-                    return False
-                self.tabs.setTabText(index, text)
-                viewer.tab_state = state
-                self.tabs.setTabIcon(index, icon(state, ALERT if state == "warning" else COLOUR) if state else QIcon())
-                return True
-            except RuntimeError:
+            viewer = tab.widget                              # None: the tab was closed while we waited
+            if viewer is None or viewer.run is not run:      # (or the reader followed a link to another page)
                 return False
+            index = self.tabs.indexOf(viewer)
+            if index < 0:
+                return False
+            self.tabs.setTabText(index, text)
+            viewer.tab_state = state
+            self.tabs.setTabIcon(index, icon(state, ALERT if state == "warning" else COLOUR) if state else QIcon())
+            return True
 
         def unlock_all():
-            if getattr(viewer, "unlocked", None) is not None:
-                viewer.set_unlocked(None)
+            if getattr(tab.widget, "unlocked", None) is not None:
+                tab.widget.set_unlocked(None)
 
         def refresh():
-            if self.tabs.currentWidget() is viewer:
+            if self.tabs.currentWidget() is tab.widget:
                 self._refresh_ai()
 
         def progress(job):
+            viewer = tab.widget
             if getattr(viewer, "run", None) is not run:
                 return
             if job.state == "paused":
@@ -727,6 +776,7 @@ class MainWindow(QMainWindow):
 
         def ready(doc_id: str):
             if retitle(name):
+                viewer = tab.widget
                 viewer.set_doc_id(str(doc_id))
                 if "pages" in first_pages and hasattr(viewer, "set_unlocked"):
                     done, total = getattr(self.window_manager, "pages_of", lambda _d: (0, 0))(str(doc_id))
@@ -735,7 +785,7 @@ class MainWindow(QMainWindow):
                 viewer.ai_note = ""
                 self.signals.document_opened.emit(str(doc_id), path)
                 refresh()
-                if viewer.resume_at:                         # its page was still locked
+                if viewer.resume_at and self.tabs.currentWidget() is viewer:     # its page was still locked
                     self._resume(viewer)
                 if self.tabs.currentWidget() is viewer:
                     self._show_contents()
@@ -744,7 +794,7 @@ class MainWindow(QMainWindow):
         def failed(message: str):
             if retitle(name, "warning"):
                 unlock_all()
-                viewer.ai_note = f"Document could not be processed, so the AI tutor is not available: {message}"
+                tab.widget.ai_note = f"Document could not be processed, so the AI tutor is not available: {message}"
                 refresh()
                 if not quiet:
                     QMessageBox.warning(self, "Could not process the document", message)
@@ -752,7 +802,7 @@ class MainWindow(QMainWindow):
         def cancelled():
             if retitle(name, "cancelled"):
                 unlock_all()
-                viewer.ai_note = "Document processing was cancelled, so the AI tutor is not available for it. Open the document again to retry."
+                tab.widget.ai_note = "Document processing was cancelled, so the AI tutor is not available for it. Open the document again to retry."
                 refresh()
 
         self.window_manager.register_document_async(path, on_done=ready, on_error=failed, on_progress=progress,
@@ -764,16 +814,8 @@ class MainWindow(QMainWindow):
         if widget:
             doc_id = getattr(widget, 'doc_id', None)
 
-            # Clear viewer resources
-            if hasattr(widget, 'clear'):
-                widget.close()  # Close any open resources
-                widget.clear()  # Clear loaded content
-
-            # Remove tab
             self.tabs.removeTab(index)
-
-            # Schedule deletion
-            widget.deleteLater()
+            self.lifecycle.close(widget)
 
             # Emit signal to notify document closed
             if doc_id:
@@ -800,7 +842,7 @@ class MainWindow(QMainWindow):
         """Handle window close event"""
         self.remember_tabs()
         self._keep_tabs = False                             # closing the app is not closing the documents
-        # Close all tabs
+        self.tabs.blockSignals(True)                        # the next tab need not wake up to be closed
         while self.tabs.count():
             self._close_tab(0)
 

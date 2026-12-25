@@ -110,6 +110,7 @@ class TextViewer(TextHighlights, TextOutline, DocumentViewer):
     
     def clear(self) -> bool:
         """Clear document"""
+        self.text_edit.setExtraSelections([])
         self.text_edit.clear()
         self.content = ""
         self.current_path = ""

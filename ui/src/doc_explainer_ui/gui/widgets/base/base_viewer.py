@@ -1,4 +1,5 @@
 from abc import abstractmethod
+from dataclasses import dataclass
 from typing import List, NamedTuple, Optional, Tuple
 
 from PySide6.QtCore import QBuffer, QByteArray, QEvent, QIODevice, QObject, QPoint, QRect, Qt, Signal
@@ -16,6 +17,24 @@ class OutlineItem(NamedTuple):
     place: Optional[tuple]          # where it starts, comparable with ``viewer.place()``; None = it leads nowhere
     page: Optional[int] = None
     exact: bool = True              # False: only the page is known
+
+
+@dataclass
+class ViewerState:
+    """All that is kept of a viewer that is not in memory. (Highlights are in their own file already.)"""
+    path: str
+    place: tuple = ()
+    doc_id: str = ""
+    page: int = 1
+    position: int = 0
+    zoom: float = 1.0
+    unlocked: Optional[int] = None
+    unlocking: bool = False
+    url: str = ""                   # a web page: the address on screen
+    index_mode: str = ""
+    tab_state: str = ""
+    ai_note: str = ""
+    run: object = None              # which processing by the service this tab waits for
 
 
 class BaseDocumentViewer(BaseWidget):
@@ -86,6 +105,46 @@ class BaseDocumentViewer(BaseWidget):
     def go_to_place(self, place: tuple) -> bool:
         """Scroll so that ``place()`` is this again. False when that is not possible (yet), as for a locked page."""
         return False
+
+    # ------------------------------------------------------------------ lifecycle (docs/design/d06-viewer-lifecycle.md)
+    tab = None                               # the ``TabHandle`` of its tab
+    tab_state: str = ""
+    index_mode: str = ""
+    run: object = None
+    busy: bool = False                       # not to be put away now
+
+    def state(self) -> ViewerState:
+        return ViewerState(self.current_path, tuple(self.resume_at or self.place()), self.doc_id, self.current_page, self.get_current_position(),
+                           self.current_zoom, getattr(self, "unlocked", None), getattr(self, "_unlocking", False), self.address_on_screen(),
+                           self.index_mode, self.tab_state, self.ai_note, self.run)
+
+    def address_on_screen(self) -> str:
+        return ""
+
+    def _take(self, state: ViewerState) -> None:
+        self.current_path, self.resume_at = state.path, state.place or None
+        self.doc_id, self.current_page, self.current_position, self.current_zoom = state.doc_id, state.page, state.position, state.zoom
+        self.index_mode, self.tab_state, self.ai_note, self.run = state.index_mode, state.tab_state, state.ai_note, state.run
+        self.unlocked, self._unlocking, self._address = state.unlocked, state.unlocking, state.url
+
+    def restore(self, state: ViewerState) -> bool:
+        """Open the document as it was. The place itself is gone to once the viewer is on screen (``resume_at``)."""
+        self._before_restore(state)
+        if not self.load(state.path):
+            return False
+        self._take(state)
+        if abs(state.zoom - 1.0) > 1e-6:
+            self.set_zoom(state.zoom)
+        return True
+
+    def _before_restore(self, state: ViewerState) -> None:
+        """For what has to be known before the document is drawn."""
+
+    def suspend(self) -> None:
+        """Another tab is in front: stop working, drop what is quickly made again."""
+
+    def resume(self) -> None:
+        """In front again."""
 
     # ------------------------------------------------------------------ find
     def find(self, text: str, forward: bool = True, case_sensitive: bool = False) -> bool:

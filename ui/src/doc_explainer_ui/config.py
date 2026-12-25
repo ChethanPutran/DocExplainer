@@ -125,6 +125,8 @@ class DocumentConfig:
     max_recent_files: int = _D["documents"]["max_recent_files"]
     auto_save_interval: int = _D["documents"]["auto_save_interval"]
     default_path: str = _D["documents"]["default_path"]
+    live_viewers: int = _D["documents"]["live_viewers"]
+    page_memory_mb: int = _D["documents"]["page_memory_mb"]
     max_download_mb: int = _D["documents"]["max_download_mb"]
 
 

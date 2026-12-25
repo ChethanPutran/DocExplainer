@@ -94,6 +94,9 @@ Key ideas
   answer's own (`Sidebar._on_verdict`); a click is weak evidence of knowledge, "Check what I know" starts a quiz.
 - Tabs come back at the next start (`startup.open_last_docs`): `MainWindow.remember_tabs` notes them and each viewer's `place()` in `recent.json`
   every few seconds and on closing; `WindowManager.open_at_start` reopens them (`resume_at`, `go_to_place`), without dialogs.
+- Memory (D06): `managers/viewer_lifecycle.py` keeps `documents.live_viewers` viewers (LRU); other tabs are a `SleepingTab` with a `ViewerState`, built again
+  when looked at. `tabs.widget(i)` can therefore CHANGE: callbacks that live longer than a moment keep `viewer.tab` (`TabHandle`), never the viewer, and
+  whatever a viewer must keep goes into `ViewerState`. PDFs draw only pages in sight (`_clean` holds the drawn ones, `_size` works for all).
 - Web pages (D05): `viewers/web_viewer.py` shows the live page (Qt WebEngine) when `source.url` lies next to the saved copy; the copy is what the
   service gets, and what is shown offline. A link followed in the tab makes the new page its document (`MainWindow._follow_page`), without a
   knowledge graph. `AA_ShareOpenGLContexts` must be set before `QApplication`; a page must be deleted before the shared profile.

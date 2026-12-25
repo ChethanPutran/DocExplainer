@@ -220,6 +220,8 @@ class SettingsWindow(QDialog):
         self.sidebar_visible.setChecked(c.sidebar.visible)
         self.default_zoom = _spin(0.25, 5.0, c.documents.default_zoom, QDoubleSpinBox, setSingleStep=0.1)
         self.max_recent = _spin(0, 100, c.documents.max_recent_files)
+        self.live_viewers = _spin(1, 20, c.documents.live_viewers)
+        self.live_viewers.setToolTip("Other open documents are put away to save memory, and open again where you were")
         self.open_last = QCheckBox("Reopen the documents that were open")
         self.open_last.setChecked(c.startup.open_last_docs)
 
@@ -298,7 +300,7 @@ class SettingsWindow(QDialog):
 
         tabs = QTabWidget()
         tabs.addTab(_page(("Theme", self.theme), ("Font size", self.font_size), ("Time zone", self.time_zone), ("", self.sidebar_visible),
-                          ("Default zoom", self.default_zoom), ("Recent files", self.max_recent), ("", self.open_last)), "General")
+                          ("Default zoom", self.default_zoom), ("Recent files", self.max_recent), ("Documents kept in memory", self.live_viewers), ("", self.open_last)), "General")
         tabs.addTab(_page(("", self.voice_enabled), ("Microphone", self.microphone), ("Speech model", self.whisper), ("", self.preload),
                           ("Unload when idle", self.idle_unload), ("", self.tts_enabled),
                           ("Speaking voice", self.tts_voice), ("Speech rate", self.tts_rate), ("Volume", self.tts_volume)), "Voice")
@@ -332,6 +334,7 @@ class SettingsWindow(QDialog):
         c.theme.name, c.theme.font_size = self.theme.currentText(), self.font_size.value()
         c.sidebar.visible = self.sidebar_visible.isChecked()
         c.documents.default_zoom, c.documents.max_recent_files = self.default_zoom.value(), self.max_recent.value()
+        c.documents.live_viewers = self.live_viewers.value()
         c.time.zone = self.time_zone.currentData()
         c.startup.open_last_docs = self.open_last.isChecked()
         c.voice.enabled, c.voice.whisper_model = self.voice_enabled.isChecked(), self.whisper.currentText()

@@ -26,6 +26,7 @@ from ...utils.url_download import source_of
 logger = logging.getLogger(__name__)
 STAY_MS = 1500                      # a page only passed through is not fetched and processed
 ASK_MS = 150
+CACHE_BYTES = 32 * 1024 * 1024      # in memory; pictures and scripts that several pages of a site share
 _profile = None
 
 
@@ -141,6 +142,7 @@ def _shared_profile():
     if _profile is None:
         from PySide6.QtWebEngineCore import QWebEngineProfile
         _profile = QWebEngineProfile(QApplication.instance())             # without a name: off the record
+        _profile.setHttpCacheMaximumSize(CACHE_BYTES)
 
         def not_a_page(request):                                          # a PDF, a slide deck, ...: a document of its own
             page = request.page()
@@ -198,6 +200,8 @@ class WebViewer(Highlights, DocumentViewer):
         self._y, self._height, self._selected_y = 0.0, 0.0, None
         self._url = ""                   # the page on screen
         self._loaded = self._offline = False
+        self.saving = False              # the window is fetching the copy of the page on screen
+        self._wanted_section = ""
         super().__init__(parent, signals)
 
     # ------------------------------------------------------------------ the widget
@@ -278,6 +282,31 @@ class WebViewer(Highlights, DocumentViewer):
         self.current_path = path
         self._load_highlights(path)
         self._repaint_highlights()
+
+    def address_on_screen(self) -> str:
+        return self._url
+
+    def restore(self, state) -> bool:
+        if not super().restore(state):
+            return False
+        if state.url and state.url != self._url:           # the reader was on another page, of which there is no copy
+            self._url, self._highlights, self._store = state.url, [], None
+            self.page.load(QUrl(state.url))
+        return True
+
+    @property
+    def busy(self) -> bool:
+        return self.saving or self._stay.isActive()
+
+    def suspend(self) -> None:
+        self._watch.stop()
+        if self.page is not None and self._loaded and not self.busy and not self.web.isVisible():
+            self.page.setLifecycleState(self.page.LifecycleState.Frozen)      # its scripts stop too
+
+    def resume(self) -> None:
+        if self.page is not None:
+            self.page.setLifecycleState(self.page.LifecycleState.Active)
+            self._watch.start()
 
     def clear(self) -> bool:
         for timer in (self._watch, self._stay, self._ask_state, self._ask_contents):
@@ -374,6 +403,9 @@ class WebViewer(Highlights, DocumentViewer):
                 self.pages_changed.emit()
             if self.resume_at and self.go_to_place(self.resume_at):
                 self.resume_at = None
+            wanted, self._wanted_section = self._wanted_section, ""
+            if wanted:
+                self.go_to_section(1, wanted)
         self._run("contents()", got)
 
     # ------------------------------------------------------------------ contents and position
@@ -394,6 +426,9 @@ class WebViewer(Highlights, DocumentViewer):
         return True
 
     def go_to_section(self, page: int, title: str) -> bool:
+        if not self._headings and not self._text:                          # still loading, as after its tab was asleep
+            self._wanted_section = title
+            return True
         wanted = _squash(title)
         found = next((h for h in self._headings if _squash(h[0]) == wanted), None)
         return found is not None and self.go_to_outline(OutlineItem(found[0], found[1], (found[2],)))

@@ -106,6 +106,8 @@ class HTMLViewer(TextHighlights, TextOutline, DocumentViewer):
     
     def clear(self) -> bool:
         """Clear document"""
+        self._debounce_timer.stop()
+        self.browser.setExtraSelections([])
         self.browser.clear()
         self.content = ""
         self.current_path = ""
