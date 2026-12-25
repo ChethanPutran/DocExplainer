@@ -135,6 +135,8 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 
 - Settings (toolbar, Ctrl+,) has a Model tab: `GET/PUT /v1/llm`, `GET /v1/llm/models` (`api/llm_settings.py`). A model is tried
   before it is used and saved to `llm_config.yaml`; keys stay in `.env`, endpoints cannot be set by clients. It is server-wide.
+  `widgets/common/model_table.py` lists the models with prices for a million tokens; providers count differently, so each has a
+  `listed_price_tokens` in `llm_config.yaml`. Models that cannot chat are left out.
 - Snip (toolbar, menu, Ctrl+Shift+S; `widgets/common/snip.py`): a rectangle of any viewer is attached to the chat and sent with
   each typed question (`ChatBody.image`, PNG base64, not stored) until removed. It is answered by `llm.vision_model`, else the
   provider's `vision_model` (airouter: tencent/hy4-flash; the text model cannot see), else the main model.

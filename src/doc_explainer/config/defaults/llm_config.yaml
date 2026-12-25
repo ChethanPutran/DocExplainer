@@ -26,17 +26,20 @@ llm:
 
 # What is specific to each provider. Add an entry to make a model or endpoint the default for it.
 # models_url = where the list in Settings > Model comes from (default: <base_url>/models).
+# listed_price_tokens = how many tokens the prices in that list are for (leave it out when the list has no prices).
 providers:
   airouter:                   # list the models your key can use: GET https://api.airouter.in/v1/models
     model: inclusionai/ling-3.0-flash
     vision_model: tencent/hy4-flash   # ling-3.0-flash itself cannot see pictures
     base_url: https://api.airouter.in/v1
+    listed_price_tokens: 1000000
     api_key_env: AIROUTER_API_KEY
   openrouter:
     model: moonshotai/kimi-k3
     base_url: null            # the OpenRouter client has its own endpoint
     api_key_env: OPENROUTER_API_KEY
     models_url: https://openrouter.ai/api/v1/models
+    listed_price_tokens: 1
   openai:
     model: gpt-4o-mini
     base_url: null

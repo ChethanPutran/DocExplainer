@@ -92,6 +92,14 @@ class LlmProvider(_Model):
     key_set: bool = False
 
 
+class LlmModel(_Model):
+    id: str
+    input_price: Optional[float] = None      # US dollars for a million tokens; None = the provider does not say
+    output_price: Optional[float] = None
+    vision: Optional[bool] = None            # reads pictures; None = the provider does not say
+    context: int = 0                         # tokens; 0 = not known
+
+
 class LlmInfo(_Model):
     provider: str
     model: str

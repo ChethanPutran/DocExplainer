@@ -132,8 +132,16 @@ class LlmInfo(_Response):
     providers: List[LlmProvider] = Field(default_factory=list)
 
 
+class LlmModel(_Response):
+    id: str
+    input_price: Optional[float] = None      # US dollars for a million tokens; None = the provider does not say
+    output_price: Optional[float] = None
+    vision: Optional[bool] = None            # reads pictures; None = the provider does not say
+    context: int = 0                         # tokens; 0 = not known
+
+
 class LlmModels(_Response):
-    models: List[str] = Field(default_factory=list)
+    models: List[LlmModel] = Field(default_factory=list)
 
 
 class SectionAtParams(DocIdParams):

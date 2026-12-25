@@ -45,6 +45,29 @@ def _test_picture(side: int = 32) -> str:
     return base64.b64encode(png).decode()
 
 
+def _price(pricing: dict, name: str, tokens: Optional[int]) -> Optional[float]:
+    """US dollars for a million tokens. Lists differ in how many tokens a price is for; a negative one means "it varies"."""
+    try:
+        value = float(pricing[name])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return round(value * 1_000_000 / tokens, 6) if tokens and value >= 0 else None
+
+
+def _model(listed: dict, price_tokens: Optional[int]) -> Optional[dict]:
+    """One entry of a provider's list; None for what cannot chat (embeddings, speech, pictures). Providers tell different things
+    about a model, and what one does not tell stays None or 0."""
+    architecture, tags = listed.get("architecture") or {}, listed.get("tags")
+    outputs = architecture.get("output_modalities")
+    if listed.get("type", "language") not in ("language", "model") or (outputs and "text" not in outputs):
+        return None
+    sees = "image" in architecture["input_modalities"] if architecture.get("input_modalities") else "vision" in tags if tags is not None else None
+    pricing = listed.get("pricing") or {}
+    return {"id": str(listed["id"]).removeprefix("models/"),                                     # (Gemini's prefix)
+            "input_price": _price(pricing, "prompt", price_tokens), "output_price": _price(pricing, "completion", price_tokens),
+            "vision": sees, "context": int(listed.get("context_length") or 0)}
+
+
 class LlmSettings:
     def __init__(self, system: Any, config_path: Optional[str] = None,
                  build: Callable[["LLMConfig"], Any] = _real_client):
@@ -72,7 +95,7 @@ class LlmSettings:
                                "key_set": not p.get("api_key_env") or bool(os.getenv(p["api_key_env"]))}
                               for name, p in cfg.providers.items()]}
 
-    def models(self, provider: str) -> List[str]:
+    def models(self, provider: str) -> List[dict]:
         """What the provider says it offers (only providers with a listed endpoint can be asked)."""
         profile = self._profile(provider)
         url = profile.get("models_url") or (profile.get("base_url") and profile["base_url"].rstrip("/") + "/models")
@@ -83,8 +106,9 @@ class LlmSettings:
             response = httpx.get(url, timeout=15,
                                  headers={"Authorization": f"Bearer {key}"} if key else {})
             response.raise_for_status()
-            return sorted(str(m["id"]).removeprefix("models/") for m in response.json()["data"])   # (Gemini's prefix)
-        except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+            listed = [_model(m, profile.get("listed_price_tokens")) for m in response.json()["data"]]
+            return sorted((m for m in listed if m), key=lambda m: m["id"])
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as e:
             raise ServiceError("processing_failed", f"Could not get the model list of {provider}: {str(e)[:200]}")
 
     def _profile(self, provider: str) -> dict:

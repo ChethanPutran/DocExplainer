@@ -366,9 +366,9 @@ class DocExplainerClient(_Base):
         """Switch the server's model (None = the provider's default). Fails, changing nothing, if it does not answer."""
         return m.LlmInfo.model_validate(self._call("set_llm", provider=provider, model=model, vision_model=vision_model))
 
-    def llm_models(self, provider: str) -> List[str]:
-        """The models a provider offers, when it can be asked."""
-        return (self._call("llm_models", provider=provider))["models"]
+    def llm_models(self, provider: str) -> List[m.LlmModel]:
+        """The models a provider offers, with prices where it lists them."""
+        return [m.LlmModel.model_validate(x) for x in self._call("llm_models", provider=provider)["models"]]
 
     def index_pages(self, doc_id: str, up_to_page: int) -> m.Job:
         """Process a partly indexed document up to ``up_to_page``; returns the background job."""
@@ -639,9 +639,9 @@ class AsyncDocExplainerClient(_Base):
         """Switch the server's model (None = the provider's default). Fails, changing nothing, if it does not answer."""
         return m.LlmInfo.model_validate(await self._call("set_llm", provider=provider, model=model, vision_model=vision_model))
 
-    async def llm_models(self, provider: str) -> List[str]:
-        """The models a provider offers, when it can be asked."""
-        return (await self._call("llm_models", provider=provider))["models"]
+    async def llm_models(self, provider: str) -> List[m.LlmModel]:
+        """The models a provider offers, with prices where it lists them."""
+        return [m.LlmModel.model_validate(x) for x in (await self._call("llm_models", provider=provider))["models"]]
 
     async def index_pages(self, doc_id: str, up_to_page: int) -> m.Job:
         """Process a partly indexed document up to ``up_to_page``; returns the background job."""

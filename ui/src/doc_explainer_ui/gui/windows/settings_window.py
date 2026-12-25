@@ -6,6 +6,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from ..utils.background import Background
+from ..widgets.common.model_table import ModelTable, price
 from doc_explainer_ui.config import UIConfig
 
 
@@ -55,6 +56,11 @@ class ModelPage(QWidget):
         QVBoxLayout(self).addWidget(_page(("Provider", self.provider), ("Model", self.model),
                                           ("Model for pictures", self.vision), ("API key", self.key),
                                           ("", buttons), ("", self.status)))
+        self.table = ModelTable()
+        self.table.text_model_chosen.connect(self.model.setEditText)
+        self.table.vision_model_chosen.connect(self.vision.setEditText)
+        self.layout().addWidget(self.table, 1)
+        self._prices = {}
         self.apply_button.setEnabled(False)
         self.load_button.setEnabled(False)
         self.provider.currentTextChanged.connect(self._on_provider)
@@ -106,6 +112,7 @@ class ModelPage(QWidget):
             return
         self.model.clear()
         self.model.addItem(p.default_model)
+        self.table.set_models([])
         self.vision.clear()
         self.vision.addItem("")
         self.vision.lineEdit().setPlaceholderText(
@@ -117,6 +124,12 @@ class ModelPage(QWidget):
         if p.key_set:
             self._load_models()                      # fill the dropdown without being asked
 
+    def _cost(self, provider: str, model: str) -> str:
+        m = self._prices.get(provider, {}).get(model)
+        if m is None or m.input_price is None or m.output_price is None:
+            return ""
+        return f"  ({price(m.input_price)} in, {price(m.output_price)} out for a million tokens)"
+
     def _load_models(self) -> None:
         name = self.provider.currentText()
         self.status.setText("Getting the list of models...")
@@ -124,6 +137,8 @@ class ModelPage(QWidget):
         def done(models):
             if name != self.provider.currentText():          # another provider was picked meanwhile
                 return
+            self.table.set_models(models)
+            self._prices[name] = {m.id: m for m in models}
             if not models:
                 self.status.setText("This provider has no list to fetch. Type the model name.")
                 return
@@ -131,13 +146,14 @@ class ModelPage(QWidget):
             if self._chosen[0] == name:
                 current = self._chosen[1]
             self.model.clear()
-            self.model.addItems(models)
+            self.model.addItems([m.id for m in models])
             self.model.setEditText(current)
             seeing = self.vision.currentText()
             self.vision.clear()
-            self.vision.addItems(["", *models])
+            self.vision.addItems(["", *(m.id for m in models if m.vision is not False)])
             self.vision.setEditText(seeing)
-            self.status.setText(f"In use: {' / '.join(self._chosen)}\n{len(models)} models listed. Pick one, then Test and apply.")
+            self.status.setText(f"In use: {' / '.join(self._chosen)}{self._cost(*self._chosen)}\n"
+                                f"{len(models)} models listed. Pick one, then Test and apply.")
 
         self._run(lambda: self.client.llm_models(name), done)
 
@@ -161,6 +177,7 @@ class SettingsWindow(QDialog):
         self.config, self.theme_manager = config, theme_manager
         self.setWindowTitle("Settings")
         self.setMinimumSize(520, 420)
+        self.resize(680, 600)
         c = config
 
         self.theme = QComboBox()

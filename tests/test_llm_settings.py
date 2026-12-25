@@ -78,3 +78,28 @@ def test_a_named_model_for_pictures_must_answer_too_and_is_saved(env):
     assert r.status_code >= 400 and "x/blind" in r.json()["error"]["message"] and used == []
     r = client.put("/v1/llm", json={"provider": "openrouter", "model": "x/y", "vision_model": "x/eyes"})
     assert r.json()["vision_model"] == "x/eyes" and yaml.safe_load(file.read_text())["llm"]["vision_model"] == "x/eyes"
+
+
+def test_model_lists_give_prices_for_a_million_tokens_whatever_the_provider_counts_in(env, monkeypatch):
+    import httpx
+
+    client, *_ = env
+    lists = {
+        "airouter": [{"id": "x/chat", "type": "language", "tags": ["vision"], "context_length": 256000, "pricing": {"prompt": "0.07", "completion": "0.28"}},
+                     {"id": "x/blind", "type": "language", "tags": [], "pricing": None}, {"id": "x/embed", "type": "embedding", "tags": []}],
+        "openrouter": [{"id": "y/chat", "pricing": {"prompt": "0.0000003", "completion": "0.0000012"},
+                        "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]}},
+                       {"id": "y/auto", "pricing": {"prompt": "-1", "completion": "-1"}},
+                       {"id": "y/paint", "architecture": {"output_modalities": ["image"]}}],
+        "googleapis": [{"id": "models/gemini"}]}
+
+    def get(url, **kw):
+        return httpx.Response(200, json={"data": next(v for k, v in lists.items() if k in url)}, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", get)
+    models = lambda p: client.get("/v1/llm/models", params={"provider": p}).json()["models"]  # noqa: E731
+    unknown = {"input_price": None, "output_price": None, "vision": None, "context": 0}
+    assert models("airouter") == [{**unknown, "id": "x/blind", "vision": False},
+                                  {"id": "x/chat", "input_price": 0.07, "output_price": 0.28, "vision": True, "context": 256000}]
+    assert models("openrouter") == [{**unknown, "id": "y/auto"}, {"id": "y/chat", "input_price": 0.3, "output_price": 1.2, "vision": False, "context": 0}]
+    assert models("gemini") == [{**unknown, "id": "gemini"}]

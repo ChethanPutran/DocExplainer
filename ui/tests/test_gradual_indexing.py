@@ -128,11 +128,39 @@ def test_a_page_is_drawn_with_the_screens_real_pixels(qapp, tmp_path, monkeypatc
     viewer.close()
 
 
+def listed(name, input_price=None, output_price=None, vision=None, context=0):
+    return SimpleNamespace(id=name, input_price=input_price, output_price=output_price, vision=vision, context=context)
+
+
+def test_models_are_listed_with_prices_and_can_be_searched_sorted_and_picked(qapp, pump):
+    provider = SimpleNamespace(name="r", default_model="b/text", key_env="K", key_set=True)
+    models = [listed("a/big", 10.0, 30.0, True, 200_000), listed("b/text", 0.021, 0.063, False), listed("c/free", 0.0, 0.0, True), listed("d/unknown")]
+    page = ModelPage(SimpleNamespace(llm_models=lambda p: models,
+                                     get_llm=lambda: SimpleNamespace(provider="r", model="b/text", providers=[provider], env_override=[])))
+    table = page.table
+    assert pump(lambda: table.table.rowCount() == 4)
+    assert "$0.021 in, $0.063 out" in page.status.text()
+    assert [table.table.item(0, c).text() for c in range(5)] == ["a/big", "$10.00", "$30.00", "yes", "200K"]
+    table.table.sortItems(1)                                     # by number, not by text; unknown prices last
+    assert table.shown() == ["c/free", "b/text", "a/big", "d/unknown"]
+    table.table.selectRow(1)
+    assert not table.use_vision.isEnabled()                      # it cannot read pictures
+    table.use_text.click()
+    assert page.model.currentText() == "b/text"
+    table.only_vision.setChecked(True)
+    assert table.shown() == ["c/free", "a/big"] and not table.use_text.isEnabled()
+    table.search.setText("BIG")
+    assert table.shown() == ["a/big"]
+    table.table.selectRow(2)
+    table.use_vision.click()
+    assert page.vision.currentText() == "a/big" and page.vision.findText("b/text") < 0
+
+
 def test_the_model_page_shows_the_choice_and_applies_it(qapp, pump):
     provider = SimpleNamespace(name="openrouter", default_model="a/b", key_env="K", key_set=True)
     info = lambda model: SimpleNamespace(provider="openrouter", model=model, providers=[provider], env_override=[])
     asked = []
-    client = SimpleNamespace(llm_models=lambda p: ["a/b", "c/d", "e/f"], get_llm=lambda: info("a/b"), set_llm=lambda p, m: asked.append((p, m)) or info(m))
+    client = SimpleNamespace(llm_models=lambda p: [listed("a/b"), listed("c/d"), listed("e/f")], get_llm=lambda: info("a/b"), set_llm=lambda p, m: asked.append((p, m)) or info(m))
     page = ModelPage(client)
     assert pump(lambda: page.apply_button.isEnabled())
     assert pump(lambda: page.model.count() == 3)          # listed without pressing anything
@@ -152,7 +180,7 @@ def test_a_stopped_server_is_said_plainly_and_can_be_retried(qapp, pump):
             raise ConnectionError("Cannot reach the service")
         return SimpleNamespace(provider="airouter", model="a/b", providers=[provider], env_override=[])
 
-    page = ModelPage(SimpleNamespace(get_llm=get_llm, llm_models=lambda p: ["a/b"]))
+    page = ModelPage(SimpleNamespace(get_llm=get_llm, llm_models=lambda p: [listed("a/b")]))
     assert pump(lambda: "did not answer" in page.status.text()) and page.load_button.isEnabled()
     up.append(1)
     page.load_button.click()
