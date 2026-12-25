@@ -260,6 +260,7 @@ class DocExplainerApp:
         """Run the application"""
         try:
             # Create Qt application
+            QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)     # the web viewer needs it, set before
             self.app = QApplication(sys.argv)
             self._setup_application()
             self._setup_exception_handling()

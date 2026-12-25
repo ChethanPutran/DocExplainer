@@ -37,7 +37,7 @@ Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](doc
 - [ ] **T14** CLAUDE.md, ARCHITECTURE.md, full test run (R15). Done when: all three suites pass.
 
 ## Later: learn the explanation level from feedback
-Asked for by the owner; to be done after the research journey. Write a design (D05) first.
+Asked for by the owner; to be done after the research journey. Write a design first.
 - [ ] **L1** Record each verdict with what the answer was like: level, length, topic, kind of question, also when no concept is involved.
   Nothing can be learned without it. Done when: stored per user, private, deleted with the document.
 - [ ] **L2** For "Match what I know", choose the level with a contextual bandit (for example Thompson sampling) instead of a fixed rule. A bandit
