@@ -2,7 +2,8 @@
 import logging
 
 import pytest
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QGuiApplication
 
 from doc_explainer_ui.config import UIConfig
 from doc_explainer_ui.gui.app import app as app_module
@@ -37,6 +38,7 @@ def test_the_picture_changes_with_progress_and_has_round_corners(qapp):
     at = QPoint(*(int(v * after.devicePixelRatio()) for v in (606, 112)))
     assert before.pixelColor(at) != after.pixelColor(at) and after.pixelColor(at).name() == INDIGO.node
     assert splash.pixmap().toImage().pixelColor(0, 0).alpha() == 0
+    splash.close()
 
 
 @pytest.mark.parametrize("theme, look", [("light", INDIGO), ("sepia", INDIGO), ("dark", NIGHT), ("high_contrast", NIGHT), ("my own", INDIGO)])
@@ -56,3 +58,16 @@ def test_the_app_icon_ships_with_the_app_and_draws_at_every_size(qapp):
     for size in (16, 32, 256):
         picture = icon.pixmap(size, size).toImage()
         assert picture.pixelColor(0, 0).alpha() == 0 and picture.pixelColor(picture.width() // 2, picture.height() - picture.height() // 16 - 1).alpha() == 255
+
+
+@pytest.mark.parametrize("platform", ["xcb", "wayland"])
+def test_the_picture_is_in_the_middle_of_the_screen(qapp, pump, monkeypatch, platform):
+    """Wayland ignores where a window asks to be, so there the window covers the desktop."""
+    monkeypatch.setattr(QGuiApplication, "platformName", staticmethod(lambda: platform))
+    splash = Splash()
+    splash.show_centred()
+    screen = QGuiApplication.primaryScreen().availableGeometry()
+    middle = lambda: splash.geometry().topLeft() + splash.picture_rect().center()  # noqa: E731
+    assert pump(lambda: (middle() - screen.center()).manhattanLength() <= 2)
+    assert splash.isMaximized() == (platform == "wayland") == bool(splash.windowFlags() & Qt.WindowType.WindowTransparentForInput)
+    splash.close()

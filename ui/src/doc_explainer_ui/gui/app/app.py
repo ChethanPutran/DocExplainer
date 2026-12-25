@@ -95,6 +95,7 @@ class DocExplainerApp:
         QApplication.setApplicationName("Doc Explainer")
         QApplication.setOrganizationName("DocExplainer")
         QApplication.setApplicationVersion("1.0.0")
+        QApplication.setDesktopFileName("doc-explainer")        # Linux docks find the icon through doc-explainer.desktop
         
         self.app.setWindowIcon(app_icon())
     
@@ -103,7 +104,7 @@ class DocExplainerApp:
         if not (self.show_splash and self.ui_config.system.show_splash):
             return None
         splash = Splash(self.ui_config.theme.name)
-        splash.show()
+        splash.show_centred()
         self.app.processEvents()
         return splash
     
