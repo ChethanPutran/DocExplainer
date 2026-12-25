@@ -61,7 +61,7 @@ class FakeModel:
     def __init__(self, delay=0.0, gate=None):
         self.delay, self.gate, self.calls = delay, gate, 0
 
-    def transcribe(self, path, fp16=False):
+    def transcribe(self, path, fp16=False, **options):
         self.calls += 1
         if self.gate is not None:
             assert self.gate.wait(10), "test forgot to release the transcription gate"
@@ -76,6 +76,7 @@ def fake_audio(qapp, monkeypatch):
     FakeRecognizer.script, FakeRecognizer.listened = [], 0
     monkeypatch.setattr(vi.sr, "Microphone", FakeMic)
     monkeypatch.setattr(vi.sr, "Recognizer", FakeRecognizer)
+    monkeypatch.setattr(vi, "voiced_seconds", lambda data, rate: 0.0 if data.startswith(b"NOISE") else 1.0)
 
 
 def make_cache(model=None, load_gate=None, fail=False):
@@ -326,3 +327,17 @@ def test_voice_config_sets_the_model_idle_time_and_can_preload(qapp, monkeypatch
     monkeypatch.setattr(vi, "get_model_cache", lambda: cache2)
     vi.VoiceInput(voice_config=VoiceConfig())                       # defaults: nothing loaded at start-up
     assert cache2.loading == [] and cache2.configured == [600.0]
+
+
+def test_a_noise_never_reaches_the_speech_model(pump):
+    model = FakeModel()
+    cache, _ = make_cache(model)
+    FakeRecognizer.script = [phrase("NOISE typing"), phrase("a real question")]
+    heard = []
+    thread = vi.ListeningThread("base", cache=cache)
+    thread.text_recognized.connect(heard.append)
+    thread.start()
+    assert pump(lambda: heard)
+    thread.stop()
+    assert pump(thread.isFinished)
+    assert heard == ["a real question"] and model.calls == 1

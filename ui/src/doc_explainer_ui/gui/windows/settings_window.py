@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt
 
 from ..utils.background import Background
 from ..widgets.common.model_table import ModelTable, price
+from ..widgets.voice.piper_engine import installed_voices
 from doc_explainer_ui.config import UIConfig
 
 LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
@@ -231,6 +232,14 @@ class SettingsWindow(QDialog):
         self.idle_unload.setSuffix(" s  (0 = keep it)")
         self.tts_enabled = QCheckBox("Read answers aloud")
         self.tts_enabled.setChecked(c.voice.output_enabled)
+        self.tts_voice = QComboBox()
+        voices = installed_voices(c.voice.piper_voices_dir)
+        for name in sorted({*voices, c.voice.piper_voice}):
+            self.tts_voice.addItem(f"Piper: {name}" + ("" if name in voices else " (not installed)"), ("piper", name))
+        self.tts_voice.addItem("System voice (eSpeak on Linux)", ("system", c.voice.piper_voice))
+        self.tts_voice.setCurrentIndex(self.tts_voice.count() - 1 if c.voice.output_engine == "system"
+                                       else self.tts_voice.findText(f"Piper: {c.voice.piper_voice}", Qt.MatchFlag.MatchStartsWith))
+        self.tts_voice.setToolTip(f"More Piper voices: put their .onnx and .onnx.json files in {c.voice.piper_voices_dir}")
         self.tts_rate = _spin(50, 400, c.voice.output_rate)
         self.tts_volume = _spin(0.0, 1.0, c.voice.output_volume, QDoubleSpinBox, setSingleStep=0.1)
 
@@ -267,7 +276,7 @@ class SettingsWindow(QDialog):
                           ("Default zoom", self.default_zoom), ("Recent files", self.max_recent), ("", self.open_last)), "General")
         tabs.addTab(_page(("", self.voice_enabled), ("Speech model", self.whisper), ("", self.preload),
                           ("Unload when idle", self.idle_unload), ("", self.tts_enabled),
-                          ("Speech rate", self.tts_rate), ("Volume", self.tts_volume)), "Voice")
+                          ("Speaking voice", self.tts_voice), ("Speech rate", self.tts_rate), ("Volume", self.tts_volume)), "Voice")
         tabs.addTab(_page(("Process PDFs and slides", self.index_mode), ("Pages at a time", self.pages_step),
                           ("Knowledge graph", self.graph_mode), ("", note)), "Learning")
         tabs.addTab(_page(("Server URL", self.server_url), ("Protocol", self.protocol), ("Timeout (s)", self.timeout),
@@ -303,6 +312,10 @@ class SettingsWindow(QDialog):
         c.voice.preload_model, c.voice.model_idle_unload_s = self.preload.isChecked(), float(self.idle_unload.value())
         c.voice.output_enabled, c.voice.output_rate = self.tts_enabled.isChecked(), self.tts_rate.value()
         c.voice.output_volume = self.tts_volume.value()
+        engine, name = self.tts_voice.currentData()
+        if engine == "system" or c.voice.output_engine == "system":         # ("auto" in the file stays)
+            c.voice.output_engine = engine
+        c.voice.piper_voice = name
         c.knowledge.build_graph = self.graph_mode.currentData()
         c.indexing.mode, c.indexing.pages_step = self.index_mode.currentData(), self.pages_step.value()
         c.server.url, c.server.protocol = self.server_url.text().strip(), self.protocol.currentText()
