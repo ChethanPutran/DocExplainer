@@ -3,6 +3,7 @@ import pymupdf
 import pytest
 import shiboken6
 from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtGui import QAction, QKeySequence
 
 from doc_explainer_ui.gui.widgets import HTMLViewer, PDFViewer
 from doc_explainer_ui.gui.widgets.viewers.sleeping_tab import SleepingTab
@@ -206,3 +207,24 @@ def test_a_long_pdf_draws_only_what_is_in_sight(app, tmp_path):
     w.pump()
     viewer.suspend()
     assert list(viewer._clean) == [149]
+
+
+def test_ctrl_w_closes_the_tab_in_front(app, start, tmp_path):
+    kept = {}
+    register = lambda name, keys, text, call, parent=None: kept.setdefault(name, _action(keys, call, parent))      # noqa: E731
+    app.main_window.shortcut_manager.register_action = register
+    app.main_window._setup_shortcuts()
+    w = app.main_window
+    for n in "abc":
+        w.open_document(make(tmp_path, f"{n}.txt"))
+    w.tabs.setCurrentIndex(1)
+    assert kept["close_tab"] in w.actions()
+    kept["close_tab"].trigger()
+    assert names(app) == ["a.txt", "c.txt"]
+
+
+def _action(keys, call, parent):
+    action = QAction(parent)
+    action.setShortcut(QKeySequence(keys))
+    action.triggered.connect(call)
+    return action

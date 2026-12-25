@@ -127,14 +127,9 @@ class MainWindow(QMainWindow):
 
     def _setup_shortcuts(self):
         """Setup keyboard shortcuts"""
-        # Close tab shortcut
-        self.shortcut_manager.register_action(
-            "close_tab",
-            "Ctrl+W",
-            "cClose current tab",
-            self._close_tab,
-            parent=self
-        )
+        close = self.shortcut_manager.register_action("close_tab", "Ctrl+W", "Close current tab",
+                                                      lambda: self._close_tab(self.tabs.currentIndex()), parent=self)
+        self.addAction(close)                               # (an action works only where it was added)
         # Open document shortcut
         self.shortcut_manager.register_action(
             "open_document",
