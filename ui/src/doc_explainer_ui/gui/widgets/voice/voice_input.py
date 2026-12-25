@@ -11,6 +11,7 @@ from PySide6.QtCore import Signal, QThread, Qt, QTimer
 
 from ..base.base_widget import BaseWidget
 from ...utils.audio_noise import silence_audio_library_noise
+from .speech_filter import MIN_VOICED, spoken_text, voiced_seconds
 from .speech_model import ModelLoadError, get_model_cache, pick_device  # noqa: F401  (pick_device re-exported)
 from ...styles.icons import ALERT, icon
 
@@ -111,6 +112,10 @@ class ListeningThread(QThread):
                         seconds, rms, peak = audio_stats(audio)
                         logger.info("Audio captured (duration=%.2fs, level rms=%.0f peak=%.0f)",
                                     seconds, rms, peak)
+                        voiced = voiced_seconds(audio.frame_data, audio.sample_rate)
+                        if voiced < MIN_VOICED:         # typing, a knock, breathing: never sent to the model
+                            logger.info("Ignored a noise (%.2fs of voice in it)", voiced)
+                            continue
                         self._enqueue(pending, audio)
 
         except Exception as e:
@@ -151,8 +156,8 @@ class ListeningThread(QThread):
                     f.write(audio.get_wav_data())
                     f.flush()
                     with self._cache.use(self.model_name) as model:
-                        result = model.transcribe(f.name, fp16=False)
-                text = result["text"].strip()
+                        result = model.transcribe(f.name, fp16=False, condition_on_previous_text=False)
+                text = spoken_text(result)
                 if text:
                     logger.info("Speech recognized: %s", text)
                     self.text_recognized.emit(text)

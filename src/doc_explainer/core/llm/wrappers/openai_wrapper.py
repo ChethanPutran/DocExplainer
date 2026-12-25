@@ -12,10 +12,12 @@ class OpenAIWrapper(BaseLLM):
                  max_tokens: Optional[int] = None,
                  timeout: Optional[int] = None,
                  max_retries: int = 2,
+                 reasoning_level: Optional[str] = None,
                  **kwargs):
         self.max_tokens = max_tokens
         self.timeout = timeout
         self.max_retries = max_retries
+        self.reasoning_level = reasoning_level          # None = the model's own way
         super().__init__(model_name, temperature, **kwargs)
     
     def _create_model(self, **kwargs) -> ChatOpenAI:
@@ -26,5 +28,6 @@ class OpenAIWrapper(BaseLLM):
             max_tokens=self.max_tokens,
             timeout=self.timeout,
             max_retries=self.max_retries,
+            reasoning_effort=self.reasoning_level,
             **kwargs
         )

@@ -39,7 +39,7 @@ METHODS: Dict[str, RpcMethod] = {
     "document.register":    RpcMethod(RegisterParams, lambda s, u, p: s.register_document_b64(
                                 u, p.filename, p.content_b64, p.build_graph, p.pages)),
     "llm.get":              RpcMethod(NoParams, lambda s, u, p: s.llm.describe()),
-    "llm.set":              RpcMethod(LlmBody, lambda s, u, p: s.llm.select(p.provider, p.model, p.vision_model)),
+    "llm.set":              RpcMethod(LlmBody, lambda s, u, p: s.llm.select(p.provider, p.model, p.vision_model, p.reasoning_level)),
     "llm.models":           RpcMethod(LlmModelsParams, lambda s, u, p: {"models": s.llm.models(p.provider)}),
     "document.index":       RpcMethod(IndexParams, lambda s, u, p: s.index_pages(u, p.doc_id, p.up_to_page)),
     "document.list":        RpcMethod(NoParams, lambda s, u, p: s.list_documents(u)),

@@ -21,11 +21,15 @@ llm:
   min_request_interval_seconds: null
   rate_limit_retries: 1
 
-  reasoning: true
+  # How long a model thinks before it answers: none, minimal, low, medium, high, xhigh or max. null = the model's own way.
+  # More thinking costs more output tokens. Not every model takes every level; Settings > Model offers the ones known to work.
+  reasoning_level: null
+  reasoning: true             # not used any more (see reasoning_level); kept so that older files load
   ollama_base_url: "http://localhost:11434"
 
 # What is specific to each provider. Add an entry to make a model or endpoint the default for it.
 # models_url = where the list in Settings > Model comes from (default: <base_url>/models).
+# reasoning_levels = models that take fewer levels than the list says.
 # listed_price_tokens = how many tokens the prices in that list are for (leave it out when the list has no prices).
 providers:
   airouter:                   # list the models your key can use: GET https://api.airouter.in/v1/models
@@ -34,6 +38,19 @@ providers:
     base_url: https://api.airouter.in/v1
     listed_price_tokens: 1000000
     api_key_env: AIROUTER_API_KEY
+    reasoning_levels:         # AIRouter answers 400 for the others, and its list does not say so
+      openai/gpt-5-nano: [low]
+      google/gemini-3.5-flash-lite: [low]
+      minimax/minimax-m3.1-flash: [low]
+      openai/gpt-6-luna-fast: [none, low]
+      alibaba/qwen3.7-flash: [none, low]
+      alibaba/qwen3.8-27b: [none, low]
+      alibaba/qwen-3-30b: [none, low]
+      alibaba/qwen-3-14b: [none, low]
+      nvidia/nemotron-3.5-lightning: [none, low]
+      google/gemini-2.5-flash-lite: [none, low]
+      google/gemma-4-31b-it: [none, low]
+      deepseek/deepseek-v4-flash-0731: [none, low]
   openrouter:
     model: moonshotai/kimi-k3
     base_url: null            # the OpenRouter client has its own endpoint

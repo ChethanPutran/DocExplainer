@@ -7,6 +7,7 @@ from PySide6.QtCore import QEvent, Qt, QRect, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QPixmap, QImage, QPainter, QPen, QColor, QShortcut
 
 from .document_viewer import DocumentViewer
+from ..base.base_viewer import OutlineItem
 from .highlights import COLOURS, Highlights, qcolour
 from ...base.exceptions import ViewerError
 from ...styles.icons import icon, inline
@@ -32,6 +33,7 @@ class PDFViewer(Highlights, DocumentViewer):
         self._marked = set()                         # pages that show marks now
         self._selection = None                       # (page index, first word, last word)
         self._anchor = None
+        self._sections = []                          # contents found by the server, for a PDF that has none
     
     def _setup_ui(self):
         """Setup PDF viewer UI"""
@@ -49,6 +51,7 @@ class PDFViewer(Highlights, DocumentViewer):
         
         self.scroll_area.setWidget(self.pages_container)
         self.scroll_area.verticalScrollBar().valueChanged.connect(self._on_scrolled)
+        self.scroll_area.verticalScrollBar().rangeChanged.connect(lambda *_: self.moved.emit())   # the pages got their size
         layout.addWidget(self.scroll_area)
         
         self.setLayout(layout)
@@ -66,12 +69,13 @@ class PDFViewer(Highlights, DocumentViewer):
                 self.current_page = i + 1
             else:
                 break
+        self.moved.emit()
 
     def load(self, path: str) -> bool:
         """Load PDF document"""
         try:
             self.doc = fitz.open(path)
-            self._words, self._selection = {}, None
+            self._words, self._selection, self._sections = {}, None, []
             self.current_path = path
             self._render_pages()
             self._load_highlights(path)
@@ -213,6 +217,67 @@ class PDFViewer(Highlights, DocumentViewer):
         self.unlocked, self._unlocking = pages, busy
         self._hits, self._find_key = [], None
         self._redraw()
+        self.pages_changed.emit()
+
+    # ------------------------------------------------------------------ pages and contents (the panel on the left)
+    def page_count(self) -> int:
+        return len(self.doc) if self.doc else 0
+
+    def is_open_page(self, page: int) -> bool:
+        return page <= self._shown_pages()
+
+    def page_picture(self, page: int, size, ratio: float = 1.0) -> Optional[QPixmap]:
+        if not self.doc or not 1 <= page <= self._shown_pages():
+            return None
+        sheet = self.doc.load_page(page - 1)
+        scale = min(size.width() / sheet.rect.width, size.height() / sheet.rect.height) * ratio
+        pix = sheet.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+        out = QPixmap.fromImage(QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888).copy())
+        out.setDevicePixelRatio(ratio)
+        return out
+
+    def outline(self) -> list:
+        items, todo = [], [(self.doc.outline, 1)] if self.doc and self.doc.get_toc() else []
+        while todo:                                      # (get_toc() measures some heights from the bottom of the page)
+            entry, depth = todo.pop()
+            if entry is None:
+                continue
+            page, y = entry.page + 1, entry.y
+            inside = 1 <= page <= len(self.doc)
+            place = (page, y if y and y > 0 else 0.0) if inside else None         # (an unknown height is NaN)
+            items.append(OutlineItem(" ".join((entry.title or "").split()), depth, place, page if inside else None))
+            todo += [(entry.next, depth), (entry.down, depth + 1)]
+        return items or self._sections
+
+    def set_sections(self, sections) -> None:
+        """The headings the server found, as the contents of a PDF that comes without."""
+        self._sections = [OutlineItem(s.title, s.depth, (s.page_start, 0.0), s.page_start, exact=False)
+                          for s in sections if s.title.strip()]
+        self.pages_changed.emit()
+
+    def place(self) -> tuple:
+        bar, view = self.scroll_area.verticalScrollBar(), self.scroll_area.viewport()
+        line = bar.value() + view.height() // 4
+        for i in reversed(range(self.pages_layout.count())):
+            container = self.pages_layout.itemAt(i).widget()
+            if container.y() <= line:
+                return i + 1, max(0.0, (line - container.y() - self._label(i).y()) / self.zoom)
+        return 1, 0.0
+
+    def go_to_outline(self, item: OutlineItem) -> bool:
+        page, y = item.place
+        if not item.exact:
+            return self.go_to_section(page, item.title)
+        if not self.go_to_page(page):
+            return False
+        if y:
+            self._scroll_to(page, y)
+        return True
+
+    def _scroll_to(self, page: int, y: float) -> None:
+        """Put a height on a page (PDF points from its top) at the top of the view."""
+        offset = self.pages_layout.itemAt(page - 1).widget().y() + self._label(page - 1).y() + y * self.zoom
+        self.scroll_area.verticalScrollBar().setValue(max(0, int(offset) - 20))
 
     def set_doc_id(self, doc_id: str):
         super().set_doc_id(doc_id)
@@ -463,10 +528,7 @@ class PDFViewer(Highlights, DocumentViewer):
             return False
         y = self._heading_y(page, title)
         if y is not None:
-            container = self.pages_layout.itemAt(page - 1).widget()
-            label = container.layout().itemAt(1).widget()          # the rendered page image
-            offset = container.y() + label.y() + y * self.zoom
-            self.scroll_area.verticalScrollBar().setValue(max(0, int(offset) - 20))
+            self._scroll_to(page, y)
         return True
 
     def go_to_page(self, page: int) -> bool:

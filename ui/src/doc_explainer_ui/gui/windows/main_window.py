@@ -2,8 +2,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 import os
 from PySide6.QtWidgets import (
-    QMainWindow, QDockWidget, QTabWidget, QMessageBox, QWidget, QVBoxLayout
+    QHBoxLayout, QLabel, QMainWindow, QDockWidget, QTabWidget, QMessageBox, QToolButton, QWidget, QVBoxLayout
 )
+from ..widgets.common.contents_panel import ContentsPanel
 from ..widgets.common.find_bar import FindBar
 from PySide6.QtCore import Qt, QTimer
 
@@ -22,6 +23,25 @@ if TYPE_CHECKING:
 
 def _is_web(url) -> bool:
     return url.scheme() in ("http", "https")
+
+
+class _DockTitle(QWidget):
+    """A dock's title with a close button that can be seen on every theme."""
+
+    def __init__(self, dock: QDockWidget):
+        super().__init__(dock)
+        self.close_button = QToolButton()
+        self.close_button.setIcon(icon("close"))
+        self.close_button.setToolTip(f"Close (open it again with {dock.windowTitle()} in the toolbar)")
+        self.close_button.setAccessibleName(f"Close {dock.windowTitle()}")
+        self.close_button.clicked.connect(dock.close)
+        title = QLabel(dock.windowTitle())
+        title.setStyleSheet("font-weight: 600;")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(12, 4, 6, 4)
+        row.addWidget(title)
+        row.addStretch()
+        row.addWidget(self.close_button)
 
 
 class MainWindow(QMainWindow):
@@ -79,13 +99,25 @@ class MainWindow(QMainWindow):
         self.dock = QDockWidget("AI Tutor", self)
         self.dock.setWidget(self.sidebar)
         self.dock.setFloating(False)
+        self.dock.setTitleBarWidget(_DockTitle(self.dock))
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.dock)
+        self.dock.setVisible(self.config.sidebar.visible)
+
+        # Pages and table of contents
+        self.contents = ContentsPanel()
+        self.contents_dock = QDockWidget("Contents", self)
+        self.contents_dock.setWidget(self.contents)
+        self.contents_dock.setTitleBarWidget(QWidget())        # its buttons say what it is
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.contents_dock)
+        self.resizeDocks([self.contents_dock], [250], Qt.Orientation.Horizontal)
+
         chat = self.sidebar.chat_panel
         chat.mic_button.setVisible(voice.enabled)
         chat.speaker_button.setChecked(False)          # reading aloud is opt-in for each session of use
 
         # Toolbar
         self.toolbar = MainToolbar()
+        self.toolbar.toggle_sidebar_action.setChecked(self.config.sidebar.visible)
         self.addToolBar(self.toolbar)
 
     def _setup_shortcuts(self):
@@ -119,15 +151,6 @@ class MainWindow(QMainWindow):
                                        ("find_prev", "Shift+F3", "Find previous", lambda: self._find_step(False))):
             action = self.shortcut_manager.register_action(name, keys, text, lambda _=False, f=slot: f(), parent=self)
             self.addAction(action)
-
-        # Toggle sidebar shortcut
-        self.shortcut_manager.register_action(
-            "toggle_sidebar",
-            "Ctrl+B",
-            "cToggle sidebar",
-            self._toggle_sidebar,
-            parent=self
-        )
 
     def _zoom(self, how: str):
         viewer = self.tabs.currentWidget()
@@ -181,8 +204,13 @@ class MainWindow(QMainWindow):
         self._reading_timer = QTimer(self)
         self._reading_timer.timeout.connect(self._note_reading)
         self._reading_timer.start(3000)
-        self.toolbar.toggle_sidebar_action.triggered.connect(
-            self._toggle_sidebar)
+        self.toolbar.toggle_sidebar_action.toggled.connect(self.dock.setVisible)
+        # closed with its own button, or opened to show an answer: the toolbar button follows. (isHidden: a minimised
+        # window also reports its docks as not visible.)
+        self.dock.visibilityChanged.connect(self._on_tutor_visibility)
+        for asked in (self.signals.explain_requested, self.signals.summarize_requested, self.signals.ask_requested):
+            asked.connect(lambda *_: self.dock.show())
+        self.toolbar.contents_action.toggled.connect(self.contents_dock.setVisible)
         self.toolbar.zoom_in_action.triggered.connect(lambda: self._zoom("zoom_in"))
         self.toolbar.zoom_out_action.triggered.connect(lambda: self._zoom("zoom_out"))
         self.toolbar.progress_action.triggered.connect(lambda: self._with_doc(self.window_manager.show_progress))
@@ -271,8 +299,7 @@ class MainWindow(QMainWindow):
         if not self._current_doc_id():
             self.statusBar().showMessage("Quizzes are available once the document has been processed. See the sidebar for progress.", 6000)
             return
-        if not self.dock.isVisible():
-            self._toggle_sidebar()
+        self.dock.show()
         self.sidebar.show_learn_tab()
 
     def _practice(self):
@@ -311,11 +338,22 @@ class MainWindow(QMainWindow):
     def _on_tab_changed(self, index: int):
         if self.voice_input.is_recording:               # never let a question meant for one document reach another
             self.voice_input.stop_listening()
+        self._show_contents()
         self.sidebar.clear()
         self._refresh_ai()
         doc_id = self._current_doc_id()
         if doc_id:
             self.window_manager.show_document(doc_id)
+
+    def _show_contents(self):
+        """The pages and contents of the document in front. A PDF without contents gets the headings the server found."""
+        viewer = self.tabs.currentWidget()
+        viewer = viewer if isinstance(viewer, BaseDocumentViewer) else None
+        if viewer is not self.contents.viewer:
+            self.contents.set_viewer(viewer)
+        load = getattr(self.window_manager, "load_sections", None)
+        if load and hasattr(viewer, "set_sections") and viewer.doc_id and not viewer.outline():
+            load(viewer.doc_id, viewer.set_sections)
 
     def _start_snip(self):
         viewer = self.tabs.currentWidget()
@@ -568,6 +606,7 @@ class MainWindow(QMainWindow):
                 self.signals.document_opened.emit(str(doc_id), path)
                 refresh()
                 if self.tabs.currentWidget() is viewer:
+                    self._show_contents()
                     self.window_manager.show_document(str(doc_id))
 
         def failed(message: str):
@@ -607,16 +646,10 @@ class MainWindow(QMainWindow):
             if doc_id:
                 self.signals.document_closed.emit(doc_id)
 
-    def _toggle_sidebar(self):
-        """Toggle sidebar visibility"""
-        if self.dock.isVisible():
-            self.dock.hide()
-            self.toolbar.toggle_sidebar_action.setChecked(False)
-        else:
-            self.dock.show()
-            self.toolbar.toggle_sidebar_action.setChecked(True)
-
-        self.signals.sidebar_toggled.emit(self.dock.isVisible())
+    def _on_tutor_visibility(self, _visible: bool):
+        shown = not self.dock.isHidden()
+        self.toolbar.toggle_sidebar_action.setChecked(shown)
+        self.signals.sidebar_toggled.emit(shown)
 
     def _toggle_theme(self):
         """Toggle theme"""

@@ -205,7 +205,7 @@ def build_rest_router() -> APIRouter:
 
     @router.put("/llm", response_model=LlmInfo, tags=["system"], summary="Switch model: it is tried first, then saved")
     def set_llm(body: LlmBody, svc: DocumentApiService = Depends(get_service)):
-        return svc.llm.select(body.provider, body.model, body.vision_model)
+        return svc.llm.select(body.provider, body.model, body.vision_model, body.reasoning_level)
 
     @router.get("/llm/models", response_model=LlmModels, tags=["system"])
     def llm_models(provider: str = Query(min_length=1, max_length=40), svc: DocumentApiService = Depends(get_service)):

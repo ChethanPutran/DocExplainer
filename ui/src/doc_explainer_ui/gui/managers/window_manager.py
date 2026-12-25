@@ -841,6 +841,20 @@ class WindowManager:
             self._bg.run(lambda emit, cancel: self.client.mark_progress(d, section_id),
                          on_error=lambda e: self._notify_error("Saving your progress", e))
 
+    def load_sections(self, doc_id: str, on_done) -> None:
+        """The headings of a document, for ``on_done`` (nothing if its tab was closed meanwhile)."""
+        d = str(doc_id)
+
+        def work(emit, cancel):
+            self._structures[d] = structure = self._structures.get(d) or self.client.get_structure(d)
+            return structure.sections
+
+        def done(sections):
+            if self.main_window.viewer_for(d) is not None:
+                on_done(sections)
+
+        self._bg.run(work, on_done=done, on_error=lambda e: self._notify_error("Loading the contents", e))
+
     def go_to_section(self, doc_id: str, section_id: str) -> None:
         """Scroll the document to a section named by a ``doc://`` resource."""
         d = str(doc_id)

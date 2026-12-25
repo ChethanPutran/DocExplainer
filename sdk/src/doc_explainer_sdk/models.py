@@ -97,6 +97,7 @@ class LlmModel(_Model):
     input_price: Optional[float] = None      # US dollars for a million tokens; None = the provider does not say
     output_price: Optional[float] = None
     vision: Optional[bool] = None            # reads pictures; None = the provider does not say
+    reasoning_levels: Optional[List[str]] = None   # [] = it does not reason; None = the provider does not say
     context: int = 0                         # tokens; 0 = not known
 
 
@@ -104,6 +105,7 @@ class LlmInfo(_Model):
     provider: str
     model: str
     vision_model: str = ""
+    reasoning_level: Optional[str] = None    # None = the model's own way
     env_override: List[str] = Field(default_factory=list)
     providers: List[LlmProvider] = Field(default_factory=list)
 

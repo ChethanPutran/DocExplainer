@@ -19,6 +19,7 @@ def llm_kwargs(llm: LLMConfig) -> dict:
         "requests_per_minute": llm.requests_per_minute,
         "min_request_interval_seconds": llm.min_request_interval_seconds,
         "rate_limit_retries": llm.rate_limit_retries,
+        **({"reasoning_level": llm.reasoning_level} if llm.reasoning_level else {}),
         **llm.client_kwargs(),  # e.g. AIRouter's key and endpoint
     }
 

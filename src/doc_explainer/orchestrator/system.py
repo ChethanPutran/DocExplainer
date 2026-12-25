@@ -48,7 +48,10 @@ class System:
             raise ValueError("SystemConfig.llm_provider and llm_model are required when no llm is given")
         self.embedder = embedder or SentenceTransformerEmbedder(config.embedding_model, check_for_updates=bool(config.embedding_check_for_updates))
         def create(model):
-            return LLMFactory.create(config.llm_provider, instance_name="system", model_name=model, **config.llm_kwargs)
+            kwargs = dict(config.llm_kwargs)
+            if model != config.llm_model:               # the level was chosen for the main model; another may refuse it
+                kwargs.pop("reasoning_level", None)
+            return LLMFactory.create(config.llm_provider, instance_name="system", model_name=model, **kwargs)
 
         seeing = config.llm_vision_model
         self.llm = llm or LLMJsonClient(create(config.llm_model),

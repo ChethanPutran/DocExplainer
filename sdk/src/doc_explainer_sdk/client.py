@@ -362,9 +362,11 @@ class DocExplainerClient(_Base):
         """The server's language model and the providers it can use."""
         return m.LlmInfo.model_validate(self._call("get_llm"))
 
-    def set_llm(self, provider: str, model: Optional[str] = None, vision_model: Optional[str] = None) -> m.LlmInfo:
+    def set_llm(self, provider: str, model: Optional[str] = None, vision_model: Optional[str] = None,
+                reasoning_level: Optional[str] = None) -> m.LlmInfo:
         """Switch the server's model (None = the provider's default). Fails, changing nothing, if it does not answer."""
-        return m.LlmInfo.model_validate(self._call("set_llm", provider=provider, model=model, vision_model=vision_model))
+        return m.LlmInfo.model_validate(self._call("set_llm", provider=provider, model=model, vision_model=vision_model,
+                                                   reasoning_level=reasoning_level))
 
     def llm_models(self, provider: str) -> List[m.LlmModel]:
         """The models a provider offers, with prices where it lists them."""
@@ -719,9 +721,11 @@ class AsyncDocExplainerClient(_Base):
         """The server's language model and the providers it can use."""
         return m.LlmInfo.model_validate(await self._call("get_llm"))
 
-    async def set_llm(self, provider: str, model: Optional[str] = None, vision_model: Optional[str] = None) -> m.LlmInfo:
+    async def set_llm(self, provider: str, model: Optional[str] = None, vision_model: Optional[str] = None,
+                      reasoning_level: Optional[str] = None) -> m.LlmInfo:
         """Switch the server's model (None = the provider's default). Fails, changing nothing, if it does not answer."""
-        return m.LlmInfo.model_validate(await self._call("set_llm", provider=provider, model=model, vision_model=vision_model))
+        return m.LlmInfo.model_validate(await self._call("set_llm", provider=provider, model=model, vision_model=vision_model,
+                                                         reasoning_level=reasoning_level))
 
     async def llm_models(self, provider: str) -> List[m.LlmModel]:
         """The models a provider offers, with prices where it lists them."""
