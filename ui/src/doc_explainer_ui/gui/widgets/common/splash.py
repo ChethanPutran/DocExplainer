@@ -8,8 +8,8 @@ import time
 from dataclasses import dataclass
 from typing import Tuple
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtCore import QPointF, QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QCursor, QFont, QGuiApplication, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QSplashScreen
 
 WIDTH, HEIGHT, CORNER = 720, 420, 14
@@ -164,8 +164,26 @@ class Splash(QSplashScreen):
         self.look = LOOKS.get(theme, INDIGO)
         self.done, self.message = 0.0, ""
 
-    def drawContents(self, painter: QPainter) -> None:
+    def show_centred(self) -> None:
+        """Wayland desktops place windows themselves and ignore ``move``. There the window fills the desktop, see-through
+        and open to clicks, and the picture is drawn in its middle."""
+        if QGuiApplication.platformName().startswith("wayland"):
+            self.setWindowFlag(Qt.WindowType.WindowTransparentForInput)
+            self.showMaximized()
+        else:
+            screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
+            self.move(screen.availableGeometry().center() - self.rect().center())
+            self.show()
+
+    def picture_rect(self) -> QRect:
+        """Where the picture is in the window."""
+        return QRect((self.width() - WIDTH) // 2, (self.height() - HEIGHT) // 2, WIDTH, HEIGHT)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.translate(self.picture_rect().topLeft())
         paint(painter, self.look, self.done, self.message)
+        painter.end()
 
     def begin(self, message: str) -> None:
         """Say what is happening now."""
