@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt
 
 from ..utils.background import Background
 from ..widgets.common.model_table import ModelTable, price
+from ..widgets.voice.audio_devices import microphones
 from ..widgets.voice.piper_engine import installed_voices
 from doc_explainer_ui.config import UIConfig
 
@@ -223,6 +224,14 @@ class SettingsWindow(QDialog):
 
         self.voice_enabled = QCheckBox("Enable voice input")
         self.voice_enabled.setChecked(c.voice.enabled)
+        self.microphone = QComboBox()
+        self.microphone.addItem("Automatic (follows a Bluetooth headset)", "auto")
+        self.microphone.addItem("The system's choice", "default")
+        for device in microphones():
+            self.microphone.addItem(device.name, device.id)
+        if self.microphone.findData(c.voice.input_device) < 0:
+            self.microphone.addItem("The one chosen before (not connected)", c.voice.input_device)
+        self.microphone.setCurrentIndex(self.microphone.findData(c.voice.input_device))
         self.whisper = QComboBox()
         self.whisper.addItems(sorted({"tiny", "base", "small", "medium", c.voice.whisper_model}))
         self.whisper.setCurrentText(c.voice.whisper_model)
@@ -274,7 +283,7 @@ class SettingsWindow(QDialog):
         tabs = QTabWidget()
         tabs.addTab(_page(("Theme", self.theme), ("Font size", self.font_size), ("", self.sidebar_visible),
                           ("Default zoom", self.default_zoom), ("Recent files", self.max_recent), ("", self.open_last)), "General")
-        tabs.addTab(_page(("", self.voice_enabled), ("Speech model", self.whisper), ("", self.preload),
+        tabs.addTab(_page(("", self.voice_enabled), ("Microphone", self.microphone), ("Speech model", self.whisper), ("", self.preload),
                           ("Unload when idle", self.idle_unload), ("", self.tts_enabled),
                           ("Speaking voice", self.tts_voice), ("Speech rate", self.tts_rate), ("Volume", self.tts_volume)), "Voice")
         tabs.addTab(_page(("Process PDFs and slides", self.index_mode), ("Pages at a time", self.pages_step),
@@ -312,6 +321,7 @@ class SettingsWindow(QDialog):
         c.voice.preload_model, c.voice.model_idle_unload_s = self.preload.isChecked(), float(self.idle_unload.value())
         c.voice.output_enabled, c.voice.output_rate = self.tts_enabled.isChecked(), self.tts_rate.value()
         c.voice.output_volume = self.tts_volume.value()
+        c.voice.input_device = self.microphone.currentData()
         engine, name = self.tts_voice.currentData()
         if engine == "system" or c.voice.output_engine == "system":         # ("auto" in the file stays)
             c.voice.output_engine = engine

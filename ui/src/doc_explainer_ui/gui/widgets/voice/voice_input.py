@@ -11,6 +11,7 @@ from PySide6.QtCore import Signal, QThread, Qt, QTimer
 
 from ..base.base_widget import BaseWidget
 from ...utils.audio_noise import silence_audio_library_noise
+from .audio_devices import choose_microphone, open_microphone
 from .speech_filter import MIN_VOICED, spoken_text, voiced_seconds
 from .speech_model import ModelLoadError, get_model_cache, pick_device  # noqa: F401  (pick_device re-exported)
 from ...styles.icons import ALERT, icon
@@ -57,6 +58,7 @@ class ListeningThread(QThread):
     error_occurred = Signal(str)
     listening_started = Signal()   # the microphone is open and audio is being captured
     notice = Signal(str)           # something the user can fix (e.g. the microphone is far too loud)
+    no_words = Signal()            # something was loud enough to record, but it was not speech
     model_state = Signal(str)      # "loading" while the model is not yet usable, then "ready"
 
     NOISY_THRESHOLD = 1200         # calibrated ambient level above this: input gain is too high
@@ -68,6 +70,7 @@ class ListeningThread(QThread):
         self.recognizer = sr.Recognizer()
         self.is_listening = False
         self.model_name = model_name
+        self.device = None             # an audio_devices.Device; None = the system's microphone
         self._cache = cache or get_model_cache()
 
         logger.info("ListeningThread initialized with Whisper model=%s", model_name)
@@ -89,9 +92,9 @@ class ListeningThread(QThread):
                 worker.start()
 
                 logger.info("Initializing microphone...")
-                with sr.Microphone() as source:
-                    logger.info("Microphone initialized (sample_rate=%s, chunk_size=%s)",
-                                source.SAMPLE_RATE, source.CHUNK)
+                with open_microphone(self.device) as source:
+                    logger.info("Microphone initialized (%s, sample_rate=%s, chunk_size=%s)",
+                                self.device.name if self.device else "system default", source.SAMPLE_RATE, source.CHUNK)
                     self.recognizer.adjust_for_ambient_noise(source, duration=0.5)
                     logger.info("Ambient noise calibration complete (energy_threshold=%s)",
                                 self.recognizer.energy_threshold)
@@ -115,6 +118,7 @@ class ListeningThread(QThread):
                         voiced = voiced_seconds(audio.frame_data, audio.sample_rate)
                         if voiced < MIN_VOICED:         # typing, a knock, breathing: never sent to the model
                             logger.info("Ignored a noise (%.2fs of voice in it)", voiced)
+                            self.no_words.emit()
                             continue
                         self._enqueue(pending, audio)
 
@@ -164,6 +168,7 @@ class ListeningThread(QThread):
                 else:
                     logger.info("Whisper heard no speech in that clip "
                                 "(if the level above is very low, check the microphone)")
+                    self.no_words.emit()
             except ModelLoadError as e:
                 logger.error("%s", e)
                 self.error_occurred.emit(str(e))
@@ -188,6 +193,7 @@ class VoiceInput(BaseWidget):
         self._voice_config = voice_config
         self.listening_thread = None
         self.is_recording = False
+        self._microphone = None
         self._mic_ready = False
         self._model_ready = False
         self._finishing = []  # stopped threads that are still delivering the last phrases
@@ -243,9 +249,17 @@ class VoiceInput(BaseWidget):
         if not self._mic_ready:
             self._set_status("Starting microphone...", "#b8860b")
         elif not self._model_ready:
-            self._set_status("Listening... (loading the speech model; what you say is kept)", "#28a745")
+            self._set_status(f"{self._listening()} (loading the speech model; what you say is kept)", "#28a745")
         else:
-            self._set_status("Listening...", "#28a745")
+            self._set_status(self._listening(), "#28a745")
+
+    def _listening(self) -> str:
+        return f"Listening with {self._microphone.name}..." if self._microphone else "Listening..."
+
+    def _on_no_words(self):
+        """Say so instead of staying silent: usually it is the wrong microphone."""
+        if self.is_recording:
+            self._set_status(f"I hear sound but no words. {self._listening()} Another microphone: Settings > Voice", "#b8860b")
 
     def _on_listening_started(self):
         self._mic_ready = True
@@ -265,6 +279,8 @@ class VoiceInput(BaseWidget):
         logger.info("Starting voice input")
         try:
             thread = ListeningThread(self._model_name())
+            thread.device = self._microphone = choose_microphone(self._voice_config.input_device if self._voice_config else "auto")
+            thread.no_words.connect(self._on_no_words)
             thread.text_recognized.connect(self._on_text_recognized)
             thread.error_occurred.connect(self._on_error)
             thread.listening_started.connect(self._on_listening_started)
@@ -309,6 +325,7 @@ class VoiceInput(BaseWidget):
     def _on_text_recognized(self, text: str):
         """Handle recognized text."""
         logger.info("Voice text received: %s", text)
+        self._refresh_status()              # no longer "no words"
         self.voice_text.emit(text)
         self.status_label.setText(f"Recognized: {text[:30]}...")
 
