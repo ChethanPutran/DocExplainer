@@ -92,6 +92,8 @@ Key ideas
 - Level of the answers (D04): the chat's level box (`auto` = the tutor's guess), kept for each document in `recent.json`; "My background" is
   `explanation.background`. Both go with each question (`ChatBody.level`, `.background`). Feedback moves the level one step from the
   answer's own (`Sidebar._on_verdict`); a click is weak evidence of knowledge, "Check what I know" starts a quiz.
+- Tabs come back at the next start (`startup.open_last_docs`): `MainWindow.remember_tabs` notes them and each viewer's `place()` in `recent.json`
+  every few seconds and on closing; `WindowManager.open_at_start` reopens them (`resume_at`, `go_to_place`), without dialogs.
 - Every chat message shows its time (`created_at` for stored ones) and has a copy button (the text as written, no diagram data).
 - Qt gotcha: `deleteLater`'d widgets must not be reused (create placeholders fresh). Workers touch only the hub QObject.
 

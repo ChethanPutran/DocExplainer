@@ -264,6 +264,14 @@ class PDFViewer(Highlights, DocumentViewer):
                 return i + 1, max(0.0, (line - container.y() - self._label(i).y()) / self.zoom)
         return 1, 0.0
 
+    def go_to_place(self, place: tuple) -> bool:
+        page, y = int(place[0]), float(place[1])
+        if not self.go_to_page(page):
+            return False
+        line = self.pages_layout.itemAt(page - 1).widget().y() + self._label(page - 1).y() + y * self.zoom
+        self.scroll_area.verticalScrollBar().setValue(max(0, round(line) - self.scroll_area.viewport().height() // 4))
+        return True
+
     def go_to_outline(self, item: OutlineItem) -> bool:
         page, y = item.place
         if not item.exact:

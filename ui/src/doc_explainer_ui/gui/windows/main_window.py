@@ -86,6 +86,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(centre)
         self.setAcceptDrops(True)
         self.tabs.tabCloseRequested.connect(self._close_tab)
+        self._keep_tabs = True                              # note which tabs are open, for the next start
 
         # Voice: the microphone and the speaker live in the chat box (like a chat app). The recogniser itself is a
         # hidden widget that owns the microphone; the chat panel's mic button switches it, its words land in the input.
@@ -259,6 +260,9 @@ class MainWindow(QMainWindow):
         self.sidebar.again_requested.connect(self._ask_again)
         self.sidebar.check_requested.connect(self._check_knowledge)
         self.tabs.currentChanged.connect(self._on_tab_changed)
+        self._tabs_timer = QTimer(self)
+        self._tabs_timer.timeout.connect(self.remember_tabs)
+        self._tabs_timer.start(5000)
 
         # Spoken words go into the chat box
         self.voice_input.voice_text.connect(chat.add_transcription)
@@ -358,6 +362,8 @@ class MainWindow(QMainWindow):
             self.sidebar.chat_panel.set_status(text if self.voice_input.is_recording else "")
 
     def _on_tab_changed(self, index: int):
+        self._resume(self.tabs.currentWidget())
+        self.remember_tabs()
         if self.voice_input.is_recording:               # never let a question meant for one document reach another
             self.voice_input.stop_listening()
         self._show_contents()
@@ -556,25 +562,66 @@ class MainWindow(QMainWindow):
             return answer == QMessageBox.StandardButton.Yes
         return True
 
-    def open_document(self, path: str):
+    # ------------------------------------------------------------------ the tabs of last time
+    def reopen(self, tabs: list, front: str) -> None:
+        """Open the documents that were open when the app was left, each at the place where the reader was."""
+        self._keep_tabs = False                             # half of the tabs are not "the tabs that were open"
+        try:
+            for path, place in tabs:
+                self.open_document(path, place=place, quiet=True)
+            for i in range(self.tabs.count()):
+                if os.path.abspath(getattr(self.tabs.widget(i), "current_path", "")) == front:
+                    self.tabs.setCurrentIndex(i)
+        finally:
+            self._keep_tabs = True
+
+    def remember_tabs(self) -> None:
+        """Note which documents are open, and where the reader is in each. Also while working: a crash loses nothing."""
+        remember = getattr(self.window_manager, "remember_tabs", None)
+        if not self._keep_tabs or remember is None:
+            return
+        viewers = [v for v in (self.tabs.widget(i) for i in range(self.tabs.count())) if getattr(v, "current_path", "")]
+        front = getattr(self.tabs.currentWidget(), "current_path", "")
+        remember([(v.current_path, v.resume_at or v.place()) for v in viewers], front)
+
+    def _resume(self, viewer) -> None:
+        """Go to where the reader was. Only a document on screen has a layout, and a locked page has to be opened first."""
+        def go():
+            try:
+                if viewer.resume_at and self.tabs.currentWidget() is viewer and viewer.go_to_place(viewer.resume_at):
+                    viewer.resume_at = None
+            except RuntimeError:                            # its tab was closed meanwhile
+                pass
+        if getattr(viewer, "resume_at", None):
+            QTimer.singleShot(50, go)
+
+    def open_document(self, path: str, place: tuple = (), quiet: bool = False):
         """Show the document now; register it with the service in the background.
 
         The file is readable straight away. Asking questions needs the service to have processed it
         (minutes for a long document), so the tab shows a progress marker until then.
+        ``place``: where to go in it. ``quiet``: the reader did not just ask for it, so problems are shown without a dialog.
         """
         try:
             viewer = ViewerFactory.create_viewer(path, signals=self.signals)
             if not viewer.load(path):
-                QMessageBox.warning(self, "Error", f"Failed to load document: {path}")
+                if quiet:
+                    self.statusBar().showMessage(f"Could not reopen {path}", 10000)
+                else:
+                    QMessageBox.warning(self, "Error", f"Failed to load document: {path}")
                 return
             name = os.path.basename(path)
             note = getattr(self.window_manager, "note_opened", None)
             if note:
                 note(path)
             viewer.tab_state = "wait"
+            viewer.resume_at = tuple(place) or None
             self.tabs.setCurrentIndex(self.tabs.addTab(viewer, icon("wait"), name))
         except Exception as e:
-            QMessageBox.critical(self, "Error", f"Failed to open document: {e}")
+            if quiet:
+                self.statusBar().showMessage(f"Could not reopen {path}: {e}", 10000)
+            else:
+                QMessageBox.critical(self, "Error", f"Failed to open document: {e}")
             return
 
         build_graph = self._wants_graph(path)
@@ -627,6 +674,8 @@ class MainWindow(QMainWindow):
                 viewer.ai_note = ""
                 self.signals.document_opened.emit(str(doc_id), path)
                 refresh()
+                if viewer.resume_at:                         # its page was still locked
+                    self._resume(viewer)
                 if self.tabs.currentWidget() is viewer:
                     self._show_contents()
                     self.window_manager.show_document(str(doc_id))
@@ -636,7 +685,8 @@ class MainWindow(QMainWindow):
                 unlock_all()
                 viewer.ai_note = f"Document could not be processed, so the AI tutor is not available: {message}"
                 refresh()
-                QMessageBox.warning(self, "Could not process the document", message)
+                if not quiet:
+                    QMessageBox.warning(self, "Could not process the document", message)
 
         def cancelled():
             if retitle(name, "cancelled"):
@@ -667,6 +717,7 @@ class MainWindow(QMainWindow):
             # Emit signal to notify document closed
             if doc_id:
                 self.signals.document_closed.emit(doc_id)
+            self.remember_tabs()
 
     def _on_tutor_visibility(self, _visible: bool):
         shown = not self.dock.isHidden()
@@ -686,6 +737,8 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """Handle window close event"""
+        self.remember_tabs()
+        self._keep_tabs = False                             # closing the app is not closing the documents
         # Close all tabs
         while self.tabs.count():
             self._close_tab(0)

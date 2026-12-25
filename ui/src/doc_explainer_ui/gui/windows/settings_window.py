@@ -219,7 +219,7 @@ class SettingsWindow(QDialog):
         self.sidebar_visible.setChecked(c.sidebar.visible)
         self.default_zoom = _spin(0.25, 5.0, c.documents.default_zoom, QDoubleSpinBox, setSingleStep=0.1)
         self.max_recent = _spin(0, 100, c.documents.max_recent_files)
-        self.open_last = QCheckBox("Reopen the last documents on start-up")
+        self.open_last = QCheckBox("Reopen the documents that were open")
         self.open_last.setChecked(c.startup.open_last_docs)
 
         self.voice_enabled = QCheckBox("Enable voice input")
