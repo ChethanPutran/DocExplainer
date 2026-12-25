@@ -3,11 +3,16 @@ the packaged defaults and ``DOC_EXPLAINER_UI_*`` environment variables) that is 
 model and the knowledge graph belong to the server (``llm_config.yaml`` / ``backend_config.yaml``)."""
 from __future__ import annotations
 
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
+from typing import Optional
+
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtCore import Qt
 
 from ..utils.background import Background
 from ..widgets.common.model_table import ModelTable, price
 from doc_explainer_ui.config import UIConfig
+
+LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
 
 def _page(*rows) -> QWidget:
@@ -41,6 +46,8 @@ class ModelPage(QWidget):
         self.vision.setEditable(True)
         self.vision.setMinimumContentsLength(28)
         self.vision.setToolTip("Answers questions about a picture cut out with Snip. It must be able to read images.")
+        self.reasoning = QComboBox()
+        self.reasoning.setToolTip("How long the model thinks before it answers. More thinking costs more output tokens and time.")
         self.key = QLabel()
         self.key.setWordWrap(True)
         self.status = QLabel("Asking the server...")
@@ -48,14 +55,15 @@ class ModelPage(QWidget):
         self.load_button = QPushButton("Reload model list")
         self.apply_button = QPushButton("Test and apply")
         row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
         row.addWidget(self.load_button)
         row.addWidget(self.apply_button)
         row.addStretch()
         buttons = QWidget()
         buttons.setLayout(row)
-        QVBoxLayout(self).addWidget(_page(("Provider", self.provider), ("Model", self.model),
-                                          ("Model for pictures", self.vision), ("API key", self.key),
-                                          ("", buttons), ("", self.status)))
+        choices = _page(("Provider", self.provider), ("Model", self.model), ("Reasoning", self.reasoning),
+                        ("Model for pictures", self.vision), ("API key", self.key), ("", buttons), ("", self.status))
+        QVBoxLayout(self).addWidget(choices)
         self.table = ModelTable()
         self.table.text_model_chosen.connect(self.model.setEditText)
         self.table.vision_model_chosen.connect(self.vision.setEditText)
@@ -64,6 +72,7 @@ class ModelPage(QWidget):
         self.apply_button.setEnabled(False)
         self.load_button.setEnabled(False)
         self.provider.currentTextChanged.connect(self._on_provider)
+        self.model.currentTextChanged.connect(lambda _: self._offer_levels())
         self.load_button.clicked.connect(self._reload)
         self.apply_button.clicked.connect(self._apply)
         self._reload()
@@ -97,6 +106,7 @@ class ModelPage(QWidget):
         self._chosen = (info.provider, info.model)
         self._on_provider(info.provider)
         self.model.setEditText(info.model)
+        self._offer_levels(getattr(info, "reasoning_level", None))
         p = self._providers.get(info.provider)
         seeing = getattr(info, "vision_model", "")
         if seeing and seeing not in (info.model, getattr(p, "default_vision_model", "")):
@@ -124,6 +134,22 @@ class ModelPage(QWidget):
         if p.key_set:
             self._load_models()                      # fill the dropdown without being asked
 
+    def _offer_levels(self, chosen: Optional[str] = None) -> None:
+        """The reasoning levels the chosen model takes, keeping the choice if it is one of them."""
+        chosen = chosen or self.reasoning.currentData()
+        listed = self._prices.get(self.provider.currentText(), {}).get(self.model.currentText().strip())
+        levels = getattr(listed, "reasoning_levels", None)
+        if levels is None:                               # not known: offer them all; "Test and apply" finds out
+            levels = LEVELS
+        self.reasoning.clear()
+        self.reasoning.addItem("The model's own way" if levels else "This model does not reason", None)
+        for level in levels:
+            self.reasoning.addItem(level.capitalize(), level)
+        if listed is None and chosen and chosen not in levels:
+            self.reasoning.addItem(chosen.capitalize(), chosen)
+        self.reasoning.setCurrentIndex(max(0, self.reasoning.findData(chosen)))
+        self.reasoning.setEnabled(bool(levels))
+
     def _cost(self, provider: str, model: str) -> str:
         m = self._prices.get(provider, {}).get(model)
         if m is None or m.input_price is None or m.output_price is None:
@@ -142,12 +168,13 @@ class ModelPage(QWidget):
             if not models:
                 self.status.setText("This provider has no list to fetch. Type the model name.")
                 return
-            current = self.model.currentText()
+            current, level = self.model.currentText(), self.reasoning.currentData()
             if self._chosen[0] == name:
                 current = self._chosen[1]
             self.model.clear()
             self.model.addItems([m.id for m in models])
             self.model.setEditText(current)
+            self._offer_levels(level)
             seeing = self.vision.currentText()
             self.vision.clear()
             self.vision.addItems(["", *(m.id for m in models if m.vision is not False)])
@@ -161,6 +188,8 @@ class ModelPage(QWidget):
         name, model = self.provider.currentText(), self.model.currentText().strip()
         seeing = self.vision.currentText().strip()
         extra = {"vision_model": seeing} if seeing else {}
+        if self.reasoning.currentData():
+            extra["reasoning_level"] = self.reasoning.currentData()
         self.status.setText("Testing the model...")
         self.apply_button.setEnabled(False)
 
@@ -177,7 +206,7 @@ class SettingsWindow(QDialog):
         self.config, self.theme_manager = config, theme_manager
         self.setWindowTitle("Settings")
         self.setMinimumSize(520, 420)
-        self.resize(680, 600)
+        self.resize(900, 720)
         c = config
 
         self.theme = QComboBox()
@@ -247,7 +276,12 @@ class SettingsWindow(QDialog):
                                       "backend_config.yaml or DOC_EXPLAINER_* variables.\n"
                                       "Server changes apply after restarting the UI."))), "Server")
         if client is not None:
-            tabs.addTab(ModelPage(client), "Model")
+            scroll = QScrollArea()                       # a low window scrolls; it must not squeeze the buttons flat
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(ModelPage(client))
+            for w in (scroll.viewport(), scroll.widget()):
+                w.setAutoFillBackground(False)           # (or it is grey on every theme)
+            tabs.addTab(scroll, "Model")
         buttons = QHBoxLayout()
         buttons.addStretch()
         for text, slot in (("Reset to defaults", self._reset), ("Cancel", self.reject), ("Save", self._save)):

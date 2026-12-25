@@ -1,16 +1,18 @@
 """Long documents are processed as they are read, and the PDF viewer knows which page is on screen."""
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import fitz
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QMainWindow, QPushButton
+from PySide6.QtWidgets import QMainWindow, QPushButton, QTabWidget
 
 from doc_explainer_ui.config import UIConfig
 from doc_explainer_ui.gui.managers.window_manager import WindowManager
+from doc_explainer_ui.gui.widgets.common.model_table import ModelTable
 from doc_explainer_ui.gui.widgets.common.toolbar import MainToolbar
 from doc_explainer_ui.gui.widgets.viewers import PDFViewer
-from doc_explainer_ui.gui.windows.settings_window import ModelPage
+from doc_explainer_ui.gui.windows.settings_window import ModelPage, SettingsWindow
 
 
 def manager(mode="as_read", done=10, total=50):
@@ -128,8 +130,8 @@ def test_a_page_is_drawn_with_the_screens_real_pixels(qapp, tmp_path, monkeypatc
     viewer.close()
 
 
-def listed(name, input_price=None, output_price=None, vision=None, context=0):
-    return SimpleNamespace(id=name, input_price=input_price, output_price=output_price, vision=vision, context=context)
+def listed(name, input_price=None, output_price=None, vision=None, context=0, levels=None):
+    return SimpleNamespace(id=name, input_price=input_price, output_price=output_price, vision=vision, context=context, reasoning_levels=levels)
 
 
 def test_models_are_listed_with_prices_and_can_be_searched_sorted_and_picked(qapp, pump):
@@ -140,7 +142,8 @@ def test_models_are_listed_with_prices_and_can_be_searched_sorted_and_picked(qap
     table = page.table
     assert pump(lambda: table.table.rowCount() == 4)
     assert "$0.021 in, $0.063 out" in page.status.text()
-    assert [table.table.item(0, c).text() for c in range(5)] == ["a/big", "$10.00", "$30.00", "yes", "200K"]
+    assert table.shown() == ["c/free", "b/text", "a/big", "d/unknown"]             # the cheapest in total first, unknown last
+    assert [table.table.item(2, c).text() for c in range(6)] == ["a/big", "$10.00", "$30.00", "$40.00", "yes", "200K"]
     table.table.sortItems(1)                                     # by number, not by text; unknown prices last
     assert table.shown() == ["c/free", "b/text", "a/big", "d/unknown"]
     table.table.selectRow(1)
@@ -154,6 +157,49 @@ def test_models_are_listed_with_prices_and_can_be_searched_sorted_and_picked(qap
     table.table.selectRow(2)
     table.use_vision.click()
     assert page.vision.currentText() == "a/big" and page.vision.findText("b/text") < 0
+
+
+def test_models_sort_by_what_the_reader_chooses(qapp):
+    table = ModelTable()
+    table.set_models([listed("a", 3.0, 1.0), listed("b", 1.0, 2.0), listed("c", 2.0, 0.5), listed("d")])
+    orders = {}
+    for i in range(table.sort.count()):
+        table.sort.setCurrentIndex(i)
+        orders[table.sort.itemText(i)] = "".join(table.shown())
+    assert orders == {"Total cost": "cbad", "Input cost": "bcad", "Output cost": "cabd", "Name": "abcd"}
+    table.table.horizontalHeader().setSortIndicator(1, Qt.SortOrder.AscendingOrder)          # a click on a column's title
+    assert table.sort.currentText() == "Input cost"
+
+
+def test_the_reasoning_level_offers_what_the_model_takes_and_is_applied(qapp, pump):
+    provider = SimpleNamespace(name="r", default_model="a/low", key_env="K", key_set=True)
+    info = SimpleNamespace(provider="r", model="a/low", reasoning_level="low", providers=[provider], env_override=[])
+    asked = []
+    page = ModelPage(SimpleNamespace(llm_models=lambda p: [listed("a/low", levels=["none", "low"]), listed("b/plain", levels=[]), listed("c/any")],
+                                     get_llm=lambda: info, set_llm=lambda p, m, **k: asked.append((m, k)) or info))
+    offered = lambda: [page.reasoning.itemData(i) for i in range(page.reasoning.count())]  # noqa: E731
+    assert pump(lambda: offered() == [None, "none", "low"]) and page.reasoning.currentData() == "low"
+    page.model.setEditText("b/plain")
+    assert offered() == [None] and not page.reasoning.isEnabled()
+    page.model.setEditText("c/any")                      # the provider does not say: all of them
+    assert len(offered()) == 8
+    page.reasoning.setCurrentIndex(page.reasoning.findData("high"))
+    page.apply_button.click()
+    assert pump(lambda: asked) and asked == [("c/any", {"reasoning_level": "high"})]
+
+
+def test_the_buttons_of_the_model_page_are_never_squeezed(qapp, pump, monkeypatch):
+    client = SimpleNamespace(get_llm=lambda: SimpleNamespace(provider="r", model="m", env_override=[], providers=[
+        SimpleNamespace(name="r", default_model="m", key_env="K", key_set=True)]), llm_models=lambda p: [listed("m")])
+    window = SettingsWindow(UIConfig(), MagicMock(get_theme_names=lambda: []), client=client)
+    tabs = window.findChild(QTabWidget)
+    tabs.setCurrentIndex(tabs.count() - 1)
+    window.show()
+    window.resize(620, 420)
+    page = window.findChild(ModelPage)
+    assert pump(lambda: page.table.table.rowCount() == 1)
+    assert all(b.height() >= b.sizeHint().height() for b in (page.load_button, page.apply_button))
+    window.close()
 
 
 def test_the_model_page_shows_the_choice_and_applies_it(qapp, pump):
@@ -211,7 +257,10 @@ def test_settings_and_theme_stay_visible_in_a_narrower_window(qapp, pump, width)
         button = toolbar.widgetForAction(action)
         return button.isVisible() and button.geometry().right() <= toolbar.width()
 
-    assert pump(lambda: toolbar.width() == width and visible(toolbar.settings_action) and visible(toolbar.theme_action))
+    assert pump(lambda: toolbar.width() == width and visible(toolbar.settings_action) and visible(toolbar.theme_action)
+                and visible(toolbar.toggle_sidebar_action))
+    tutor = toolbar.widgetForAction(toolbar.toggle_sidebar_action)
+    assert toolbar.width() - tutor.geometry().right() < 20      # at the right end, above its panel
     window.resize(1400, 400)                                 # names come back when there is room again
     assert pump(lambda: toolbar.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
     window.close()
