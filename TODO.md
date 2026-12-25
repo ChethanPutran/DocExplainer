@@ -27,11 +27,11 @@ Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](doc
 
 ### Phase 3: reading assistant, queue and collections in the app
 - [ ] **T8** Reading Assistant tab (R2, R13). Done when: all actions in the notes; no dialogs.
-- [ ] **T9** `ResearchWindow` with Queue; time tracking on the reading timer (R8, R9). Done when: drag order persists; idle time not counted.
-- [ ] **T10** Collections tab, completion bar (R7, R10). Done when: paper in two collections shown once in totals.
+- [x] **T9** `ResearchWindow` with Queue; time tracking on the reading timer (R8, R9). Done when: drag order persists; idle time not counted.
+- [x] **T10** Collections tab, completion bar (R7, R10). Done when: paper in two collections shown once in totals.
 
 ### Phase 4: graph, progress, roadmap
 - [ ] **T11** Graph tab with editing (R5, R6). Done when: states visible without relying on colour; cycle attempt explained.
-- [ ] **T12** Progress tab (R11). Done when: matches backend figures.
+- [x] **T12** Progress tab (R11). Done when: matches backend figures.
 - [ ] **T13** Collection roadmap (R14). Done when: uses only papers already known to the app; result can be edited.
 - [ ] **T14** CLAUDE.md, ARCHITECTURE.md, full test run (R15). Done when: all three suites pass.

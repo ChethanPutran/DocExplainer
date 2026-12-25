@@ -2,7 +2,8 @@
 
 Purpose: decide how R1 to R15 are built.
 
-Status: approved 2026-12-25 for phase 1. Built: T1-T3 (storage, planning, REST/RPC/SDK; no screens yet). The rest is planned.
+Status: approved 2026-12-25 for phase 1. Built: T1-T3 (storage, planning, REST/RPC/SDK), T9, T10 and T12
+(the Research window: queue, all papers, collections, progress). The rest is planned.
 
 ## 1. Architecture
 One new core package, `core/research`, which imports only itself and `core.common` (enforced by a test):
@@ -56,7 +57,8 @@ Runs on its own single worker, after the document is ready. Setting `research.an
   accepted, unwaived Required prerequisite is incomplete, else READY.
 
 ## 5. Status changes
-Any status may be set by hand. Automatic: starting a session sets IN_PROGRESS, pausing sets PAUSED. Setting READ, UNDERSTOOD or
+Any status may be set by hand. Automatic: reading time sets a waiting or paused paper to IN_PROGRESS
+(there is no Start button: the app notices reading by itself; Paused is set by hand). Setting READ, UNDERSTOOD or
 REPRODUCED completes the paper in one transaction: close the session, save the time, compare readiness before and after, return
 `{unlocked, recommendations, collections}`. No event bus: there is one consumer. Reversing a completion re-blocks dependents.
 
@@ -72,7 +74,7 @@ priority. The reason text is built from these facts plus the stored dependency r
 - Overall figures count distinct papers. SKIPPED papers are left out of completion percentages.
 
 ## 7. API (REST `/v1/research/...`, same operations in JSON-RPC and the SDK)
-`papers` (list/filter, add, get, update, delete), `papers/{id}/complete`, `papers/{id}/sessions` (start, pause), `documents/{id}/prerequisites`
+`papers` (list/filter, add, get, update, delete), `papers/{id}/complete`, `papers/{id}/time` (seconds just read), `documents/{id}/prerequisites`
 (get, analyse), `dependencies` (add, update, delete), `graph`, `queue` (get, add, reorder, remove), `collections` (create, read, update,
 delete, papers, roadmap), `concepts/known`, `progress`. Existing endpoints do not change.
 

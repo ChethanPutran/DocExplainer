@@ -24,6 +24,7 @@ _SHAPES = {
     "zoom_out": _GLASS + '<path d="M7 10h6"/>',
     "pages": _PAGE + '<path d="M9 12h6M9 16h6"/>',
     "quiz": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><path d="M12 17v.01"/>',
+    "research": '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><path d="M7.5 9l3 6M16.5 9l-3 6"/>',
     "progress": '<path d="M4 4v16h16"/><path d="M7 15l4-4 3 3 5-6"/>',
     "export": '<path d="M12 4v11M7 11l5 5 5-5M4 20h16"/>',
     "jobs": '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',

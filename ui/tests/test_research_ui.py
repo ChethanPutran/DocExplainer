@@ -1,0 +1,260 @@
+"""The Research window: what it shows, what it asks for, and the window manager behind it against a small fake service."""
+import json
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from PySide6.QtCore import QMimeData, QPointF, Qt
+from PySide6.QtGui import QDropEvent
+
+from doc_explainer_ui.gui.utils.reading_clock import ReadingClock
+from doc_explainer_ui.gui.windows.research_window import CollectionDialog, PaperDialog, PickDialog, ResearchWindow, duration, time_of
+from test_service_actions import make_wm
+
+
+def paper(i, title, status="not_started", readiness="ready", **more):
+    return {"id": i, "title": title, "authors": "", "year": 0, "arxiv_id": "", "doi": "", "url": "", "doc_id": "", "status": status, "depth": "normal",
+            "priority": "normal", "deadline": "", "queue_position": 0, "readiness": readiness, "blocked_by": [], "unlocks": 0,
+            "estimated_minutes": 90.0, "estimate_is_rough": False, "spent_minutes": 0.0, "collections": [], **more}
+
+
+def progress(**more):
+    return {"total": 3, "completed": 1, "in_progress": 0, "remaining": 2, "blocked": 1, "skipped": 0, "percent": 33.3, "spent_minutes": 60.0,
+            "remaining_minutes": 180.0, "weekly_minutes": [0, 0, 0, 0, 0, 10, 20, 30], "projected_date": "2027-01-05", **more}
+
+
+A = paper("a", "Attention", "read", "completed", spent_minutes=60.0)
+B = paper("b", "Mamba", "queued", "ready", queue_position=1, estimate_is_rough=True)
+C = paper("c", "Hybrid models", "queued", "blocked", blocked_by=["b"], queue_position=2, spent_minutes=30.0)
+DEPENDENCY = {"paper_id": "c", "prerequisite_id": "b", "state": "accepted"}
+
+
+def shown(papers=(A, B, C), queue=((C, 2, ["b"]), (B, 1, [])), collections=()):
+    window = ResearchWindow()
+    window.set_data(list(papers), [DEPENDENCY], [{"paper": p, "recommended_rank": r, "read_first": f} for p, r, f in queue], list(collections), progress())
+    return window
+
+
+def texts(table, column):
+    return [table.item(r, column).text() for r in range(table.rowCount())]
+
+
+def heard(signal):
+    got = []
+    signal.connect(lambda *a: got.append(a))
+    return got
+
+
+# ---------------------------------------------------------------------------------------------- the view
+def test_the_queue_shows_the_order_the_state_and_the_time(qapp):
+    window = shown()
+    assert texts(window.queue_table, 0) == ["Hybrid models", "Mamba"]
+    assert texts(window.queue_table, 1) == ["Further down: Mamba", "Ready"]
+    assert texts(window.queue_table, 2) == ["1 h", "about 1 h 30 min"]
+    assert "2 papers, 2 h 30 min" in window.queue_summary.text() and "1 stands before" in window.queue_summary.text()
+    assert texts(window.papers_table, 1) == ["Read", "Ready", "Read first: Mamba"] and time_of(A) == "took 1 h" and duration(59.6) == "1 h"
+
+
+def test_the_order_changes_with_buttons_and_the_recommended_order(qapp):
+    window = shown()
+    asked = heard(window.reorder_requested)
+    window.queue_table.selectRow(0)
+    window.down.click()
+    window.queue_table.selectRow(1)
+    window.up.click()
+    window.recommended.click()
+    assert asked == [(["b", "c"],)] * 3
+    in_order = shown(queue=((B, 1, []), (C, 2, [])))
+    assert not in_order.recommended.isEnabled()
+
+
+def test_a_dragged_row_asks_for_the_new_order_and_stays_until_the_service_answers(qapp):
+    window = shown(queue=((A, 1, []), (B, 2, []), (C, 3, [])))
+    table = window.queue_table
+    window.show()
+    asked = heard(window.reorder_requested)
+
+    def drop(source, y):
+        table.selectRow(source)
+        table.dropEvent(QDropEvent(QPointF(5, y), Qt.DropAction.MoveAction, QMimeData(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+
+    def edge(row, share):
+        return table.rowViewportPosition(row) + share * table.rowHeight(row)
+
+    drop(0, edge(2, 0.9))
+    drop(2, edge(0, 0.1))
+    drop(0, table.viewport().height() - 1)
+    drop(1, edge(1, 0.2))                               # dropped on itself
+    assert asked == [(["b", "c", "a"],), (["c", "a", "b"],), (["b", "c", "a"],)]
+    assert texts(table, 0) == ["Attention", "Mamba", "Hybrid models"]
+
+
+def test_papers_are_searched_and_filtered(qapp):
+    window = shown()
+    window.search.setText("MAM")
+    assert texts(window.papers_table, 0) == ["Mamba"]
+    window.search.clear()
+    window.show_only.setCurrentIndex(window.show_only.findData("blocked"))
+    assert texts(window.papers_table, 0) == ["Hybrid models"]
+
+
+def test_a_finished_paper_offers_what_it_unlocked(qapp):
+    window = shown()
+    queued, opened = heard(window.enqueue_requested), heard(window.open_requested)
+    assert window.finished_bar.isHidden()
+    window.show_finished("Mamba", [paper("c", "Hybrid models"), paper("d", "Jamba", queue_position=4)])
+    assert "Hybrid models, Jamba" in window.finished_text.text()
+    window.finished_queue.click()
+    assert queued == [(["c"],)] and window.finished_bar.isHidden()
+    window.finished_open.click()
+    assert opened[0][0]["id"] == "c"
+    window.show_finished("Mamba", [])
+    assert window.finished_queue.isHidden() and window.finished_open.isHidden()
+
+
+def test_a_collection_lists_its_papers_in_order_and_queues_the_unfinished(qapp):
+    d = paper("d", "Jamba")
+    c = {"id": "k", "name": "Sequence models", "objective": "Know why.", "target_date": "2027-03-01", "paper_ids": ["d", "a", "b"], "progress": progress()}
+    window = shown((A, B, C, d), collections=[c])
+    assert texts(window.collection_table, 0) == ["Jamba", "Attention", "Mamba"]
+    assert "Know why." in window.collection_text.text() and "01 Mar 2027" in window.collection_text.text()
+    queued, changed = heard(window.enqueue_requested), heard(window.collection_papers_changed)
+    window.queue_all.click()
+    window.collection_table.move(0, 3)
+    assert queued == [(["d"],)] and changed == [("k", ["a", "b", "d"])]             # finished and queued ones are left out
+
+
+def test_progress_is_what_the_service_says(qapp):
+    window = shown()
+    assert window.headline.text() == "1 of 3 papers finished" and window.progress_bar.value() == 33
+    assert "05 Jan 2027" in window.projection.text() and "about 3 h left" in window.progress_text.text()
+    window.chart.resize(600, 200)
+    bars = [window.chart.bar(i).height() for i in range(8)]
+    assert bars[0] == 0 and round(bars[5] / bars[7], 2) == 0.33 and window.chart.week(7) == "This week"
+    assert not window.chart.grab().isNull()
+
+
+def test_the_paper_form_checks_and_returns_what_changed(qapp):
+    form = PaperDialog([A, B, C], {**C, "arxiv_id": "2403.19887"}, needs=["b"])
+    assert form.fields()["title"] == "Hybrid models" and form.needs() == ([], [])
+    for i in range(form.picker.list.count()):
+        item = form.picker.list.item(i)
+        item.setCheckState(Qt.CheckState.Checked if item.text() == "Attention" else Qt.CheckState.Unchecked)
+    assert form.needs() == (["a"], ["b"])
+    form.arxiv.setText("https://arxiv.org/abs/1706.03762v5")
+    assert form.fields()["arxiv_id"] == "1706.03762" and not form.wrong()
+    form.deadline.setText("soon")
+    assert "2027-01-31" in form.wrong()
+    empty = PaperDialog([A])
+    assert "title" in empty.wrong() and empty.queue.isChecked()
+    assert "name" in CollectionDialog().wrong()
+
+
+def test_only_documents_that_are_not_papers_are_offered(qapp, monkeypatch):
+    window = shown((dict(A, doc_id="d1"), B, C))
+    offered, chosen = [], heard(window.documents_chosen)
+
+    def accept(dialog):
+        offered.extend(dialog.picker.list.item(i).text() for i in range(dialog.picker.list.count()))
+        dialog.picker.list.item(0).setCheckState(Qt.CheckState.Checked)
+        return PickDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(PickDialog, "exec", accept)
+    window.choose_documents([{"doc_id": "d1", "title": "Attention"}, {"doc_id": "d2", "title": "", "filename": "new.pdf"}])
+    assert offered == ["new.pdf"] and chosen == [(["d2"],)]
+
+
+# ---------------------------------------------------------------------------------------------- reading time
+def test_only_real_reading_is_counted():
+    now = [0.0]
+    clock = ReadingClock(clock=lambda: now[0])
+
+    def look(doc, seen, after=3.0):
+        now[0] += after
+        return clock.look(doc, seen)
+
+    look("d", 0)
+    saved = [r for n in range(1, 21) if (r := look("d", n))]
+    assert saved == [("d", 60.0)]
+    look("d", 99, after=3600)                                       # the computer slept
+    assert sum(r[1] for n in range(100) if (r := look("d", 99))) == 120         # went away: two minutes, then nothing
+    look("d", 100)
+    assert look("", None) == ("d", 3.0)                             # another window came to the front
+    assert all(look("", None) is None for _ in range(50))
+
+
+# ---------------------------------------------------------------------------------------------- with the window manager
+class Service:
+    """Two papers; finishing the first makes the second ready."""
+
+    def __init__(self):
+        self.papers = {"b": dict(B), "c": dict(C)}
+        self.calls = []
+
+    def __call__(self, request):
+        path, body = request.url.path.removeprefix("/v1/research/"), json.loads(request.content or b"{}")
+        if request.method != "GET":
+            self.calls.append((request.method, path, body))
+        if request.method == "PATCH":
+            self.papers["b"].update(body, readiness="completed")
+            self.papers["c"].update(readiness="ready", blocked_by=[])
+            return httpx.Response(200, json=self.papers["b"])
+        if path == "papers" and request.method == "POST":
+            return httpx.Response(201, json={**B, **body})
+        if request.method == "PUT":
+            return httpx.Response(422, json={"error": {"code": "dependency_cycle", "message": "This would go round in a circle."}})
+        if path.endswith("/time"):
+            return httpx.Response(200, json=self.papers["b"])
+        papers = list(self.papers.values())
+        return httpx.Response(200, json={"papers": {"papers": papers}, "graph": {"papers": papers, "dependencies": []}, "queue": {"items": []},
+                                         "collections": {"collections": []}, "progress": progress()}[path])
+
+
+@pytest.fixture
+def research(tmp_path):
+    service = Service()
+    wm, file = make_wm(service, tmp_path)
+    wm._reading_clock, wm._paper_files, wm.open_documents = ReadingClock(), {}, {}
+    wm.recents = SimpleNamespace(add=lambda p: None, link=lambda d, p: None)
+    wm.show_research()
+    return wm, service, file
+
+
+def test_finishing_a_paper_offers_the_one_it_made_ready(research, pump):
+    wm, service, _ = research
+    window = wm.research_window
+    assert pump(lambda: window.papers)
+    window.status_requested.emit("b", "read")
+    assert pump(lambda: not window.finished_bar.isHidden())
+    assert "You finished “Mamba”. Now you can read: Hybrid models." == window.finished_text.text()
+    assert service.calls == [("PATCH", "papers/b", {"status": "read"})]
+
+
+def test_a_refused_change_is_explained_and_the_rest_is_shown(research, pump):
+    wm, service, _ = research
+    window = wm.research_window
+    window.paper_saved.emit("c", {"title": "New title"}, ["b"], [], False)
+    assert pump(lambda: "circle" in window.status.text())
+    assert window.papers and window.finished_bar.isHidden()
+
+
+def test_a_file_opened_for_a_paper_becomes_its_document(research, pump):
+    wm, service, file = research
+    wm.main_window.open_link = lambda link: wm._on_document_opened("d9", file)
+    wm._paper_files[file] = dict(C, arxiv_id="2403.19887")
+    wm._on_document_opened("d9", file)
+    assert pump(lambda: service.calls)
+    assert service.calls == [("POST", "papers", {"doc_id": "d9", "title": "Hybrid models", "arxiv_id": "2403.19887"})]
+    wm._on_document_opened("d10", file)                             # an ordinary document is not added
+    assert not wm._paper_files
+
+
+def test_reading_time_goes_to_the_paper_of_the_document(research, pump):
+    wm, service, _ = research
+    assert pump(lambda: wm._paper_of is not None)
+    wm._paper_of = {"d1": "b"}
+    wm._reading_clock.look = lambda doc, seen: (doc, 60.0)
+    wm.track_reading("not a paper", 1)
+    wm.track_reading("d1", 1)
+    assert pump(lambda: service.calls)
+    assert service.calls == [("POST", "papers/b/time", {"seconds": 60.0})]

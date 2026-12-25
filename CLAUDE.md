@@ -49,7 +49,7 @@ core/knowledge   temporal knowledge graph, built section by section, only earlie
 core/learner     learner model: BKT per concept, evidence, diagnostic planner
 core/tutor       adaptation policy, prompts, streamed answers, quizzes, in-document + web resources
 core/chat        sessions, messages, notes, summaries (per user AND document)
-core/research    the reader's papers: prerequisites, readiness, reading queue, collections, time estimates (D03; no UI yet)
+core/research    the reader's papers: prerequisites, readiness, reading queue, collections, time estimates (D03)
 core/llm         provider wrappers + LLMFactory (shared clients, shared rate limiter)
 orchestrator     composition root: adapters, IngestionPipeline, System, LLMJsonClient
 api              FastAPI service: jobs, REST, JSON-RPC (one service layer), SSE streaming, http log
@@ -150,6 +150,9 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   The AI Tutor closes with its own button, the toolbar's (right end) or Ctrl+B.
 - Reasoning: `llm.reasoning_level` (null = the model's own way), set in Settings > Model for the main model only. Models that take
   fewer levels are listed in `providers.airouter.reasoning_levels`. The model table sorts by input, output or total cost.
+- Research (toolbar, Ctrl+R; `windows/research_window.py`): queue (drag to order), all papers, collections, progress. Every change goes
+  through `WindowManager._research`, which reloads everything afterwards. `utils/reading_clock.py` counts reading time (app in front,
+  something moved in the last 2 minutes) and saves it each minute for documents that are papers.
 - Sound devices: `widgets/voice/audio_devices.py`. Always go through the sound server (`pulse`), never the audio library's default
   device. `voice.input_device: auto` = the microphone of the Bluetooth headset sound plays through.
 - Colours: text and background both come from `gui/styles/style_sheet.py` (object names, properties). Never fix one of them in a widget.

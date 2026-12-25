@@ -2,7 +2,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 import os
 from PySide6.QtWidgets import (
-    QHBoxLayout, QLabel, QMainWindow, QDockWidget, QTabWidget, QMessageBox, QToolButton, QWidget, QVBoxLayout
+    QApplication, QHBoxLayout, QLabel, QMainWindow, QDockWidget, QTabWidget, QMessageBox, QToolButton, QWidget, QVBoxLayout
 )
 from ..widgets.common.contents_panel import ContentsPanel
 from ..widgets.common.find_bar import FindBar
@@ -13,7 +13,7 @@ from ..widgets.voice.piper_engine import engine_factory
 from ..widgets import BaseDocumentViewer, Sidebar, SentenceSpeaker, VoiceInput, MainToolbar
 from ..models.signals import UISignals
 from doc_explainer_ui.config import UIConfig
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QCursor, QIcon
 from .mode_dialog import ask_mode
 from ..styles.icons import ALERT, COLOUR, icon
 
@@ -219,6 +219,7 @@ class MainWindow(QMainWindow):
         self.find_bar.closed.connect(self._close_find)
         self.toolbar.recent_menu.aboutToShow.connect(self._fill_recent_menu)
         self.toolbar.library_action.triggered.connect(lambda: self.window_manager.show_library())
+        self.toolbar.research_action.triggered.connect(lambda: self.window_manager.show_research())
         self.toolbar.theme_action.triggered.connect(self._toggle_theme)
         self.toolbar.mode_action.triggered.connect(lambda: self._change_mode())
         self.toolbar.settings_action.triggered.connect(lambda: self.window_manager.show_settings())
@@ -270,6 +271,12 @@ class MainWindow(QMainWindow):
         reading = getattr(self.window_manager, "reading", None)
         if reading and isinstance(viewer, BaseDocumentViewer) and viewer.doc_id:
             reading(viewer.doc_id, viewer.get_current_page())
+        track = getattr(self.window_manager, "track_reading", None)
+        if track:
+            in_front = QApplication.applicationState() == Qt.ApplicationState.ApplicationActive
+            doc_id = self._current_doc_id() if in_front else ""
+            track(doc_id, (viewer.get_current_page(), viewer.get_current_position(), QCursor.pos().toTuple(),
+                           len(self.sidebar.chat_panel.input.toPlainText())) if doc_id else None)
 
     def _index_pages(self):
         """Toolbar "Process pages": the reader says how far from the start to process."""

@@ -14,6 +14,8 @@ from ..windows.about_window import AboutWindow
 from ..windows.jobs_window import JobStatusWindow
 from ..windows.library_window import LibraryWindow
 from ..windows.progress_window import ProgressWindow
+from ..windows.research_window import COMPLETED, ResearchWindow
+from ..utils.reading_clock import ReadingClock
 from ..utils.recent_files import RecentFiles
 from ..utils.url_download import download
 from ..windows.settings_window import SettingsWindow
@@ -31,6 +33,8 @@ class WindowManager:
 
     jobs_window: Optional[JobStatusWindow] = None
     _jobs_refreshing = False
+    research_window: Optional[ResearchWindow] = None
+    _paper_of: Optional[Dict[str, str]] = None      # doc_id -> its paper; None = not asked for yet
     
     def __init__(self, 
                  config: UIConfig,
@@ -57,6 +61,8 @@ class WindowManager:
         self._sessions: Dict[str, str] = {}    # doc_id -> the conversation session in use
         self._chatting = False
         self._chat_stop: Optional[threading.Event] = None
+        self._reading_clock = ReadingClock()
+        self._paper_files: Dict[str, dict] = {}     # link or file being opened -> the paper it is
         self.logger = logging.getLogger(self.__class__.__name__)
         self.app = QApplication.instance()
         self.main_window: Optional[MainWindow] = None
@@ -123,6 +129,7 @@ class WindowManager:
         
         self.recents.add(path)
         self.recents.link(doc_id, path)           # lets the Library reopen this document later
+        self._link_paper(doc_id, path)
     
     def _on_document_closed(self, doc_id: str):
         """Handle document closed"""
@@ -140,8 +147,14 @@ class WindowManager:
         """Fetch a linked document to a local file (not a service call: the link is fetched by this app)."""
         folder = Path(self.config.cache.location).expanduser() / "downloads"
         limit = self.config.documents.max_download_mb
+
+        def done(path):
+            if link in self._paper_files:
+                self._paper_files[os.path.abspath(str(path))] = self._paper_files.pop(link)
+            on_done(path)
+
         self._bg.run(lambda emit, cancel: download(link, folder, limit, progress=emit, cancel=cancel),
-                     on_done=on_done, on_error=on_error, on_progress=on_progress)
+                     on_done=done, on_error=on_error, on_progress=on_progress)
 
     def is_known_file(self, path: str) -> bool:
         """This file was already processed by the server before (so opening it again changes nothing there)."""
@@ -312,6 +325,142 @@ class WindowManager:
             self.refresh_library()
 
         self._bg.run(lambda emit, cancel: self.client.delete_document(doc_id), on_done=done, on_error=failed)
+
+    # ------------------------------------------------------------------ research: papers, queue, collections, progress
+    def show_research(self) -> None:
+        if self.research_window is None:
+            w = self.research_window = ResearchWindow(self.main_window if isinstance(self.main_window, QWidget) else None)
+            c = self.client
+            w.refresh_requested.connect(self.refresh_research)
+            w.open_requested.connect(self.open_paper)
+            w.add_front_document_requested.connect(self.add_front_document)
+            w.library_requested.connect(self._choose_library_papers)
+            w.documents_chosen.connect(lambda ids: self._research("Adding the papers", lambda: c.enqueue([c.add_paper(doc_id=i).id for i in ids])))
+            w.paper_saved.connect(self.save_paper)
+            w.status_requested.connect(lambda i, status: self.save_paper(i, {"status": status}))
+            w.delete_requested.connect(lambda i: self._research("Removing the paper", lambda: c.delete_paper(i)))
+            w.enqueue_requested.connect(lambda ids: self._research("Changing the queue", lambda: c.enqueue(ids)))
+            w.dequeue_requested.connect(lambda i: self._research("Changing the queue", lambda: c.dequeue(i)))
+            w.reorder_requested.connect(lambda ids: self._research("Changing the queue", lambda: c.reorder_queue(ids)))
+            w.collection_saved.connect(lambda i, f: self._research("Saving the collection", lambda: c.update_collection(i, **f) if i else c.add_collection(**f)))
+            w.collection_deleted.connect(lambda i: self._research("Deleting the collection", lambda: c.delete_collection(i)))
+            w.collection_papers_changed.connect(lambda i, ids: self._research("Saving the collection", lambda: c.update_collection(i, paper_ids=ids)))
+        self.research_window.show()
+        self.research_window.raise_()
+        self.refresh_research()
+
+    def refresh_research(self) -> None:
+        self._research("Loading your research", lambda: None)
+
+    def _research(self, label: str, call, then=None) -> None:
+        """Run one change, then show everything afresh: a change to one paper can alter many others. Also after a failure: part of
+        the change may have been made."""
+        def work(emit, cancel):
+            result, problem = None, None
+            try:
+                result = call()
+            except DocExplainerError as e:
+                problem = e
+            graph = self.client.paper_graph()
+            shown = ([p.model_dump(mode="json") for p in graph.papers], [d.model_dump(mode="json") for d in graph.dependencies],
+                     [q.model_dump(mode="json") for q in self.client.reading_queue()],
+                     [c.model_dump(mode="json") for c in self.client.list_collections()], self.client.research_progress().model_dump(mode="json"))
+            return result, problem, shown
+
+        def failed(e):
+            self._notify_error(label, e)
+            if self.research_window is not None:
+                self.research_window.set_error(f"{label} failed: {getattr(e, 'message', None) or e}")
+
+        def done(outcome):
+            result, problem, shown = outcome
+            self._paper_of = {p["doc_id"]: p["id"] for p in shown[0] if p["doc_id"]}
+            if self.research_window is not None:
+                self.research_window.set_data(*shown)
+            if problem is not None:
+                failed(problem)
+            elif then:
+                then(result, shown[0])
+
+        self._bg.run(work, on_done=done, on_error=failed)
+
+    def save_paper(self, paper_id: str, fields: dict, needs=(), no_longer=(), queue: bool = False) -> None:
+        """Add (no id) or change a paper and what it builds on. Completing one offers the papers that this makes ready."""
+        def call():
+            before = {p.id: p for p in self.client.research_papers()}
+            paper = self.client.update_paper(paper_id, **fields) if paper_id else self.client.add_paper(**fields)
+            if queue:
+                self.client.enqueue([paper.id])
+            for i in no_longer:
+                self.client.remove_dependency(paper.id, i)
+            for i in needs:                                     # last: a circle is refused, everything else is then saved
+                self.client.set_dependency(paper.id, i)
+            return before, paper
+
+        def then(result, papers):
+            before, paper = result
+            if paper.status in COMPLETED and not (paper.id in before and before[paper.id].status in COMPLETED):
+                self.research_window.show_finished(paper.title, [p for p in papers if p["readiness"] == "ready" and p["id"] in before
+                                                                 and before[p["id"]].readiness == "blocked"])
+
+        self._research("Saving the paper", call, then if self.research_window is not None else None)
+
+    def add_front_document(self) -> None:
+        doc_id = self.main_window._current_doc_id()
+        if not doc_id:
+            self.research_window.set_error("Open a document and wait until it is ready first.")
+            return
+        self._research("Adding the paper", lambda: self.client.enqueue([self.client.add_paper(doc_id=doc_id).id]))
+
+    def _choose_library_papers(self) -> None:
+        window = self.research_window
+        self._bg.run(lambda emit, cancel: self.client.list_documents(),
+                     on_done=lambda docs: window.choose_documents([d.model_dump(mode="json") for d in docs]),
+                     on_error=lambda e: window.set_error(f"Could not load the library: {getattr(e, 'message', None) or e}"))
+
+    def open_paper(self, paper: dict) -> None:
+        """Show its document; otherwise fetch it from its link, or ask for the file. The document then belongs to the paper."""
+        link = paper["arxiv_id"] or paper["url"]
+        if paper["doc_id"]:
+            self.open_from_library(paper["doc_id"])
+        elif link:
+            self._paper_files[link] = paper
+            self.main_window.open_link(link)
+        else:
+            from PySide6.QtWidgets import QFileDialog
+            path, _ = QFileDialog.getOpenFileName(self.research_window, f"Open the file of “{paper['title']}”", "",
+                                                  "Documents (*.pdf *.txt *.md *.html *.htm *.docx *.pptx);;All Files (*.*)")
+            if path:
+                self._paper_files[os.path.abspath(path)] = paper
+                self.main_window.open_document(path)
+
+    def _link_paper(self, doc_id: str, path: str) -> None:
+        paper = self._paper_files.pop(os.path.abspath(path), None)
+        if paper:
+            known = {k: paper[k] for k in ("title", "arxiv_id", "doi") if paper[k]}
+            self._research("Linking the document to the paper", lambda: self.client.add_paper(doc_id=str(doc_id), **known))
+
+    def track_reading(self, doc_id: str, seen: Any) -> None:
+        """Called every few seconds: reading time is saved for documents that are papers."""
+        done = self._reading_clock.look(str(doc_id), seen)
+        if done is None or (self._paper_of is not None and done[0] not in self._paper_of):
+            return
+
+        def work(emit, cancel):
+            papers = self._paper_of
+            if papers is None:
+                papers = {p.doc_id: p.id for p in self.client.research_papers() if p.doc_id}
+            if done[0] in papers:
+                self.client.add_reading_time(papers[done[0]], done[1])
+            return papers
+
+        def saved(papers):
+            if self._paper_of is None:
+                self._paper_of = papers
+            if done[0] in papers and self.research_window is not None and self.research_window.isVisible():
+                self.refresh_research()
+
+        self._bg.run(work, on_done=saved, on_error=lambda e: self.logger.warning(f"Reading time was not saved: {e}"))
 
     # ------------------------------------------------------------------ service calls
     # Every call to the service runs on a worker thread (Background); results come back here on the
@@ -969,6 +1118,9 @@ class WindowManager:
 
         if self.progress_window:
             self.progress_window.close()
+
+        if self.research_window:
+            self.research_window.close()
         
         # Quit application
         self.app.quit()
