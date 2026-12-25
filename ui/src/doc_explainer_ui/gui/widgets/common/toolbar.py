@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QToolBar, QPushButton, QWidget, QHBoxLayout, QToolButton, QMenu
+from PySide6.QtWidgets import QToolBar, QPushButton, QSizePolicy, QWidget, QHBoxLayout, QToolButton, QMenu
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon, QAction
 
@@ -27,9 +27,22 @@ class MainToolbar(QToolBar):
                   else Qt.ToolButtonStyle.ToolButtonIconOnly)
         if wanted != self.toolButtonStyle():
             self.setToolButtonStyle(wanted)
+            # without names, the icons also move closer together so that the last one still fits
+            self.setStyleSheet("QToolBar { spacing: 1px; } QToolBar QToolButton { padding: 6px 4px; }"
+                               "QToolBar::separator { margin: 5px 3px; }"
+                               if wanted == Qt.ToolButtonStyle.ToolButtonIconOnly else "")
     
     def _setup_actions(self):
         """Setup toolbar actions"""
+        # Pages and table of contents (left of the document, like the button that shows them)
+        self.contents_action = QAction(icon("contents"), "Contents", self)
+        self.contents_action.setStatusTip("Show the pages and the table of contents (F9)")
+        self.contents_action.setShortcut("F9")
+        self.contents_action.setCheckable(True)
+        self.contents_action.setChecked(True)
+        self.addAction(self.contents_action)
+        self.addSeparator()
+
         # Open action
         self.open_action = QAction(icon("open"), "Open", self)
         self.open_action.setStatusTip("Open document")
@@ -104,14 +117,6 @@ class MainToolbar(QToolBar):
 
         self.addSeparator()
 
-        # Sidebar toggle
-        self.toggle_sidebar_action = QAction(icon("sidebar"), "Toggle Sidebar", self)
-        self.toggle_sidebar_action.setCheckable(True)
-        self.toggle_sidebar_action.setChecked(True)
-        self.addAction(self.toggle_sidebar_action)
-        
-        self.addSeparator()
-        
         self.settings_action = QAction(icon("settings"), "Settings", self)
         self.settings_action.setStatusTip("Indexing mode, knowledge graph, voice and server (Ctrl+,)")
         self.settings_action.setShortcut("Ctrl+,")
@@ -120,3 +125,15 @@ class MainToolbar(QToolBar):
         # Theme toggle
         self.theme_action = QAction(icon("theme"), "Theme", self)
         self.addAction(self.theme_action)
+
+        # The AI tutor, at the right end: above the panel it opens and closes
+        gap = QWidget()
+        gap.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        gap.setStyleSheet("background: transparent;")
+        self.addWidget(gap)
+        self.toggle_sidebar_action = QAction(icon("sidebar"), "AI Tutor", self)
+        self.toggle_sidebar_action.setStatusTip("Show or close the AI tutor (Ctrl+B)")
+        self.toggle_sidebar_action.setShortcut("Ctrl+B")
+        self.toggle_sidebar_action.setCheckable(True)
+        self.toggle_sidebar_action.setChecked(True)
+        self.addAction(self.toggle_sidebar_action)

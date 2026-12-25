@@ -6,10 +6,11 @@ from PySide6.QtGui import QTextCursor
 
 from .document_viewer import DocumentViewer
 from .highlights import TextHighlights
+from .outline import TextOutline
 from ...utils.file_utils import FileUtils
 
 
-class HTMLViewer(TextHighlights, DocumentViewer):
+class HTMLViewer(TextHighlights, TextOutline, DocumentViewer):
     """HTML document viewer"""
     
     def __init__(self, parent=None, signals=None):
@@ -37,6 +38,7 @@ class HTMLViewer(TextHighlights, DocumentViewer):
         self.setLayout(layout)
         self._attach_context_menu(self.browser)
         self._attach_zoom(self.browser)
+        self.browser.verticalScrollBar().valueChanged.connect(lambda _: self.moved.emit())
     
     def _edit_actions(self, menu) -> None:
         copy = menu.addAction("Copy")

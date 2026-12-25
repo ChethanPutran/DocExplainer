@@ -4,10 +4,11 @@ from PySide6.QtGui import QTextCursor, QFont, QColor, QTextCharFormat, QSyntaxHi
 
 from .document_viewer import DocumentViewer
 from .highlights import TextHighlights
+from .outline import TextOutline
 from ...utils.file_utils import FileUtils
 
 
-class TextViewer(TextHighlights, DocumentViewer):
+class TextViewer(TextHighlights, TextOutline, DocumentViewer):
     """Text document viewer"""
     
     def __init__(self, parent=None, signals=None):
@@ -36,6 +37,7 @@ class TextViewer(TextHighlights, DocumentViewer):
         self.setLayout(layout)
         self._attach_context_menu(self.text_edit)
         self._attach_zoom(self.text_edit)
+        self.text_edit.verticalScrollBar().valueChanged.connect(lambda _: self.moved.emit())
     
     def _edit_actions(self, menu) -> None:
         copy = menu.addAction("Copy")

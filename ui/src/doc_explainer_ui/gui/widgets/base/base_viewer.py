@@ -1,5 +1,5 @@
 from abc import abstractmethod
-from typing import Optional, Tuple
+from typing import List, NamedTuple, Optional, Tuple
 
 from PySide6.QtCore import QBuffer, QByteArray, QEvent, QIODevice, QObject, QPoint, QRect, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPixmap
@@ -8,6 +8,16 @@ from ..common.snip import SnipOverlay
 from .base_widget import BaseWidget
 from ...styles.icons import icon
 
+
+class OutlineItem(NamedTuple):
+    """One line of a table of contents."""
+    title: str
+    depth: int
+    place: Optional[tuple]          # where it starts, comparable with ``viewer.place()``; None = it leads nowhere
+    page: Optional[int] = None
+    exact: bool = True              # False: only the page is known
+
+
 class BaseDocumentViewer(BaseWidget):
     """Base class for document viewers"""
     doc_id: str
@@ -15,6 +25,8 @@ class BaseDocumentViewer(BaseWidget):
     text_selected = Signal(str, str, str, int, int)  # action, doc_id, text, page, position
     # Signal emitted when document is loaded
     document_loaded = Signal(str)  # doc_id
+    moved = Signal()                # the reader scrolled
+    pages_changed = Signal()        # pages were locked or unlocked, or the contents became known
     
     def __init__(self, parent=None, signals=None):
         super().__init__(parent, signals)
@@ -45,6 +57,30 @@ class BaseDocumentViewer(BaseWidget):
         """Get current text position"""
         return self.current_position
     
+    # ------------------------------------------------------------------ pages and contents (the panel on the left)
+    def page_count(self) -> int:
+        """0 = this kind of document has no pages."""
+        return 0
+
+    def is_open_page(self, page: int) -> bool:
+        """False for a page that is still locked."""
+        return True
+
+    def page_picture(self, page: int, size, ratio: float = 1.0) -> Optional[QPixmap]:
+        """A 1-based page drawn small enough to fit ``size``."""
+        return None
+
+    def outline(self) -> List[OutlineItem]:
+        """The table of contents, in reading order."""
+        return []
+
+    def place(self) -> tuple:
+        """Where the reader is, comparable with ``OutlineItem.place``."""
+        return ()
+
+    def go_to_outline(self, item: OutlineItem) -> bool:
+        return False
+
     # ------------------------------------------------------------------ find
     def find(self, text: str, forward: bool = True, case_sensitive: bool = False) -> bool:
         """Select/show the next (or previous) match; wraps around. False when there is none."""
