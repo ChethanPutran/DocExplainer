@@ -9,6 +9,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Callable, List
 
+from .audio_devices import speaker_index
+
 logger = logging.getLogger(__name__)
 BASE_WORDS_PER_MINUTE = 150          # the configured ``output_rate`` is in words/minute; this one is Piper's natural pace
 
@@ -56,7 +58,7 @@ class PiperEngine:
                 if self._stopped.is_set():
                     return
                 if stream is None:
-                    stream = sd.OutputStream(samplerate=self._voice.config.sample_rate, channels=1, dtype="int16")
+                    stream = sd.OutputStream(device=speaker_index(), samplerate=self._voice.config.sample_rate, channels=1, dtype="int16")
                     self._stream = stream
                     stream.start()
                 stream.write(np.frombuffer(chunk.audio_int16_bytes, dtype=np.int16).reshape(-1, 1))

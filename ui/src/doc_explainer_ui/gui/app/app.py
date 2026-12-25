@@ -20,8 +20,9 @@ import yaml
 from ..managers.window_manager import WindowManager
 from ..managers.theme_manager import ThemeManager
 from ..managers.shortcut_manager import ShortcutManager
-from doc_explainer_sdk import DocExplainerClient, DocExplainerError
+from doc_explainer_sdk import DocExplainerClient, DocExplainerError, ServerUnavailableError
 from ..utils.http_log import logging_http_client
+from ..utils.local_server import LocalServer, can_start, show_logs
 from doc_explainer_ui.config import UIConfig
 from ..styles.theme import LightTheme, DarkTheme, HighContrastTheme, SepiaTheme
 from ..utils.file_utils import FileUtils
@@ -52,14 +53,19 @@ class DocExplainerApp:
     widget_factory: WidgetFactory = None
     signal_inspector: SignalInspector = None
     client: DocExplainerClient = None
+    with_server: bool = False
+    server_logs: bool = False
+    server: Optional[LocalServer] = None        # only when this app started it
     ui_config: UIConfig = None
     ui_config_path: Path = None
     logger: logging.Logger = None
 
     def __init__(self, config_paths: Dict[str, str] = None, debug: bool = False,
-                 server_overrides: Dict[str, str] = None, show_splash: bool = True):
+                 server_overrides: Dict[str, str] = None, show_splash: bool = True, with_server: bool = False,
+                 server_logs: bool = False):
         self.debug = debug
         self.show_splash = show_splash
+        self.with_server, self.server_logs = with_server, server_logs
         self.server_overrides = {k: v for k, v in (server_overrides or {}).items() if v}
         self.logger = logging.getLogger(self.__class__.__name__)
         self.config_paths = config_paths
@@ -166,7 +172,7 @@ class DocExplainerApp:
         self.view_factory = ViewerFactory()
 
     def _init_client(self):
-        """Create the service client. The UI never starts or configures the backend.
+        """Create the service client, and start the service first if asked to (``--with-server``) and none answers.
 
         Precedence for each setting: command line, then environment (DOC_EXPLAINER_URL /
         DOC_EXPLAINER_PROTOCOL / DOC_EXPLAINER_API_KEY), then ui_config.yaml. The API key is never
@@ -180,6 +186,15 @@ class DocExplainerApp:
         self.client = DocExplainerClient(
             url, protocol=protocol, api_key=ov.get('api_key'),
             user_id=cfg.user_id or None, timeout=cfg.timeout_s, http_client=self._http)
+        logs = Path.home() / '.doc_explainer' / 'logs'
+        if self.with_server and can_start(url) and not self._service_answers():
+            self.server = LocalServer(url, logs / 'server.log', api_key=ov.get('api_key'))
+            if self.server_logs:
+                show_logs([logs / 'server.log', logs / 'http_logs.log'])        # already now: the start is worth seeing
+            self.server.start(self._service_answers, waiting=self.app.processEvents)
+        elif self.server_logs:
+            self.logger.info("The service was already running: its own terminal shows its output, this one only the requests")
+            show_logs([logs / 'http_logs.log'])
         try:
             health = self.client.health()
             self.logger.info(f"Connected to {self.client.base_url} ({self.client.protocol}), "
@@ -187,6 +202,21 @@ class DocExplainerApp:
         except DocExplainerError as e:
             # Keep running: the service may simply not be up yet. Each action reports its own error.
             self.logger.warning(f"Service not reachable yet: {e}")
+
+    def _service_answers(self) -> bool:
+        try:
+            self.client.health()
+            return True
+        except ServerUnavailableError:
+            return False
+        except DocExplainerError:               # it is there, but says no (a wrong key, for instance)
+            return True
+
+    def _service_is_busy(self) -> bool:
+        try:
+            return any(job.state in ('queued', 'running') for job in self.client.list_jobs())
+        except DocExplainerError:
+            return False
 
     def _init_window_manager(self):
         """Initialize window manager"""
@@ -298,6 +328,8 @@ class DocExplainerApp:
         
         # Save configuration
         self.ui_config.save(filepath=str(self.ui_config_path))  # back to the file it came from
+        if self.server:
+            self.server.stop(self._service_is_busy)
         if self.client:
             self.client.close()
             self._http.close()

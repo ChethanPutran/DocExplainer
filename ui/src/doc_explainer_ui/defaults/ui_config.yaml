@@ -24,7 +24,7 @@ sidebar:
 # Voice settings
 voice:
   enabled: true
-  input_device: "default"
+  input_device: auto           # auto = the Bluetooth headset sound plays through, else the system's; default = always the system's; or an id
   whisper_model: "base"        # speech-to-text model (tiny / base / small / medium)
   model_idle_unload_s: 600     # keep the model in memory; free it after this many idle seconds (0 = never)
   preload_model: false         # true = load it at start-up (uses ~150 MB and some CPU right away)
@@ -57,7 +57,7 @@ cache:
   location: "~/.doc_explainer/cache"
 
 
-# Backend service this UI talks to. The UI never starts or configures the backend.
+# Backend service this UI talks to. (`doc-explainer --with-server` also starts it when none is running.)
 # (The API key is NOT stored here: set DOC_EXPLAINER_API_KEY or pass --api-key.)
 server:
   url: "http://127.0.0.1:8000"
