@@ -176,3 +176,18 @@ def test_opening_a_document_again_retries_one_that_was_not_processed(start, file
         assert len(calls) == n and w.tabs.count() == 1 and w.tabs.widget(0).tab_state == "wait"
     calls[-1]["on_done"]("d1")
     assert w.tabs.widget(0).doc_id == "d1"
+
+
+def test_the_theme_chosen_in_the_toolbar_is_there_at_the_next_start(start, qapp, tmp_path, monkeypatch):
+    from doc_explainer_ui import config as settings
+    from doc_explainer_ui.gui.managers.theme_manager import ThemeManager
+    monkeypatch.setattr(settings, "CONFIG_FILE", tmp_path / "ui_config.yaml")
+    w = start().main_window
+    w.theme_manager = ThemeManager(qapp)
+    w.theme_manager.set_theme("light")
+    w.toolbar.theme_action.trigger()
+    try:
+        assert UIConfig.load(str(tmp_path / "ui_config.yaml")).theme.name == "dark"
+    finally:
+        w.theme_manager.set_theme("light")
+        w.config.theme.name = "light"

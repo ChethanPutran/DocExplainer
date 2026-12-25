@@ -113,13 +113,6 @@ class WindowManager:
     def _on_theme_changed(self,  mode: str):
         """Handle theme change"""
         self.logger.info(f"Theme changed to: {mode}")
-        self.config.theme.mode = mode
-
-        # Save theme preference
-        # Update config only if it's different
-        if self.config.theme.mode != mode:
-            self.config.theme.mode = mode
-            self.config.save()
     
     def _on_document_opened(self, doc_id: str, path: str):
         """Handle document opened"""

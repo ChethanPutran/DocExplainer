@@ -10,8 +10,8 @@ window:
 
 # Theme settings
 theme:
-  name: "light"  # the theme applied at start-up: light, dark
-  mode: "light"  # options: light, dark, high_contrast, sepia
+  name: "light"  # the theme applied at start-up: light, dark, high_contrast, sepia
+  mode: "light"  # not used; kept so that older files still load
   font_size: 10
   font_family: "Segoe UI"
 

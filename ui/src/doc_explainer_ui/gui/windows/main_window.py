@@ -834,9 +834,13 @@ class MainWindow(QMainWindow):
         self.signals.sidebar_toggled.emit(shown)
 
     def _toggle_theme(self):
-        """Toggle theme"""
-        # This would change the application stylesheet
+        """Toggle the theme, and keep the choice for the next start. (Not saved on every change: Settings previews themes.)"""
         self.theme_manager.toggle_theme()
+        self.config.theme.name = self.theme_manager.current_theme
+        try:
+            self.config.save()
+        except OSError as e:
+            self.statusBar().showMessage(f"The theme is not kept for the next start: {e}", 8000)
 
     def _on_text_selected(self, doc_id: str, text: str, page: int, position: int):
         """Handle text selection from any viewer"""
