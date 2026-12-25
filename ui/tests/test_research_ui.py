@@ -6,6 +6,7 @@ import httpx
 import pytest
 from PySide6.QtCore import QMimeData, QPointF, Qt
 from PySide6.QtGui import QDropEvent
+from PySide6.QtGui import QKeySequence
 from PySide6.QtTest import QTest
 
 from doc_explainer_ui.gui.utils.reading_clock import ReadingClock
@@ -207,10 +208,56 @@ def test_a_pasted_link_fills_in_the_form(qapp):
     assert not form.title.text()
     form.set_details(asked[0][0], FOUND)
     assert not form.wrong() and {k: form.fields()[k] for k in FOUND} == FOUND
+    form.link.setText(FOUND["url"] + "/a-longer-one")
+    QTest.keyClick(form.link, Qt.Key.Key_Backspace)
+    assert len(asked) == 1                                      # correcting the filled-in link is not a paste
+    form.link.setText(FOUND["url"])
     QTest.keyClick(form.link, Qt.Key.Key_Return)
     assert len(asked) == 2 and form.result() == 0               # Enter looks the link up, it does not save
     form.no_details(asked[1][0], "The site answered 404.")
     assert "404" in form.link_note.text() and form.title.text()
+
+
+def test_pasting_over_a_link_looks_the_new_one_up(qapp):
+    form = PaperDialog([], {**A, "url": "https://arxiv.org/abs/1706.03762"})
+    asked = heard(form.details_wanted)
+    qapp.clipboard().setText("https://arxiv.org/abs/2403.19887")            # just as long as the old one
+    form.link.selectAll()
+    QTest.keySequence(form.link, QKeySequence.StandardKey.Paste)
+    assert asked == [("https://arxiv.org/abs/2403.19887",)]
+
+
+def test_a_new_paper_does_not_take_the_doi_of_the_link_before(qapp):
+    form = PaperDialog([])
+    for link in ("https://site.example/a", "https://site.example/b"):
+        qapp.clipboard().setText(link)
+        form.link.selectAll()
+        form.link.paste()
+        if link.endswith("a"):
+            form.set_details(link, dict(FOUND, doi="10.1000/a", url=link))
+    form.no_details(link, "The site answered 403.")
+    assert form.fields()["url"] == link and form.fields()["doi"] == ""
+
+
+def test_a_doi_can_be_saved_when_its_details_cannot_be_had(qapp):
+    form = PaperDialog([])
+    form.title.setText("By hand")
+    form.link.setText("10.1145/3292500.3330701")
+    assert not form.wrong()
+    assert form.fields()["url"] == "https://doi.org/10.1145/3292500.3330701" and form.fields()["doi"] == "10.1145/3292500.3330701"
+
+
+def test_a_paper_known_by_its_doi_asks_for_the_file(monkeypatch):
+    """The DOI leads to a page about the paper, which must not become its document."""
+    from doc_explainer_ui.gui.managers.window_manager import WindowManager
+    wm, opened = object.__new__(WindowManager), []
+    wm.research_window, wm._paper_files = None, {}
+    wm.main_window = SimpleNamespace(open_link=lambda l: opened.append(("link", l)), open_document=lambda p: opened.append(("file", p)))
+    monkeypatch.setattr("PySide6.QtWidgets.QFileDialog.getOpenFileName", staticmethod(lambda *a: ("/tmp/x.pdf", "")))
+    for url in ("https://doi.org/10.1/x", "https://aclanthology.org/N19-1423/", "https://openreview.net/forum?id=abc", "https://x.org/p.pdf"):
+        wm.open_paper(dict(A, arxiv_id="", doc_id="", url=url))
+    assert opened == [("file", "/tmp/x.pdf"), ("link", "https://aclanthology.org/N19-1423.pdf"), ("link", "https://openreview.net/pdf?id=abc"),
+                      ("link", "https://x.org/p.pdf")]
 
 
 def test_details_of_a_known_paper_do_not_erase_what_the_page_leaves_out(qapp):

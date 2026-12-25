@@ -5,11 +5,12 @@ A pure view: ``set_data`` takes plain dicts, signals say what the reader wants; 
 from __future__ import annotations
 
 import datetime as dt
+import os
 import re
 from typing import Dict, Iterable, List, Optional, Sequence
 
 from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QPainter, QPainterPath, QPen
+from PySide6.QtGui import QKeySequence, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QProgressBar,
                                QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QToolTip,
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
 
 from ..styles.icons import ALERT, icon
 from ..utils import clock
+from ..utils.paper_link import doi_link, doi_of
 
 COLUMNS = ("Paper", "State", "Time left", "Priority", "Due")
 COMPLETED = ("read", "understood", "reproduced")
@@ -230,22 +232,39 @@ class LinkField(QLineEdit):
 
     def __init__(self, value: str):
         super().__init__(value)
-        self._length = len(value)
+        self._before, self._typing = value, False
         self.setPlaceholderText("Paste a link, an arXiv id or a DOI to fill in the rest")
         self.textEdited.connect(self._edited)
 
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self._before = text
+
     def _edited(self, text: str) -> None:
-        pasted = len(text) - self._length > 5                   # typing adds one letter at a time
-        self._length = len(text)
-        if pasted:
+        before, self._before = self._before, text
+        start = len(os.path.commonprefix([before, text]))
+        end = len(os.path.commonprefix([before[start:][::-1], text[start:][::-1]]))
+        if not self._typing and len(text) > start + end:        # something was put in (not only cut out)
             self.given.emit(text.strip())
+
+    def _type(self, handle, event) -> None:
+        self._typing = True
+        try:
+            handle(event)
+        finally:
+            self._typing = False
 
     def keyPressEvent(self, event) -> None:
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             if self.text().strip():
                 self.given.emit(self.text().strip())
-            return
-        super().keyPressEvent(event)
+        elif event.matches(QKeySequence.StandardKey.Paste):
+            super().keyPressEvent(event)
+        else:
+            self._type(super().keyPressEvent, event)
+
+    def inputMethodEvent(self, event) -> None:
+        self._type(super().inputMethodEvent, event)
 
 
 class PaperDialog(_Form):
@@ -264,6 +283,7 @@ class PaperDialog(_Form):
         self.link_note.setProperty("muted", True)
         self.link_note.hide()
         self.link.given.connect(self._look_up)
+        self.link.textEdited.connect(self._other_link)
         self.look_up.clicked.connect(lambda: self._look_up(self.link.text().strip()))
         row = QWidget()                 # (addRow with a bare layout leaves it with two owners: a crash when the app ends)
         link_row = QHBoxLayout(row)
@@ -295,6 +315,10 @@ class PaperDialog(_Form):
     def _note(self, text: str) -> None:
         self.link_note.setText(text)
         self.link_note.setVisible(bool(text))
+
+    def _other_link(self, _text: str) -> None:
+        if self.is_new:                                             # the DOI is not on screen: it must not stay from another paper
+            self._doi = ""
 
     def _look_up(self, link: str) -> None:
         if link:
@@ -330,6 +354,8 @@ class PaperDialog(_Form):
 
     def _url(self) -> str:
         link = self.link.text().strip()
+        if doi_of(link):
+            return doi_link(doi_of(link))
         return link if re.fullmatch(r"https?://\S+", link) else ""
 
     def fields(self) -> dict:
@@ -337,7 +363,7 @@ class PaperDialog(_Form):
         return {"title": self.title.text().strip(), "authors": self.authors.text().strip(), "year": self.year.value(),
                 "arxiv_id": arxiv.group(1) if arxiv else "", "status": self.status.currentData(), "depth": self.depth.currentData(),
                 "priority": self.priority.currentData(), "deadline": self.deadline.text().strip(),
-                "url": self._url(), "doi": self._doi}
+                "url": self._url(), "doi": self._doi or doi_of(self.link.text())}
 
     def needs(self) -> tuple:
         """(prerequisites to add, prerequisites to remove)"""

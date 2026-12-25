@@ -9,7 +9,7 @@ import json
 import re
 from html.parser import HTMLParser
 from typing import Dict, List, Optional
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import httpx
 
@@ -38,14 +38,41 @@ class _Tags(HTMLParser):
         return next((self.found[n][0] for n in names if n in self.found), "")
 
 
+def doi_of(text: str) -> str:
+    """The DOI that ``text`` is, bare or as a link to doi.org; empty when it is something else."""
+    text = (text or "").strip()
+    found = _DOI.fullmatch(text)
+    if not found:
+        return ""
+    if "doi.org/" in text.lower().split("10.", 1)[0]:       # in a link, "?" and "#" end the DOI, unless they are written as %3F and %23
+        return unquote(re.split(r"[?#]", found.group(1))[0])
+    return found.group(1)
+
+
+def doi_link(doi: str) -> str:
+    return "https://doi.org/" + quote(doi, safe="/:;().,<>")
+
+
+def file_link(url: str) -> str:
+    """Where the paper itself is, for a link that ``paper_details`` gave; empty when it leads only to a page about the paper."""
+    parts = urlsplit(url)
+    if parts.hostname in ("doi.org", "dx.doi.org"):
+        return ""
+    if parts.hostname == "aclanthology.org" and re.fullmatch(r"/[^/]+/", parts.path):
+        return url.rstrip("/") + ".pdf"
+    if parts.hostname == "openreview.net" and parts.path == "/forum":
+        return url.replace("/forum", "/pdf", 1)
+    return url
+
+
 def _address(text: str) -> str:
     """The page that describes the paper, when the link is to its file."""
     text = (text or "").strip().strip("<>")
-    doi = _DOI.fullmatch(text)
+    doi = doi_of(text)
     if doi:
-        arxiv = _ARXIV_DOI.fullmatch(doi.group(1))
+        arxiv = _ARXIV_DOI.fullmatch(doi)
         if not arxiv:
-            return f"https://doi.org/{unquote(doi.group(1))}"
+            return doi_link(doi)
         text = arxiv.group(1)
     url = normalize_url(text)
     parts = urlsplit(url)
@@ -77,7 +104,7 @@ def _from_json(url: str, data: dict) -> dict:
     title = data.get("title") or ""
     people = [" ".join(v for v in (a.get("given"), a.get("family")) if v) or a.get("literal") or a.get("name") or "" for a in data.get("author") or []]
     dates = (data.get("issued") or {}).get("date-parts") or [[]]
-    return _details(url, title if isinstance(title, str) else " ".join(title[:1]), people, str((dates[0] or [""])[0]), url.split("doi.org/", 1)[1])
+    return _details(url, title if isinstance(title, str) else " ".join(title[:1]), people, str((dates[0] or [""])[0]), doi_of(url))
 
 
 def _from_page(url: str, page: str) -> dict:

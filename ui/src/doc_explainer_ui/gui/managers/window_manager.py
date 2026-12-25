@@ -16,7 +16,7 @@ from ..windows.library_window import LibraryWindow
 from ..windows.progress_window import ProgressWindow
 from ..windows.research_window import COMPLETED, ResearchWindow
 from ..utils import clock
-from ..utils.paper_link import paper_details
+from ..utils.paper_link import file_link, paper_details
 from ..utils.reading_clock import ReadingClock
 from ..utils.recent_files import RecentFiles
 from ..utils.url_download import download
@@ -429,7 +429,7 @@ class WindowManager:
 
     def open_paper(self, paper: dict) -> None:
         """Show its document; otherwise fetch it from its link, or ask for the file. The document then belongs to the paper."""
-        link = paper["arxiv_id"] or paper["url"]
+        link = paper["arxiv_id"] or file_link(paper["url"])
         if paper["doc_id"]:
             self.open_from_library(paper["doc_id"])
         elif link:

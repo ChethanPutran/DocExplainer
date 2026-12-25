@@ -47,6 +47,14 @@ def test_a_doi_is_answered_by_its_registry():
     assert "json" in asked[0].headers["accept"]
 
 
+@pytest.mark.parametrize("link, asks, doi", [
+    ("https://doi.org/10.1000/xyz?utm_source=mail", "https://doi.org/10.1000/xyz", "10.1000/xyz"),
+    ("https://doi.org/10.1000/a%23b", "https://doi.org/10.1000/a%23b", "10.1000/a#b")])
+def test_what_belongs_to_the_link_and_what_to_the_doi(link, asks, doi):
+    transport, asked = site('{"title": "T"}', "application/json")
+    assert paper_details(link, transport)["doi"] == doi and str(asked[0].url) == asks
+
+
 @pytest.mark.parametrize("body, status, words", [(b"%PDF-1.7", 200, "PDF itself"), (b"<html></html>", 200, "does not say which paper"),
                                                  (b"", 403, "answered 403")])
 def test_what_cannot_be_read_is_explained(body, status, words):
