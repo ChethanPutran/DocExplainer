@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from ..sidebar.math_render import spoken_math
+
 _RULES = [
     (re.compile(r"```.*?```", re.S), " code omitted. "),
     (re.compile(r"!\[([^\]]*)\]\([^)]*\)"), r"\1"),                # image -> alt text
@@ -27,6 +29,7 @@ _SPOKEN = {"&": " and ", "%": " percent", "=": " equals ", "+": " plus ", "->": 
 
 
 def speakable(text: str) -> str:
+    text = spoken_math(text)
     for pattern, repl in _RULES[:9]:
         text = pattern.sub(repl, text)
     for symbol, words in _SPOKEN.items():

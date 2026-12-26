@@ -30,6 +30,10 @@ class Operation:
 OPERATIONS: Dict[str, Operation] = {
     "health":          Operation("system.health", "GET", "/v1/health"),
     "register":        Operation("document.register", "POST", "/v1/documents", upload=True),
+    "get_llm":         Operation("llm.get", "GET", "/v1/llm"),
+    "set_llm":         Operation("llm.set", "PUT", "/v1/llm", body=("provider", "model", "vision_model", "reasoning_level")),
+    "llm_models":      Operation("llm.models", "GET", "/v1/llm/models", query=("provider",)),
+    "index_pages":     Operation("document.index", "POST", "/v1/documents/{doc_id}/index", body=("up_to_page",)),
     "list_documents":  Operation("document.list", "GET", "/v1/documents"),
     "get_job":         Operation("job.get", "GET", "/v1/jobs/{job_id}"),
     "list_jobs":       Operation("job.list", "GET", "/v1/jobs"),
@@ -69,9 +73,9 @@ OPERATIONS: Dict[str, Operation] = {
     "pause_job":       Operation("job.pause", "POST", "/v1/jobs/{job_id}/pause"),
     "resume_job":      Operation("job.resume", "POST", "/v1/jobs/{job_id}/resume"),
     "cancel_job":      Operation("job.cancel", "POST", "/v1/jobs/{job_id}/cancel"),
-    "chat":            Operation("chat.send", "POST", "/v1/documents/{doc_id}/chat", body=("kind", "text", "section_id", "session_id", "level")),
+    "chat":            Operation("chat.send", "POST", "/v1/documents/{doc_id}/chat", body=("kind", "text", "section_id", "session_id", "level", "background", "context", "visualize", "image")),
     # streamed over REST only (JSON-RPC is request/response): the client replays a non-streamed turn instead
-    "chat_stream":     Operation("chat.send", "POST", "/v1/documents/{doc_id}/chat/stream", body=("kind", "text", "section_id", "session_id", "level")),
+    "chat_stream":     Operation("chat.send", "POST", "/v1/documents/{doc_id}/chat/stream", body=("kind", "text", "section_id", "session_id", "level", "background", "context", "visualize", "image")),
     "list_sessions":   Operation("session.list", "GET", "/v1/documents/{doc_id}/sessions"),
     "create_session":  Operation("session.create", "POST", "/v1/documents/{doc_id}/sessions", body=("title",)),
     "get_session":     Operation("session.get", "GET", "/v1/documents/{doc_id}/sessions/{session_id}"),
@@ -123,6 +127,8 @@ class RestProtocol:
         if op.upload:
             spec.files = {"file": (params["filename"], params["content"])}
             spec.data = {"build_graph": "true" if params.get("build_graph", True) else "false"}
+            if "pages" in params:
+                spec.data["pages"] = str(params["pages"])
         elif op.body:
             spec.json = {k: params[k] for k in op.body if k in params}
         return spec
@@ -165,7 +171,8 @@ class RpcProtocol:
         params = _clean(params)
         if op.upload:
             params = {"filename": params["filename"], "build_graph": params.get("build_graph", True),
-                      "content_b64": base64.b64encode(params["content"]).decode("ascii")}
+                      "content_b64": base64.b64encode(params["content"]).decode("ascii"),
+                      **({"pages": params["pages"]} if "pages" in params else {})}
         rid = next(self._ids)
         return RequestSpec("POST", self._url, request_id=rid,
                            json={"jsonrpc": "2.0", "method": op.rpc, "params": params, "id": rid})

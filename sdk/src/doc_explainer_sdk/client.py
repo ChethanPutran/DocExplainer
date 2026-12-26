@@ -114,11 +114,16 @@ class _Base:
         return JobCancelledError(f"The job for {job.filename} was cancelled.", code="job_cancelled")
 
     def _chat_params(self, doc_id: str, text: str, kind: str, section_id: int, session_id: Optional[str],
-                     level: Optional[str]) -> Dict[str, Any]:
+                     level: Optional[str], context: str = "earlier",
+                     visualize: bool = False, image: Optional[str] = None,
+             background: str = "") -> Dict[str, Any]:
         if kind not in ("ask", "explain", "summarize"):
             raise ValueError("kind must be 'ask', 'explain' or 'summarize'")
         level = getattr(level, "value", level)
-        return dict(doc_id=doc_id, kind=kind, text=text, section_id=section_id, session_id=session_id, level=level)
+        if context not in ("earlier", "selection"):
+            raise ValueError("context must be 'earlier' or 'selection'")
+        return dict(doc_id=doc_id, kind=kind, text=text, section_id=section_id, session_id=session_id, level=level,
+                    context=None if context == "earlier" else context, visualize=visualize or None, image=image, background=background or None)
 
     def _stream_spec(self, params: Dict[str, Any]):
         return self._proto.build(OPERATIONS["chat_stream"], params)
@@ -173,11 +178,11 @@ class DocExplainerClient(_Base):
         return m.Health.model_validate(self._call("health"))
 
     def start_registration(self, source: Union[str, Path, bytes], *, filename: Optional[str] = None,
-                           build_graph: bool = True) -> m.Job:
+                           build_graph: bool = True, pages: Optional[int] = None) -> m.Job:
         """Upload a document and return immediately with the background ``Job``."""
         name, content = self._upload(source, filename)
         return m.Job.model_validate(self._call(
-            "register", filename=name, content=content, build_graph=build_graph))
+            "register", filename=name, content=content, build_graph=build_graph, pages=pages))
 
     def get_job(self, job_id: str) -> m.Job:
         return m.Job.model_validate(self._call("get_job", job_id=job_id))
@@ -221,7 +226,8 @@ class DocExplainerClient(_Base):
             interval = min(interval * 1.5, max_poll_interval)
 
     def register_document(self, source: Union[str, Path, bytes], *, filename: Optional[str] = None,
-                          build_graph: bool = True, timeout: Optional[float] = None,
+                          build_graph: bool = True, pages: Optional[int] = None,
+                          timeout: Optional[float] = None,
                           poll_interval: float = 0.5,
                           on_update: Optional[Callable[[m.Job], None]] = None) -> m.Document:
         """Upload a document and wait until the server has processed it.
@@ -229,7 +235,7 @@ class DocExplainerClient(_Base):
         Identical content that is already registered returns its ``Document`` straight away.
         Raises ``JobTimeoutError`` (job keeps running) if ``timeout`` seconds pass first.
         """
-        job = self.start_registration(source, filename=filename, build_graph=build_graph)
+        job = self.start_registration(source, filename=filename, build_graph=build_graph, pages=pages)
         if on_update:
             on_update(job)
         if not job.done:
@@ -284,17 +290,21 @@ class DocExplainerClient(_Base):
 
     # ---- the conversation
     def chat(self, doc_id: str, text: str, *, kind: str = "ask", section_id: int = 0, session_id: Optional[str] = None,
-             level: Optional[str] = None) -> m.ChatResult:
+             level: Optional[str] = None,
+             context: str = "earlier", visualize: bool = False, image: Optional[str] = None,
+             background: str = "") -> m.ChatResult:
         """One turn, answered in one piece and recorded in a session (the one used last unless ``session_id`` is given)."""
-        return m.ChatResult.model_validate(self._call("chat", **self._chat_params(doc_id, text, kind, section_id, session_id, level)))
+        return m.ChatResult.model_validate(self._call("chat", **self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background)))
 
     def chat_stream(self, doc_id: str, text: str, *, kind: str = "ask", section_id: int = 0,
-                    session_id: Optional[str] = None, level: Optional[str] = None) -> Iterator[m.StreamEvent]:
+                    session_id: Optional[str] = None, level: Optional[str] = None,
+             context: str = "earlier", visualize: bool = False, image: Optional[str] = None,
+             background: str = "") -> Iterator[m.StreamEvent]:
         """One turn as it happens: ``session``, ``status`` (what the tutor is doing), ``delta`` (text as it is written),
         then ``done`` (the complete ``ChatResult``). Over JSON-RPC, which cannot stream, the same events arrive at once."""
-        params = self._chat_params(doc_id, text, kind, section_id, session_id, level)
+        params = self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background)
         if self.protocol != "rest":
-            yield from self._events_of(self.chat(doc_id, text, kind=kind, section_id=section_id, session_id=session_id, level=level))
+            yield from self._events_of(self.chat(doc_id, text, kind=kind, section_id=section_id, session_id=session_id, level=level, context=context, visualize=visualize, image=image, background=background))
             return
         spec = self._stream_spec(params)
         try:
@@ -350,6 +360,24 @@ class DocExplainerClient(_Base):
 
     def get_section_knowledge(self, doc_id: str, section_id: int) -> m.SectionKnowledge:
         return m.SectionKnowledge.model_validate(self._call("section_knowledge", doc_id=doc_id, section_id=section_id))
+
+    def get_llm(self) -> m.LlmInfo:
+        """The server's language model and the providers it can use."""
+        return m.LlmInfo.model_validate(self._call("get_llm"))
+
+    def set_llm(self, provider: str, model: Optional[str] = None, vision_model: Optional[str] = None,
+                reasoning_level: Optional[str] = None) -> m.LlmInfo:
+        """Switch the server's model (None = the provider's default). Fails, changing nothing, if it does not answer."""
+        return m.LlmInfo.model_validate(self._call("set_llm", provider=provider, model=model, vision_model=vision_model,
+                                                   reasoning_level=reasoning_level))
+
+    def llm_models(self, provider: str) -> List[m.LlmModel]:
+        """The models a provider offers, with prices where it lists them."""
+        return [m.LlmModel.model_validate(x) for x in self._call("llm_models", provider=provider)["models"]]
+
+    def index_pages(self, doc_id: str, up_to_page: int) -> m.Job:
+        """Process a partly indexed document up to ``up_to_page``; returns the background job."""
+        return m.Job.model_validate(self._call("index_pages", doc_id=doc_id, up_to_page=up_to_page))
 
     def delete_knowledge(self, doc_id: str) -> None:
         """Drop the knowledge graph (and this reader's tracking) of a document; the document stays readable."""
@@ -439,10 +467,10 @@ class AsyncDocExplainerClient(_Base):
         return m.Health.model_validate(await self._call("health"))
 
     async def start_registration(self, source: Union[str, Path, bytes], *,
-                                 filename: Optional[str] = None, build_graph: bool = True) -> m.Job:
+                                 filename: Optional[str] = None, build_graph: bool = True, pages: Optional[int] = None) -> m.Job:
         name, content = self._upload(source, filename)
         return m.Job.model_validate(await self._call(
-            "register", filename=name, content=content, build_graph=build_graph))
+            "register", filename=name, content=content, build_graph=build_graph, pages=pages))
 
     async def get_job(self, job_id: str) -> m.Job:
         return m.Job.model_validate(await self._call("get_job", job_id=job_id))
@@ -482,9 +510,9 @@ class AsyncDocExplainerClient(_Base):
 
     async def register_document(self, source: Union[str, Path, bytes], *,
                                 filename: Optional[str] = None, build_graph: bool = True,
-                                timeout: Optional[float] = None, poll_interval: float = 0.5,
+                                pages: Optional[int] = None, timeout: Optional[float] = None, poll_interval: float = 0.5,
                                 on_update: Optional[Callable[[m.Job], None]] = None) -> m.Document:
-        job = await self.start_registration(source, filename=filename, build_graph=build_graph)
+        job = await self.start_registration(source, filename=filename, build_graph=build_graph, pages=pages)
         if on_update:
             on_update(job)
         if not job.done:
@@ -539,16 +567,20 @@ class AsyncDocExplainerClient(_Base):
 
     # ---- the conversation
     async def chat(self, doc_id: str, text: str, *, kind: str = "ask", section_id: int = 0, session_id: Optional[str] = None,
-             level: Optional[str] = None) -> m.ChatResult:
+             level: Optional[str] = None,
+             context: str = "earlier", visualize: bool = False, image: Optional[str] = None,
+             background: str = "") -> m.ChatResult:
         """One turn, answered in one piece and recorded in a session (the one used last unless ``session_id`` is given)."""
-        return m.ChatResult.model_validate(await self._call("chat", **self._chat_params(doc_id, text, kind, section_id, session_id, level)))
+        return m.ChatResult.model_validate(await self._call("chat", **self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background)))
 
     async def chat_stream(self, doc_id: str, text: str, *, kind: str = "ask", section_id: int = 0,
-                          session_id: Optional[str] = None, level: Optional[str] = None) -> AsyncIterator[m.StreamEvent]:
+                          session_id: Optional[str] = None, level: Optional[str] = None,
+             context: str = "earlier", visualize: bool = False, image: Optional[str] = None,
+             background: str = "") -> AsyncIterator[m.StreamEvent]:
         """See ``DocExplainerClient.chat_stream``."""
-        params = self._chat_params(doc_id, text, kind, section_id, session_id, level)
+        params = self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background)
         if self.protocol != "rest":
-            for ev in self._events_of(await self.chat(doc_id, text, kind=kind, section_id=section_id, session_id=session_id, level=level)):
+            for ev in self._events_of(await self.chat(doc_id, text, kind=kind, section_id=section_id, session_id=session_id, level=level, context=context, visualize=visualize, image=image, background=background)):
                 yield ev
             return
         spec = self._stream_spec(params)
@@ -605,6 +637,24 @@ class AsyncDocExplainerClient(_Base):
 
     async def get_section_knowledge(self, doc_id: str, section_id: int) -> m.SectionKnowledge:
         return m.SectionKnowledge.model_validate(await self._call("section_knowledge", doc_id=doc_id, section_id=section_id))
+
+    async def get_llm(self) -> m.LlmInfo:
+        """The server's language model and the providers it can use."""
+        return m.LlmInfo.model_validate(await self._call("get_llm"))
+
+    async def set_llm(self, provider: str, model: Optional[str] = None, vision_model: Optional[str] = None,
+                      reasoning_level: Optional[str] = None) -> m.LlmInfo:
+        """Switch the server's model (None = the provider's default). Fails, changing nothing, if it does not answer."""
+        return m.LlmInfo.model_validate(await self._call("set_llm", provider=provider, model=model, vision_model=vision_model,
+                                                         reasoning_level=reasoning_level))
+
+    async def llm_models(self, provider: str) -> List[m.LlmModel]:
+        """The models a provider offers, with prices where it lists them."""
+        return [m.LlmModel.model_validate(x) for x in (await self._call("llm_models", provider=provider))["models"]]
+
+    async def index_pages(self, doc_id: str, up_to_page: int) -> m.Job:
+        """Process a partly indexed document up to ``up_to_page``; returns the background job."""
+        return m.Job.model_validate(await self._call("index_pages", doc_id=doc_id, up_to_page=up_to_page))
 
     async def delete_knowledge(self, doc_id: str) -> None:
         """Drop the knowledge graph (and this reader's tracking) of a document; the document stays readable."""

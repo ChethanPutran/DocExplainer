@@ -1,26 +1,40 @@
 """Piper: a free, offline neural voice. It looks like a pyttsx3 engine (say / runAndWait / stop / setProperty) so
-``SentenceSpeaker`` can use either. ``engine_factory`` picks Piper when it is installed and its voice file exists,
-and quietly falls back to the system voice otherwise."""
+``SentenceSpeaker`` can use either. ``engine_factory`` follows the settings; only the choice "auto" replaces a missing Piper
+with the system voice (eSpeak on Linux)."""
 from __future__ import annotations
 
 import logging
 import threading
+from functools import lru_cache
 from pathlib import Path
-from typing import Callable
+from typing import Callable, List, Optional
+
+from .audio_devices import speaker_index
 
 logger = logging.getLogger(__name__)
 BASE_WORDS_PER_MINUTE = 150          # the configured ``output_rate`` is in words/minute; this one is Piper's natural pace
 
 
+@lru_cache(maxsize=1)
+def _load(model_path: str):
+    """Kept in memory: loading takes seconds, and a new engine is made after every pause."""
+    from piper import PiperVoice
+    return PiperVoice.load(model_path)
+
+
+def installed_voices(folder: str) -> List[str]:
+    return sorted(f.stem for f in Path(folder).expanduser().glob("*.onnx"))
+
+
 class PiperEngine:
     def __init__(self, model_path: Path):
-        from piper import PiperVoice
-        self._voice = PiperVoice.load(str(model_path))
+        self._voice = _load(str(model_path))
         self._text = ""
         self._length_scale = 1.0
         self._volume = 1.0
         self._stopped = threading.Event()
         self._stream = None
+        self.on_audio: Optional[Callable[[float, float], None]] = None     # (seconds of sound, seconds until it is heard)
 
     def setProperty(self, name: str, value) -> None:
         if name == "rate" and value:
@@ -41,14 +55,23 @@ class PiperEngine:
         cfg = SynthesisConfig(length_scale=self._length_scale, volume=self._volume)
         stream = None
         try:
-            for chunk in self._voice.synthesize(text, cfg):
+            pieces = []
+            for chunk in self._voice.synthesize(text, cfg):             # one sentence: usually a single piece
                 if self._stopped.is_set():
                     return
-                if stream is None:
-                    stream = sd.OutputStream(samplerate=self._voice.config.sample_rate, channels=1, dtype="int16")
-                    self._stream = stream
-                    stream.start()
-                stream.write(np.frombuffer(chunk.audio_int16_bytes, dtype=np.int16).reshape(-1, 1))
+                pieces.append(np.frombuffer(chunk.audio_int16_bytes, dtype=np.int16))
+            sound = np.concatenate(pieces) if pieces else np.zeros(0, dtype=np.int16)
+            if not len(sound):
+                return
+            rate = self._voice.config.sample_rate
+            stream = sd.OutputStream(device=speaker_index(), samplerate=rate, channels=1, dtype="int16")
+            self._stream = stream
+            stream.start()
+            if self._stopped.is_set():
+                return
+            if self.on_audio is not None:                               # only now: a headset can take seconds to open
+                self.on_audio(len(sound) / rate, float(stream.latency))
+            stream.write(sound.reshape(-1, 1))
         finally:
             self._stream = None
             if stream is not None:
@@ -74,21 +97,23 @@ def _system_engine():
 
 
 def engine_factory(voice) -> Callable:
-    """``voice`` is the UI's VoiceConfig."""
-    choice = (getattr(voice, "output_engine", "auto") or "auto").lower()
-
+    """``voice`` is the UI's VoiceConfig. It is read each time an engine is made, so a changed setting applies."""
     def make():
-        if choice in ("auto", "piper"):
-            model = Path(voice.piper_voices_dir).expanduser() / f"{voice.piper_voice}.onnx"
-            try:
-                if not model.exists():
-                    raise FileNotFoundError(f"Piper voice not found: {model}")
-                return PiperEngine(model)
-            except Exception as e:  # noqa: BLE001
-                if choice == "piper":
-                    logger.warning("Piper unavailable (%s); using the system voice", e)
-                else:
-                    logger.info("Piper not used (%s); using the system voice", e)
+        choice = voice.output_engine.lower()
+        if choice == "system":
+            return _system_engine()
+        model = Path(voice.piper_voices_dir).expanduser() / f"{voice.piper_voice}.onnx"
+        try:
+            if not model.exists():
+                raise FileNotFoundError(f"The Piper voice {voice.piper_voice} is not in {model.parent}. Put its .onnx and "
+                                        ".onnx.json files there, or choose another voice in Settings > Voice.")
+            engine = PiperEngine(model)
+            logger.info("Speaking with the Piper voice %s", voice.piper_voice)
+            return engine
+        except Exception as e:  # noqa: BLE001
+            if choice != "auto":
+                raise
+            logger.warning("Piper is not available (%s); using the system voice", e)
         return _system_engine()
 
     return make

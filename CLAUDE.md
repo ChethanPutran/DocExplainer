@@ -1,5 +1,11 @@
 # CLAUDE.md — Doc Explainer
 
+Shared rules for this project (code, tests, issues, commits, pull requests):
+
+@AGENTS.md
+
+The notes below describe the system in detail.
+
 A personal document tutor: upload a document (pdf, html, docx, txt, md, pptx), read it in a desktop app, and ask
 questions in a chat. Answers are pitched to what the reader already knows. Three installable packages in one repo:
 
@@ -7,7 +13,8 @@ questions in a chat. Answers are pitched to what the reader already knows. Three
 ui/   (doc_explainer_ui)   PySide6 desktop app   ──►  sdk/ (doc_explainer_sdk)  ──REST /v1 or JSON-RPC /rpc──►  src/doc_explainer (backend service)
 ```
 
-The UI talks to the backend ONLY through the SDK; the backend runs on its own as a service. Details: `docs/ARCHITECTURE.md`.
+The UI talks to the backend ONLY through the SDK; the backend runs on its own as a service
+(`doc-explainer --with-server` starts it if none answers, see `gui/utils/local_server.py`). Details: `docs/ARCHITECTURE.md`.
 
 ---
 
@@ -20,6 +27,7 @@ changes need a restart, not a reinstall (reinstall only if `pyproject.toml` depe
 ```bash
 .venv/bin/doc-explainer-server                    # the backend (REST /v1, JSON-RPC /rpc), http://127.0.0.1:8000
 .venv/bin/doc-explainer                           # the desktop UI
+.venv/bin/doc-explainer --with-server --server-logs   # the UI, the backend if none runs, and a terminal with its output (logs/server.log)
 .venv/bin/doc-explainer-server --init-config      # create the (commented) override files in ~/.doc_explainer/config
 
 .venv/bin/python -m pytest tests -q               # backend, ~3.5 min (339 tests). Real System + scripted LLM, no network
@@ -57,6 +65,8 @@ Key ideas
   in order); fails loudly (3 in a row or >30 %); document status `ready | partial | failed | none`.
 - **Tutor** streams plain text + a `===FOLLOW-UPS===` block (`core/tutor/splitter.py` hides the marker). `explain/summarize/ask`
   just read the stream to the end. Events: status(understanding|searching|thinking|writing|finishing), delta, done.
+- **What a question is sent with** (`ask_prompt`): title, how the document begins, what is in front of the reader, similar passages, the last
+  four messages of the session. "Seen" = to the end of the reader's page (`DocumentStructure.seen_from`), never later.
 - **LLM client** (`orchestrator/llm_client.py`): empty/cut-off answers are retried with a BIGGER `max_tokens` (×growth up to a
   cap), never the same request. Reasoning models (ling-3.0-flash, kimi) spend tokens thinking, so 1000 was too small.
   NOTE: `BaseLLM.generate` re-raises parser errors as `RuntimeError`; use `_is_format_error` (walks `__cause__`).
@@ -76,7 +86,17 @@ Key ideas
   readable and the sidebar shows progress. Right-click menu on the viewers: Copy/Select all always; Explain/Summarize/Ask greyed
   until ready. PDF pages are images: the menu acts on the clicked page's text.
 - Voice: `VoiceInput` is a hidden recogniser (Whisper, resident, idle-unload); the chat panel's mic button drives it and the words go
-  into the input box. `SentenceSpeaker` (pyttsx3) reads sentences and announces each start, so text is revealed in step with the voice.
+  into the input box. `SentenceSpeaker` (Piper) announces each sentence when its sound begins, with its length (`PiperEngine.on_audio`),
+  and the chat shows the words over that time (`spoken_so_far`). Speaker off: text appears as it is written.
+- Level of the answers (D04): the chat's level box (`auto` = the tutor's guess), kept for each document in `recent.json`; "My background" is
+  `explanation.background`. Both go with each question (`ChatBody.level`, `.background`). Feedback moves the level one step from the
+  answer's own (`Sidebar._on_verdict`); a click is weak evidence of knowledge, "Check what I know" starts a quiz.
+- Tabs come back at the next start (`startup.open_last_docs`): `MainWindow.remember_tabs` notes them and each viewer's `place()` in `recent.json`
+  every few seconds and on closing; `WindowManager.open_at_start` reopens them (`resume_at`, `go_to_place`), without dialogs.
+- Web pages (D05): `viewers/web_viewer.py` shows the live page (Qt WebEngine) when `source.url` lies next to the saved copy; the copy is what the
+  service gets, and what is shown offline. A link followed in the tab makes the new page its document (`MainWindow._follow_page`), without a
+  knowledge graph. `AA_ShareOpenGLContexts` must be set before `QApplication`; a page must be deleted before the shared profile.
+- Every chat message shows its time (`created_at` for stored ones) and has a copy button (the text as written, no diagram data).
 - Qt gotcha: `deleteLater`'d widgets must not be reused (create placeholders fresh). Workers touch only the hub QObject.
 
 ---
@@ -104,12 +124,50 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 ## Added 2026-11-27 (all tested offscreen/with the scripted LLM, NOT yet clicked through in the live app)
 - UI: Library window (list/open/delete, build or remove a document's knowledge graph), Recent menu (`gui/utils/recent_files.py`, `recent.json` also maps doc id -> local file),
   Settings > Learning (`knowledge.build_graph: always|ask|never`), Ctrl+F find bar, drag and drop, Ctrl+wheel zoom, Progress dashboard, Export chat (.md/.pdf),
-  "Save to notes / Bookmark / Highlight" in the viewer menu, Piper neural voice (`voice.output_engine`, falls back to pyttsx3), themed QSS in `gui/styles/`.
+  "Save to notes / Bookmark / Highlight" in the viewer menu, Piper neural voice (`voice.output_engine`), themed QSS in `gui/styles/`.
 - Backend/API/SDK: `DELETE /documents/{id}/knowledge`, `GET .../review` (spaced repetition), `GET .../history`, `GET .../sessions/{sid}/export`, re-registering a
   graph-less document builds the graph on the SAME document, deleting a document removes its stored upload, OCR for scanned PDFs (`core/document/ocr.py`, RapidOCR),
   tutor prompt asks for spoken-style prose with page citations, snake_case concept names become words.
 - Known: `ui/tests/test_service_actions.py::test_a_question_streams_into_the_chat_for_the_located_section` is a timing flake when the machine is busy.
 - Mic input needs sane system gain: with Mic Boost/Capture/Digital maxed the noise floor exceeds the speech trigger (the UI now warns).
+
+## Open from a link, and processing long documents bit by bit (added 2026-12-25)
+- UI "Open link" (Ctrl+L, or drag a link in): `gui/utils/url_download.py` fetches into `<cache.location>/downloads/<hash>/`
+  (reused next time, never re-fetched), then opens it like a local file. arXiv ids/pages become the PDF. Web pages are cleaned
+  by `web_page.py` (menus, Wikipedia citations/link lists dropped; pictures saved alongside). Pages built by JavaScript are refused.
+- `register_document(..., pages=N)` processes only pages 1..N; `POST /documents/{id}/index {up_to_page}` (RPC `document.index`,
+  SDK `index_pages`) extends, paying only for new pages. `Document.pages` / `indexed_pages`. The text and structure are always
+  stored whole. Partly processed documents cut knowledge steps at page breaks (`by_page` in knowledge meta).
+- UI `indexing.mode: ask|as_read|interactive|all` (`ask`, the default: `mode_dialog.py` on first open of a PDF/PPTX, remembered per
+  file in `recent.json`; toolbar "Reading mode" changes it), `indexing.pages_step: 10`; toolbar "Process pages" for an explicit page.
+  `interactive` (PDF only): page 1 is processed and shown, later pages are locked; "I finished page N" processes and unlocks
+  the next. Unlocked = the server's `indexed_pages`.
+- Chat: equations are LaTeX (`$..$`, `$$..$$`), typeset by `widgets/sidebar/math_render.py` (matplotlib mathtext); `visualize: true`
+  makes the tutor add a ```` ```visual ```` JSON block (flow/bar/line) that `visual.py` draws (never executes anything).
+- Chat `context: earlier|selection` (selection = only the reader's text: no retrieval, no section text). PDF text is
+  selected by dragging (double click = paragraph). The PDF parser reads two columns left then right.
+
+- Settings (toolbar, Ctrl+,) has a Model tab: `GET/PUT /v1/llm`, `GET /v1/llm/models` (`api/llm_settings.py`). A model is tried
+  before it is used and saved to `llm_config.yaml`; keys stay in `.env`, endpoints cannot be set by clients. It is server-wide.
+  `widgets/common/model_table.py` lists the models with prices for a million tokens; providers count differently, so each has a
+  `listed_price_tokens` in `llm_config.yaml`. Models that cannot chat are left out.
+- Snip (toolbar, menu, Ctrl+Shift+S; `widgets/common/snip.py`): a rectangle of any viewer is attached to the chat and sent with
+  each typed question (`ChatBody.image`, PNG base64, not stored) until removed. It is answered by `llm.vision_model`, else the
+  provider's `vision_model` (airouter: tencent/hy4-flash; the text model cannot see), else the main model.
+- Highlights (`widgets/viewers/highlights.py`): five colours in every viewer, stored in `~/.doc_explainer/highlights/<content hash>.json`;
+  "Save highlighted PDF" writes a copy (real annotations for PDFs), never the original.
+- Contents panel (left dock, toolbar "Contents", F9; `widgets/common/contents_panel.py`): page pictures or the table of contents.
+  Viewers supply `outline()`, `place()`, `go_to_outline()`, `page_picture()`; a PDF without contents gets the server's headings.
+  The AI Tutor closes with its own button, the toolbar's (right end) or Ctrl+B.
+- Reasoning: `llm.reasoning_level` (null = the model's own way), set in Settings > Model for the main model only. Models that take
+  fewer levels are listed in `providers.airouter.reasoning_levels`. The model table sorts by input, output or total cost.
+- Sound devices: `widgets/voice/audio_devices.py`. Always go through the sound server (`pulse`), never the audio library's default
+  device. `voice.input_device: auto` = the microphone of the Bluetooth headset sound plays through.
+- Colours: text and background both come from `gui/styles/style_sheet.py` (object names, properties). Never fix one of them in a widget.
+- Microphone: `widgets/voice/speech_filter.py` drops clips without a voice before Whisper, and text Whisper doubts. Reading aloud
+  uses Piper (`voice.output_engine: piper`; voices in `~/.doc_explainer/voices`); only `auto` falls back to the system voice.
+- Splash (`widgets/common/splash.py`) is drawn in code, one branch for each start-up step; the app icon is `assets/icons/app_icon.svg`.
+- No emojis in the UI: use `gui/styles/icons.py` (`icon(name)`, small inline SVGs; add a shape there for a new one).
 
 ## Where things are stored
 - Server data: `~/.doc_explainer/server/` — `uploads/`, `documents.json`, `jobs.json`, and `system/` with `structure.db`,

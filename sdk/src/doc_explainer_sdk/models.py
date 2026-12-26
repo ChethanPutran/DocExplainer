@@ -80,6 +80,34 @@ class Document(_Model):
     knowledge: str = "none"     # ready | partial | failed | none: was the knowledge graph built?
     sections: int = 0
     concepts: int = 0
+    pages: int = 0
+    indexed_pages: int = 0      # less than pages: only the start of the document is processed so far
+
+
+class LlmProvider(_Model):
+    name: str
+    default_model: str = ""
+    default_vision_model: str = ""
+    key_env: str = ""           # the server's environment variable holding the key ("" = none needed)
+    key_set: bool = False
+
+
+class LlmModel(_Model):
+    id: str
+    input_price: Optional[float] = None      # US dollars for a million tokens; None = the provider does not say
+    output_price: Optional[float] = None
+    vision: Optional[bool] = None            # reads pictures; None = the provider does not say
+    reasoning_levels: Optional[List[str]] = None   # [] = it does not reason; None = the provider does not say
+    context: int = 0                         # tokens; 0 = not known
+
+
+class LlmInfo(_Model):
+    provider: str
+    model: str
+    vision_model: str = ""
+    reasoning_level: Optional[str] = None    # None = the model's own way
+    env_override: List[str] = Field(default_factory=list)
+    providers: List[LlmProvider] = Field(default_factory=list)
 
 
 class JobError(_Model):

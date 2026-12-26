@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Resp
 from fastapi.responses import StreamingResponse
 
 from .errors import ServiceError
-from .schemas import (
+from .schemas import (IndexBody, LlmBody, LlmInfo, LlmModels, 
     Ack, ChatBody, ChatResult, ExportOut, HistoryOut, ReviewOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
     AnswerBody, AnswerOut, AskBody, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentInfo, DocumentList,
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, LearnerOut, ProgressBody,
@@ -56,11 +56,12 @@ def build_rest_router() -> APIRouter:
                  summary="Upload a document; processing continues in the background")
     def register_document(request: Request, response: Response, file: UploadFile = File(...),
                           build_graph: bool = Form(True),
+                          pages: Optional[int] = Form(None, ge=1),
                           user: str = Depends(current_user),
                           svc: DocumentApiService = Depends(get_service)):
         limit = request.app.state.settings.max_upload_bytes
         data = file.file.read(limit + 1)  # never read more than limit+1 bytes
-        job = svc.register_document(user, file.filename or "", data, build_graph)
+        job = svc.register_document(user, file.filename or "", data, build_graph, pages)
         response.headers["Location"] = f"/v1/jobs/{job.job_id}"
         return job
 
@@ -189,6 +190,24 @@ def build_rest_router() -> APIRouter:
     def delete_document(doc_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
         svc.delete_document(user, doc_id)
         return Response(status_code=204)
+
+    @router.post("/documents/{doc_id}/index", response_model=JobInfo, status_code=202, tags=["documents"],
+                 summary="Process more pages of a partly indexed document")
+    def index_pages(doc_id: str, body: IndexBody, user: str = Depends(current_user),
+                    svc: DocumentApiService = Depends(get_service)):
+        return svc.index_pages(user, doc_id, body.up_to_page)
+
+    @router.get("/llm", response_model=LlmInfo, tags=["system"], summary="The language model in use and the choices")
+    def get_llm(svc: DocumentApiService = Depends(get_service)):
+        return svc.llm.describe()
+
+    @router.put("/llm", response_model=LlmInfo, tags=["system"], summary="Switch model: it is tried first, then saved")
+    def set_llm(body: LlmBody, svc: DocumentApiService = Depends(get_service)):
+        return svc.llm.select(body.provider, body.model, body.vision_model, body.reasoning_level)
+
+    @router.get("/llm/models", response_model=LlmModels, tags=["system"])
+    def llm_models(provider: str = Query(min_length=1, max_length=40), svc: DocumentApiService = Depends(get_service)):
+        return {"models": svc.llm.models(provider)}
 
     @router.delete("/documents/{doc_id}/knowledge", status_code=204, tags=["knowledge"],
                    summary="Drop the knowledge graph and this reader's tracking; the document stays")

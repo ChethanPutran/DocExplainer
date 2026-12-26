@@ -1,17 +1,20 @@
 import os
 
+os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--disable-gpu")   # nor a graphics card
+os.environ.setdefault("QT_QUICK_BACKEND", "software")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # no display needed
 
 import gc
 import time
 
 import pytest
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import QApplication
 
 
 @pytest.fixture(scope="session")
 def qapp():
+    QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)     # as the app does, for the web viewer
     return QApplication.instance() or QApplication([])
 
 
@@ -27,6 +30,12 @@ def pump(qapp):
             time.sleep(0.01)
         return False
     return _pump
+
+
+@pytest.fixture(autouse=True)
+def _highlights_in_a_temporary_folder(tmp_path, monkeypatch):
+    from doc_explainer_ui.gui.widgets.viewers.highlights import HighlightStore
+    monkeypatch.setattr(HighlightStore, "folder", tmp_path / "highlights")
 
 
 @pytest.fixture(autouse=True)

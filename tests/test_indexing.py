@@ -296,3 +296,18 @@ def test_the_real_model_retrieves_by_meaning_not_just_words(tmp_path, structure)
     assert any(w in top.chunk.text.lower() for w in ("calvin", "light", "plants make food"))
     unrelated = ix.vectors.search("book", emb.embed(["the stock market crashed in 1929"])[0], k=1)[0]
     assert unrelated.score < top.score
+
+
+@pytest.mark.parametrize("card,built_for,device", [
+    ((6, 1), ["sm_50", "sm_60", "sm_70"], "cuda"), ((6, 1), ["sm_75", "sm_80", "sm_120"], "cpu"),
+    ((7, 0), ["sm_75", "sm_80"], "cpu"),
+])
+def test_the_gpu_is_used_only_when_the_build_can_run_on_it(monkeypatch, card, built_for, device):
+    import torch
+
+    from doc_explainer.core.indexing.embedder import pick_device
+    monkeypatch.delenv("DOC_EXPLAINER_EMBED_DEVICE", raising=False)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda *a: card)
+    monkeypatch.setattr(torch.cuda, "get_arch_list", lambda: built_for)
+    assert pick_device() == device

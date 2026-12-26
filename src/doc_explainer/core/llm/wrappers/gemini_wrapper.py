@@ -2,6 +2,9 @@ from typing import Optional
 from langchain_google_genai import ChatGoogleGenerativeAI
 from ..base import BaseLLM
 
+# Gemini is told how many tokens it may think, not a level.
+THINKING_TOKENS = {"none": 0, "minimal": 512, "low": 1024, "medium": 8192, "high": 24576, "xhigh": 24576, "max": 24576}
+
 
 class GeminiWrapper(BaseLLM):
     """Wrapper for Google Gemini models"""
@@ -15,10 +18,12 @@ class GeminiWrapper(BaseLLM):
                  requests_per_minute: Optional[int] = None,
                  min_request_interval_seconds: Optional[float] = None,
                  rate_limit_retries: int = 2,
+                 reasoning_level: Optional[str] = None,
                  **kwargs):
         self.max_tokens = max_tokens
         self.timeout = timeout
         self.max_retries = max_retries
+        self.reasoning_level = reasoning_level          # None = the model's own way
         super().__init__(
             model_name,
             temperature,
@@ -36,5 +41,6 @@ class GeminiWrapper(BaseLLM):
             max_tokens=self.max_tokens,
             timeout=self.timeout,
             max_retries=self.max_retries,
+            thinking_budget=THINKING_TOKENS[self.reasoning_level] if self.reasoning_level else None,
             **kwargs
         )

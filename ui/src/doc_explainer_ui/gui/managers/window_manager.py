@@ -1,4 +1,5 @@
 from typing import Optional, Dict, Any, List
+import base64
 import logging
 import os
 import threading
@@ -14,6 +15,7 @@ from ..windows.jobs_window import JobStatusWindow
 from ..windows.library_window import LibraryWindow
 from ..windows.progress_window import ProgressWindow
 from ..utils.recent_files import RecentFiles
+from ..utils.url_download import download
 from ..windows.settings_window import SettingsWindow
 from doc_explainer_ui.config import UIConfig
 from ..managers.theme_manager import ThemeManager
@@ -47,6 +49,10 @@ class WindowManager:
         self.signals = UISignals()
         self._bg = Background()
         self._registered: set = set()  # ids the service has finished processing
+        self._pages: Dict[str, tuple] = {}     # doc_id -> (pages processed, pages in the file)
+        self._indexing: set = set()            # documents whose next pages are being processed now
+        self._index_stopped: set = set()       # failed or cancelled: not retried until the reader asks
+        self._last_page: Dict[str, int] = {}
         self._structures: Dict[str, Any] = {}  # doc_id -> Structure (section id -> page)
         self._sessions: Dict[str, str] = {}    # doc_id -> the conversation session in use
         self._chatting = False
@@ -130,6 +136,13 @@ class WindowManager:
         # Process voice input through the service client
         # This would trigger the appropriate action
     
+    def download_document_async(self, link: str, on_done, on_error, on_progress=None) -> None:
+        """Fetch a linked document to a local file (not a service call: the link is fetched by this app)."""
+        folder = Path(self.config.cache.location).expanduser() / "downloads"
+        limit = self.config.documents.max_download_mb
+        self._bg.run(lambda emit, cancel: download(link, folder, limit, progress=emit, cancel=cancel),
+                     on_done=on_done, on_error=on_error, on_progress=on_progress)
+
     def is_known_file(self, path: str) -> bool:
         """This file was already processed by the server before (so opening it again changes nothing there)."""
         target = os.path.abspath(path)
@@ -265,8 +278,14 @@ class WindowManager:
             if self.main_window.focus_document(str(new_id)):
                 self.refresh_learning(str(new_id))
 
-        self.register_document_async(path, on_done=done, build_graph=True,
-                                     on_error=lambda m: (self._status(f"Knowledge graph failed: {m}", 10000), self.refresh_library()))
+        def start(document):
+            partial = document and 0 < document.indexed_pages < document.pages      # keep to the pages done so far
+            self.register_document_async(path, on_done=done, build_graph=True,
+                                         pages=document.indexed_pages if partial else None,
+                                         on_error=lambda m: (self._status(f"Knowledge graph failed: {m}", 10000), self.refresh_library()))
+
+        self._bg.run(lambda emit, cancel: self.client.get_document(doc_id), on_done=start,
+                     on_error=lambda e: self._notify_error("Building the knowledge graph", e))
 
     def remove_graph_for(self, doc_id: str) -> None:
         def done(_):
@@ -324,7 +343,7 @@ class WindowManager:
         return "Document ready" if job.state == "succeeded" else "Document processing failed"
 
     def register_document_async(self, path: str, on_done=None, on_error=None, on_progress=None, on_cancelled=None,
-                                build_graph: bool = True) -> None:
+                                build_graph: bool = True, pages: Optional[int] = None) -> None:
         """Upload ``path`` and wait for the service to process it, without blocking the UI.
 
         ``on_done(doc_id)`` / ``on_error(message)`` / ``on_progress(job)`` run on the GUI thread.
@@ -333,22 +352,13 @@ class WindowManager:
         self.logger.info(f"Registering document: {path}")
 
         def work(emit, cancel):
-            job = self.client.start_registration(path, build_graph=build_graph)
-            emit(job)
-            while not job.done:
-                if cancel.is_set():
-                    raise Cancelled()
-                try:  # wait in short slices so a closing application can interrupt us
-                    job = self.client.wait_for_job(job.job_id, timeout=2.0, poll_interval=0.5, on_update=emit)
-                except JobTimeoutError as t:
-                    job = t.job or job
-            if job.state == "failed":  # re-raise through the SDK's own mapping
-                self.client.wait_for_job(job.job_id)
-            return job.document
+            job = self.client.start_registration(path, build_graph=build_graph, **({"pages": pages} if pages else {}))
+            return self._wait_for(job, emit, cancel)
 
         def done(document):
             self._registered.add(document.doc_id)
             self._structures.pop(document.doc_id, None)
+            self._remember_pages(document)
             self.logger.info(f"Document registered with ID: {document.doc_id}")
             self._status("Document ready", 4000)
             if on_done:
@@ -373,9 +383,112 @@ class WindowManager:
 
         self._bg.run(work, on_done=done, on_error=failed, on_progress=progress)
 
-    def register_in_background(self, path: str) -> None:
-        """Fire-and-forget registration (recent documents, command line)."""
-        self.register_document_async(path)
+    def _wait_for(self, job, emit, cancel):
+        """(Worker thread) wait for a job and return its document; raises what the service reports."""
+        emit(job)
+        while not job.done:
+            if cancel.is_set():
+                raise Cancelled()
+            try:  # wait in short slices so a closing application can interrupt us
+                job = self.client.wait_for_job(job.job_id, timeout=2.0, poll_interval=0.5, on_update=emit)
+            except JobTimeoutError as t:
+                job = t.job or job
+        if job.state in ("failed", "cancelled"):  # re-raise through the SDK's own mapping
+            self.client.wait_for_job(job.job_id)
+        return job.document
+
+    # ------------------------------------------------------------------ processing a long document bit by bit
+    def _remember_pages(self, document) -> None:
+        done, total = getattr(document, "indexed_pages", 0), getattr(document, "pages", 0)
+        self._pages[document.doc_id] = (done, total)
+        if 0 < done < total:
+            self._status(f"Pages 1-{done} of {total} are processed", 8000)
+        self._show_locks(document.doc_id)
+
+    def mode_of(self, doc_id: str) -> str:
+        """The reading mode of an open document (chosen when it was opened)."""
+        viewer = getattr(getattr(self, "main_window", None), "viewer_for", lambda _d: None)(doc_id)
+        return getattr(viewer, "index_mode", None) or self.config.indexing.mode
+
+    def saved_mode(self, path: str) -> Optional[str]:
+        return self.recents.mode_for(path)
+
+    def save_mode(self, path: str, mode: Optional[str]) -> None:
+        self.recents.set_mode(path, mode)
+
+    def _show_locks(self, doc_id: str, busy: bool = False) -> None:
+        """Interactive mode: an open PDF shows as many pages as have been processed."""
+        viewer = getattr(self.main_window, "viewer_for", lambda _d: None)(doc_id)
+        done, total = self.pages_of(doc_id)
+        if total and hasattr(viewer, "set_unlocked") and self.mode_of(doc_id) == "interactive":
+            viewer.set_unlocked(done if 0 < done < total else None, busy)
+
+    def finish_page(self, doc_id: str, page: int) -> None:
+        """The reader finished the last unlocked page: process and open the next one."""
+        done, total = self.pages_of(doc_id)
+        if page == done < total:
+            self.index_up_to(doc_id, done + 1)
+    def pages_of(self, doc_id: str) -> tuple:
+        """``(processed, total)``; ``(0, 0)`` when unknown."""
+        return self._pages.get(str(doc_id), (0, 0))
+
+    def reading(self, doc_id: str, page: int) -> None:
+        """Called every few seconds with the page on screen: process further before the reader gets there."""
+        d = str(doc_id)
+        settled, self._last_page[d] = self._last_page.get(d) == page, page
+        done, total = self.pages_of(d)
+        if (self.mode_of(d) != "as_read" or not settled or not 0 < done < total
+                or d in self._indexing or d in self._index_stopped or page < done - 2):
+            return                  # (``settled``: flipping through to the references should not process everything)
+        self.index_up_to(d, max(done + self.config.indexing.pages_step, page), asked=False)
+
+    def index_up_to(self, doc_id: str, page: int, asked: bool = True) -> None:
+        d = str(doc_id)
+        if asked:
+            self._index_stopped.discard(d)
+        if d in self._indexing:
+            self._status("Pages are already being processed. Try again when that has finished.", 6000)
+            return
+        self._indexing.add(d)
+        self._show_locks(d, busy=True)
+
+        def work(emit, cancel):
+            return self._wait_for(self.client.index_pages(d, page), emit, cancel)
+
+        def done(document):
+            self._indexing.discard(d)
+            self._structures.pop(d, None)
+            self._remember_pages(document)
+            if self.main_window.focus_document(d) if asked else self.main_window.viewer_for(d):
+                self.refresh_learning(d)
+
+        def failed(err):
+            self._indexing.discard(d)
+            self._index_stopped.add(d)
+            self._show_locks(d)
+            if isinstance(err, JobCancelledError):
+                self._status("Processing more pages was cancelled", 6000)
+            else:
+                self._notify_error("Processing more pages", err)
+
+        self._status(f"Processing up to page {page}...")
+        self._bg.run(work, on_done=done, on_error=failed,
+                     on_progress=lambda job: self._status(self._describe(job)))
+
+    def remember_tabs(self, tabs: list, front: str) -> None:
+        self.recents.set_open(tabs, front)
+
+    def open_at_start(self, path: Optional[str] = None) -> None:
+        """The documents that were open last time (unless the settings say no), and the one named on the command line."""
+        tabs, front = self.recents.open_tabs() if self.config.startup.open_last_docs else ([], "")
+        path = os.path.abspath(path) if path else ""
+        if path in [p for p, _ in tabs]:
+            front, path = path, ""
+        if tabs:
+            self.logger.info(f"Reopening {len(tabs)} document(s)")
+            self.main_window.reopen(tabs, front)
+        if path:
+            self.main_window.open_document(path)
 
     def _ready(self, doc_id) -> bool:
         if str(doc_id) in self._registered:
@@ -387,7 +500,7 @@ class WindowManager:
     def _chat_panel(self):
         return self.main_window.sidebar.chat_panel
 
-    def _chat(self, doc_id, kind: str, text: str, locate, display: Optional[str] = None) -> None:
+    def _chat(self, doc_id, kind: str, text: str, locate, display: Optional[str] = None, context: Optional[str] = None) -> None:
         """One turn, streamed: the question appears at once, then status messages, then the reply as it is written."""
         d = str(doc_id)
         if not self._ready(d):
@@ -398,14 +511,25 @@ class WindowManager:
         panel = self._chat_panel()
         stop = self._chat_stop = threading.Event()
         self._chatting = True
-        panel.add_user_message(display or text)
+        image = getattr(panel, "image", lambda: None)() if kind == "ask" else None
+        panel.add_user_message(f"[Picture] {display or text}" if image else display or text)
         panel.begin_reply()
         panel.set_status("Understanding your request")
         session_id = self._sessions.get(d)
+        mode = context or getattr(panel, "context_mode", lambda: "earlier")()
+        extra = {} if mode == "earlier" else {"context": mode}
+        if getattr(panel, "visualize_enabled", lambda: False)():
+            extra["visualize"] = True
+        if panel.level():
+            extra["level"] = panel.level()
+        if panel.background():
+            extra["background"] = panel.background()
+        if image:
+            extra["image"] = base64.b64encode(image).decode()
 
         def work(emit, cancel):
             section = locate()
-            events = self.client.chat_stream(d, text, kind=kind, section_id=section, session_id=session_id)
+            events = self.client.chat_stream(d, text, kind=kind, section_id=section, session_id=session_id, **extra)
             try:
                 for ev in events:
                     if stop.is_set() or cancel.is_set():
@@ -487,6 +611,25 @@ class WindowManager:
         d = str(doc_id)
         self._chat(d, "ask", text, self._locator(d, page, position))
 
+    def ask_again(self, doc_id, text: str, page: int, position: int) -> None:
+        """"Explain that again": only makes sense with the conversation, so it is sent even when only selections are used."""
+        d = str(doc_id)
+        self._chat_panel().interrupt_voice()
+        self._chat(d, "ask", text, self._locator(d, page, position), context="earlier")
+
+    def save_level(self, doc_id: str, level: str) -> None:
+        self.recents.set_level(doc_id, level)
+
+    def save_background(self, text: str) -> None:
+        self.config.explanation.background = text
+        self.config.save()
+
+    def _show_pitch(self, d: str) -> None:
+        """The level chosen for this document, and what the reader said about themselves."""
+        panel = self._chat_panel()
+        panel.set_level(self.recents.level_for(d) or self.config.explanation.level)
+        panel.set_background(self.config.explanation.background or "")
+
     # ------------------------------------------------------------------ sessions and notes
     def load_sessions(self, doc_id: str, select: Optional[str] = None, show: bool = True) -> None:
         """Fetch the document's sessions; ``show`` also displays the chosen one's history."""
@@ -515,6 +658,7 @@ class WindowManager:
                     panel.show_history([m.model_dump() for m in detail.messages], [n.model_dump() for n in detail.notes])
                 else:
                     panel.show_history([], [])
+                self.main_window.sidebar.on_history([m.model_dump() for m in detail.messages] if detail is not None else [])
 
         self._bg.run(work, on_done=done, on_error=lambda e: self._notify_error("Loading conversations", e))
 
@@ -629,6 +773,7 @@ class WindowManager:
         """A document became the active one: fill the Learn and Resources tabs for it."""
         d = str(doc_id)
         sidebar = self.main_window.sidebar
+        self._show_pitch(d)
         sidebar.learn_panel.set_document(d)
         sidebar.recommendations_panel.clear()
         sidebar.recommendations_panel.set_document(d)
@@ -720,7 +865,6 @@ class WindowManager:
             return
 
         def done(_):
-            self._status("Thanks: later explanations will take that into account", 4000)
             self.refresh_learning(d)
 
         self._bg.run(lambda emit, cancel: self.client.send_feedback(d, verdict, concept_ids), on_done=done,
@@ -731,6 +875,20 @@ class WindowManager:
         if d in self._registered:
             self._bg.run(lambda emit, cancel: self.client.mark_progress(d, section_id),
                          on_error=lambda e: self._notify_error("Saving your progress", e))
+
+    def load_sections(self, doc_id: str, on_done) -> None:
+        """The headings of a document, for ``on_done`` (nothing if its tab was closed meanwhile)."""
+        d = str(doc_id)
+
+        def work(emit, cancel):
+            self._structures[d] = structure = self._structures.get(d) or self.client.get_structure(d)
+            return structure.sections
+
+        def done(sections):
+            if self.main_window.viewer_for(d) is not None:
+                on_done(sections)
+
+        self._bg.run(work, on_done=done, on_error=lambda e: self._notify_error("Loading the contents", e))
 
     def go_to_section(self, doc_id: str, section_id: str) -> None:
         """Scroll the document to a section named by a ``doc://`` resource."""
@@ -796,13 +954,9 @@ class WindowManager:
 
     def show_settings(self):
         """Show settings window"""
-        if not self.settings_window:
-            self.settings_window = SettingsWindow(
-                self.config,
-                self.theme_manager,
-                self.main_window
-            )
-            self.settings_window.setModal(True)
+        self.settings_window = SettingsWindow(self.config, self.theme_manager, self.main_window,   # fresh: current values
+                                              client=self.client)
+        self.settings_window.setModal(True)
         
         self.settings_window.show()
         self.settings_window.raise_()

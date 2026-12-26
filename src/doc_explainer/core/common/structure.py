@@ -151,6 +151,20 @@ class DocumentStructure:
             end = max(end, self.subtree_end(c.id))
         return end
 
+    def seen_from(self, section_id: str) -> int:
+        """How far somebody sees who has this section in front of them: to its end, and to the end of the page it starts on.
+
+        Title pages have headings with nothing under them (authors, addresses); without the page such a reader would have
+        seen nothing at all. If there is no text up to there, the first text of the document counts."""
+        end, page = self.own_end(section_id), self._by_id[section_id].page_start
+        texts = [n for n in self.nodes if n.kind is not NodeKind.SECTION and n.text]
+        if self.page_count > 1:
+            end = max([end, *(n.ordinal for n in texts if n.page_start <= page)])
+        if texts and texts[0].ordinal > end:
+            first = self.section_of(texts[0].id)
+            end = self.own_end(first.id) if first else texts[0].ordinal
+        return end
+
     def subtree_end(self, node_id: str) -> int:
         n = self._by_id[node_id]
         return max([n.ordinal] + [d.ordinal for d in self._descendants(n)])

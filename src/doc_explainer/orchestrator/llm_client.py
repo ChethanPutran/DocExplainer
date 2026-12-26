@@ -9,9 +9,10 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from typing import Any, Dict, Iterator
+from typing import Any, Dict, Iterator, Optional
 
 from langchain_core.exceptions import OutputParserException
+from langchain_core.messages import HumanMessage
 from langchain_core.prompts import PromptTemplate
 
 from ..core.common.ports import LLMError, LLMFormatError
@@ -41,21 +42,30 @@ def _text_of(chunk: Any) -> str:
 
 
 class LLMJsonClient:
-    def __init__(self, llm: BaseLLM):
-        self.llm = llm
+    def __init__(self, llm: BaseLLM, vision: Optional[BaseLLM] = None):
+        self._lock = threading.Lock()
+        self.use(llm, vision)
+
+    def use(self, llm: BaseLLM, vision: Optional[BaseLLM] = None) -> None:
+        """Switch models; everything holding this client uses them from the next request on.
+
+        ``vision`` answers requests that carry a picture (None: ``llm`` does that too)."""
         # one generic template for every task: the task is described in the text, so a single wrapper can be shared
         llm.set_prompt_template(PromptTemplate.from_template(_TEMPLATE), json_output=True)
-        self._variants: Dict[int, BaseLLM] = {}
-        self._lock = threading.Lock()
-
-    def _for_budget(self, budget):
-        """The wrapper for one output budget (the configured one is ``self.llm`` itself)."""
-        if budget is None or budget == self.llm.max_tokens:
-            return self.llm
+        if vision is not None:
+            vision._limiter = getattr(llm, "_limiter", None) or vision._limiter     # one account, one rate limit
         with self._lock:
-            variant = self._variants.get(budget)
+            self.llm, self.vision, self._variants = llm, vision, {}
+
+    def _for_budget(self, budget, base=None):
+        """The wrapper for one output budget (the configured one is ``base`` itself)."""
+        base = base or self.llm
+        if budget is None or budget == base.max_tokens:
+            return base
+        with self._lock:
+            variant = self._variants.get((id(base), budget))
             if variant is None:
-                variant = self._variants[budget] = self.llm.with_max_tokens(budget)
+                variant = self._variants[id(base), budget] = base.with_max_tokens(budget)
                 variant.set_prompt_template(PromptTemplate.from_template(_TEMPLATE), json_output=True)
         return variant
 
@@ -77,15 +87,22 @@ class LLMJsonClient:
             return result
         raise last
 
-    def stream_text(self, system: str, user: str) -> Iterator[str]:
-        """The reply as it is written. An empty reply is retried with a bigger budget before any text was shown."""
-        budgets = self.llm.token_budgets()
+    def stream_text(self, system: str, user: str, image: Optional[str] = None) -> Iterator[str]:
+        """The reply as it is written. An empty reply is retried with a bigger budget before any text was shown.
+
+        ``image``: a PNG in base64 that goes with the request; it is answered by the vision model."""
+        base = (image and self.vision) or self.llm
+        request: Any = _TEMPLATE.format(system=system, user=user)
+        if image:
+            request = [HumanMessage(content=[{"type": "text", "text": request},
+                                             {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{image}"}}])]
+        budgets = base.token_budgets()
         for i, budget in enumerate(budgets):
-            llm = self._for_budget(budget)
+            llm = self._for_budget(budget, base)
             llm._wait_for_rate_limit()
             produced = False
             try:
-                for chunk in llm.get_model().stream(_TEMPLATE.format(system=system, user=user)):
+                for chunk in llm.get_model().stream(request):
                     piece = _text_of(chunk)
                     if piece:
                         produced = True

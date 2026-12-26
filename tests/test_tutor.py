@@ -246,6 +246,29 @@ def test_the_same_question_is_answered_differently_for_a_beginner_and_an_expert(
     assert "no jargon" not in sys_e
 
 
+def test_a_chosen_level_decides_what_is_defined_not_only_the_style(tutor, fx):
+    text = "The light reactions produce ATP, which the Calvin cycle needs."
+    at = fx.structure.node("s1.2").ordinal
+    for level in ("beginner", "expert"):                                                       # the same reader, nothing known about them
+        fx.beliefs = {("u", c): Belief(0.35, 0) for c in fx.concepts}
+        answer = tutor.explain("u", "book", text, at, level)
+        assert answer.plan.level == level
+    (beginner, _), (expert, _) = fx.llm_calls
+    assert "does NOT yet know" in beginner and "The reader chose this level" in beginner
+    assert "does NOT yet know" not in expert and "already knows (do not explain)" in expert
+    fx.beliefs = {("u", c): Belief(0.1, 5) for c in fx.concepts}                               # quizzes showed gaps: they are still explained
+    tutor.explain("u", "book", text, at, "expert")
+    assert "does NOT yet know" in fx.llm_calls[-1][0]
+
+
+@pytest.mark.parametrize("kind, context", [("ask", "earlier"), ("explain", "earlier"), ("summarize", "earlier"), ("ask", "selection")])
+def test_the_tutor_is_told_the_readers_background(tutor, fx, kind, context):
+    list(tutor.stream(kind, "u", "book", "ATP", fx.structure.node("s1.1").ordinal, context=context, background="Physics\n student"))
+    assert "Physics student" in fx.llm_calls[-1][0]
+    list(tutor.stream(kind, "u", "book", "ATP", fx.structure.node("s1.1").ordinal, context=context))
+    assert "ABOUT THE READER" not in fx.llm_calls[-1][0] and "chose this level" not in fx.llm_calls[-1][0]
+
+
 def test_the_answer_reports_how_it_was_pitched(tutor, fx):
     fx.beliefs = {("u", c): Belief(0.1, 2) for c in fx.concepts}
     answer = tutor.explain("u", "book", "The light reactions produce ATP.", fx.structure.node("s1.1").ordinal)
@@ -445,3 +468,22 @@ def test_the_diagnostic_records_the_learners_own_account_then_asks_well_chosen_q
     asked_before = {q.concept_id for q in qs}
     assert asked_before.isdisjoint({q.concept_id for q in more})                              # never re-asks a concept
     assert quiz.finish_diagnostic("u", "book").level == "advanced" and ("recalibrate", "u") in fx.calls
+
+
+# ----------------------------------------------------------------------------- questions that resemble no passage
+def test_a_question_comes_with_the_beginning_and_what_is_in_front_of_the_reader(tutor, fx):
+    s = fx.structure
+    tutor.ask("u", "book", "What is this about?", s.node("s1.2").ordinal)
+    sent = fx.llm_calls[0][1]
+    assert f"DOCUMENT: {s.title}" in sent
+    begins, front = sent.index("HOW THE DOCUMENT BEGINS"), sent.index("WHAT IS IN FRONT OF THE READER")
+    assert s.own_content("s1.2")[0].text in sent[front:] and begins < front
+    assert "Cellular respiration releases energy." not in sent                               # still nothing later
+
+
+def test_a_question_that_refers_back_is_sent_with_the_conversation(tutor, fx):
+    history = [("user", "What do the light reactions produce?"), ("assistant", "They produce ATP." + "x" * 2000)]
+    list(tutor.stream("ask", "u", "book", "Tell me in three sentences", fx.structure.node("s1.2").ordinal, history=history))
+    sent = fx.llm_calls[0][1]
+    assert "READER: What do the light reactions produce?" in sent and "YOU: They produce ATP." in sent and "x" * 900 not in sent
+    assert sent.index("THE CONVERSATION SO FAR") < sent.index("QUESTION:\nTell me in three sentences")

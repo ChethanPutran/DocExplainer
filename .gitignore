@@ -2,5 +2,9 @@
 venv/*
 __pycache__
 .venv/
-db/*.db
+# Output of running the app: may hold the reader's documents, never commit it
+/data/
+/db/
+/output/
 *.egg-info/
+.idea

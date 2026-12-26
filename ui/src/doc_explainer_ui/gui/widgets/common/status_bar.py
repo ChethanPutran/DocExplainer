@@ -105,17 +105,17 @@ class StatusBar(QStatusBar):
     
     def show_success(self, message: str = "Complete"):
         """Show success state"""
-        self.show_message(f"✓ {message}", 3000)
+        self.show_message(message, 3000)
         self.hide_progress()
     
     def show_error(self, error: str):
         """Show error state"""
-        self.show_message(f"✗ Error: {error}", 5000)
+        self.show_message(f"Error: {error}", 5000)
         self.hide_progress()
     
     def show_warning(self, warning: str):
         """Show warning state"""
-        self.show_message(f"⚠ {warning}", 4000)
+        self.show_message(f"Warning: {warning}", 4000)
     
     def show_info(self, info: str):
         """Show info state"""

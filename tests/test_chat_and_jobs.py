@@ -91,6 +91,16 @@ def test_history_keeps_both_sides_with_follow_ups_and_names_the_session_after_th
     assert detail["messages"][1]["meta"]["resources"] is not None
 
 
+def test_a_question_carries_the_chosen_level_and_background_and_the_answer_keeps_its_level(tmp_path, brain):
+    c = make_client(tmp_path, brain)
+    d = doc_id(c)
+    sid = events(stream(c, d, "What is ATP?", level="expert", background="A chemist"))[0][1]["id"]
+    assert "READER LEVEL: expert" in brain.calls[-1][0] and "A chemist" in brain.calls[-1][0]
+    messages = c.get(f"/v1/documents/{d}/sessions/{sid}").json()["messages"]
+    assert messages[1]["meta"]["level"] == "expert" and "A chemist" not in str(messages)         # who the reader is, is not stored
+    assert stream(c, d, "x", background="y" * 501).status_code == 422
+
+
 def test_sessions_can_be_created_listed_renamed_and_deleted(tmp_path, brain):
     c = make_client(tmp_path, brain)
     d = doc_id(c)
@@ -368,3 +378,14 @@ def test_a_paused_job_survives_a_server_restart_and_can_be_resumed(tmp_path, bra
     post(c2, job, "resume")
     final = wait_job(c2, job)
     assert final["state"] == "succeeded" and final["document"]["concepts"] == 8
+
+
+def test_the_tutor_remembers_the_conversation_of_this_session_only(tmp_path, brain):
+    c = make_client(tmp_path, brain)
+    d = doc_id(c)
+    session = events(stream(c, d, "What is a FIRSTWORD?"))[0][1]["id"]
+    stream(c, d, "Say it shorter", session_id=session)
+    assert "READER: What is a FIRSTWORD?" in brain.calls[-1][1] and "YOU: LEVEL=" in brain.calls[-1][1]
+    other = c.post(f"/v1/documents/{d}/sessions", json={}).json()["id"]
+    stream(c, d, "Say it shorter", session_id=other)
+    assert "FIRSTWORD" not in brain.calls[-1][1]

@@ -31,13 +31,20 @@ class Indexer:
                  content_store: JsonContentStore):
         self.embedder, self.vectors, self.structure_store, self.content_store = embedder, vectors, structure_store, content_store
 
-    def index(self, structure: DocumentStructure, progress: Optional[Callable[[str, float], None]] = None) -> IndexReport:
+    def index(self, structure: DocumentStructure, progress: Optional[Callable[[str, float], None]] = None,
+              up_to_page: Optional[int] = None, after_page: int = 0) -> IndexReport:
+        """Make pages ``after_page < page <= up_to_page`` searchable (all of them by default).
+
+        The text and structure are always stored whole. With ``after_page`` the earlier vectors are kept.
+        """
         say = progress or (lambda stage, fraction: None)
         say("storing structure", 0.0)
         self.content_store.save(structure)
         self.structure_store.save(structure.without_text())
-        chunks = chunk_structure(structure)
-        self.vectors.delete(structure.doc_id)
+        chunks = [c for c in chunk_structure(structure)
+                  if c.page <= (up_to_page or c.page) and (not after_page or c.page > after_page)]
+        if not after_page:
+            self.vectors.delete(structure.doc_id)
         for i in range(0, len(chunks), _BATCH):
             part = chunks[i:i + _BATCH]
             self.vectors.add(structure.doc_id, part, self.embedder.embed([embedding_text(c) for c in part]))

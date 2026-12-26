@@ -9,7 +9,7 @@ import json
 import logging
 import os
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +19,10 @@ class RecentFiles:
         self.file, self.limit = Path(file), max(1, int(limit))
         self._paths: List[str] = []
         self._by_doc: Dict[str, str] = {}
+        self._modes: Dict[str, str] = {}       # path -> the reading mode chosen for it
+        self._levels: Dict[str, str] = {}      # doc id -> the explanation level chosen for it
+        self._open: List[dict] = []            # the tabs, in order: {"path", "place"}
+        self._front = ""                       # the path of the tab in front
         self._load()
 
     # ------------------------------------------------------------------ persistence
@@ -27,6 +31,11 @@ class RecentFiles:
             data = json.loads(self.file.read_text(encoding="utf-8"))
             self._paths = [p for p in data.get("documents", []) if isinstance(p, str)]
             self._by_doc = {k: v for k, v in (data.get("library") or {}).items() if isinstance(v, str)}
+            self._modes = {k: v for k, v in (data.get("modes") or {}).items() if isinstance(v, str)}
+            self._levels = {k: v for k, v in (data.get("levels") or {}).items() if isinstance(v, str)}
+            tabs = data.get("open") or {}
+            self._open = [{"path": t["path"], "place": t.get("place") or []} for t in tabs.get("tabs", []) if isinstance(t.get("path"), str)]
+            self._front = str(tabs.get("front") or "")
         except FileNotFoundError:
             pass
         except Exception as e:  # noqa: BLE001 - a damaged list must never stop the app
@@ -35,7 +44,8 @@ class RecentFiles:
     def _save(self) -> None:
         try:
             self.file.parent.mkdir(parents=True, exist_ok=True)
-            self.file.write_text(json.dumps({"documents": self._paths, "library": self._by_doc}, indent=2), encoding="utf-8")
+            self.file.write_text(json.dumps({"documents": self._paths, "library": self._by_doc, "modes": self._modes,
+                                             "levels": self._levels, "open": {"tabs": self._open, "front": self._front}}, indent=2), encoding="utf-8")
         except Exception as e:  # noqa: BLE001
             logger.warning("Could not save the recent files list: %s", e)
 
@@ -58,6 +68,39 @@ class RecentFiles:
         self._paths = []
         self._save()
 
+    # ------------------------------------------------------------------ reading mode per file
+    def mode_for(self, path: str) -> Optional[str]:
+        return self._modes.get(os.path.abspath(path))
+
+    def set_mode(self, path: str, mode: Optional[str]) -> None:
+        path = os.path.abspath(path)
+        if mode:
+            self._modes[path] = mode
+        else:
+            self._modes.pop(path, None)
+        self._save()
+
+    # ------------------------------------------------------------------ the tabs, to open them again next time
+    def set_open(self, tabs: List[Tuple[str, tuple]], front: str) -> None:
+        """``tabs``: (path, place in it). Called often: writes only when something changed."""
+        now = [{"path": os.path.abspath(path), "place": list(place)} for path, place in tabs]
+        front = os.path.abspath(front) if front else ""
+        if (now, front) != (self._open, self._front):
+            self._open, self._front = now, front
+            self._save()
+
+    def open_tabs(self) -> Tuple[List[Tuple[str, tuple]], str]:
+        """The tabs that were open, without files that are gone, and the one that was in front."""
+        return [(t["path"], tuple(t["place"])) for t in self._open if os.path.exists(t["path"])], self._front
+
+    # ------------------------------------------------------------------ explanation level per document
+    def level_for(self, doc_id: str) -> Optional[str]:
+        return self._levels.get(str(doc_id))
+
+    def set_level(self, doc_id: str, level: str) -> None:
+        self._levels[str(doc_id)] = level
+        self._save()
+
     # ------------------------------------------------------------------ library links
     def link(self, doc_id: str, path: str) -> None:
         self._by_doc[str(doc_id)] = os.path.abspath(path)
@@ -71,6 +114,7 @@ class RecentFiles:
         return list(self._by_doc.values())
 
     def forget_document(self, doc_id: str) -> None:
+        self._levels.pop(str(doc_id), None)
         path = self._by_doc.pop(str(doc_id), None)
         if path:
             self._paths = [p for p in self._paths if p != path]

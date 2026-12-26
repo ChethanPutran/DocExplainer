@@ -1,0 +1,141 @@
+"""Coloured highlights: kept per file (by its content, so a moved or renamed file keeps them) and written into PDFs.
+
+The reader's file is never modified: "Save highlighted PDF" writes a copy.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+from pathlib import Path
+from typing import List
+
+from PySide6.QtGui import QColor, QPageSize, QPdfWriter, QTextCharFormat, QTextCursor
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QTextEdit
+
+logger = logging.getLogger(__name__)
+
+COLOURS = {"yellow": "#ffeb3b", "green": "#8ee07a", "blue": "#7fc8ff", "pink": "#ff9ecb", "orange": "#ffb74d"}
+ALPHA = 120
+
+
+def qcolour(name: str) -> QColor:
+    colour = QColor(COLOURS.get(name, COLOURS["yellow"]))
+    colour.setAlpha(ALPHA)
+    return colour
+
+
+class HighlightStore:
+    folder = Path.home() / ".doc_explainer" / "highlights"
+
+    def __init__(self, document: str):
+        with open(document, "rb") as f:
+            self.file = self.folder / (hashlib.sha256(f.read()).hexdigest()[:32] + ".json")
+
+    def load(self) -> List[dict]:
+        try:
+            return list(json.loads(self.file.read_text(encoding="utf-8")))
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError, TypeError) as e:
+            logger.warning("Could not read the highlights in %s: %s", self.file, e)
+            return []
+
+    def save(self, items: List[dict]) -> None:
+        try:
+            if items:
+                self.file.parent.mkdir(parents=True, exist_ok=True)
+                self.file.write_text(json.dumps(items), encoding="utf-8")
+            else:
+                self.file.unlink(missing_ok=True)
+        except OSError as e:
+            logger.warning("Could not save the highlights: %s", e)
+
+
+class Highlights:
+    """What every viewer that can highlight shares. A viewer adds ``highlight_selection``, ``remove_highlight_at``,
+    ``_repaint_highlights`` and ``export_highlighted``."""
+
+    _highlights: list
+    _store = None
+
+    def _load_highlights(self, path: str) -> None:
+        try:
+            self._store = HighlightStore(path)
+            self._highlights = self._store.load()
+        except OSError:
+            self._store, self._highlights = None, []
+
+    def _changed(self) -> None:
+        if self._store is not None:
+            self._store.save(self._highlights)
+        self._repaint_highlights()
+
+    def highlights(self) -> list:
+        return list(getattr(self, "_highlights", []))
+
+    def clear_highlights(self) -> None:
+        self._highlights = []
+        self._changed()
+
+    def ask_export(self) -> None:
+        stem = os.path.splitext(self.current_path)[0]
+        path, _ = QFileDialog.getSaveFileName(self, "Save highlighted PDF", f"{stem}-highlighted.pdf", "PDF (*.pdf)")
+        if not path:
+            return
+        try:
+            self.export_highlighted(path)
+        except Exception as e:  # noqa: BLE001 - shown to the reader
+            QMessageBox.warning(self, "Save highlighted PDF", f"Could not save: {e}")
+
+
+class TextHighlights(Highlights):
+    """For viewers that show their text in a ``QTextEdit``/``QTextBrowser`` (``_text_widget``)."""
+
+    def _text_widget(self) -> QTextEdit:
+        raise NotImplementedError
+
+    def highlight_selection(self, colour: str = "yellow") -> None:
+        cursor = self._text_widget().textCursor()
+        if not cursor.hasSelection():
+            return
+        start, end = cursor.selectionStart(), cursor.selectionEnd()
+        keep = [h for h in self.highlights() if h["end"] <= start or h["start"] >= end]      # repainting replaces
+        self._highlights = keep + [{"start": start, "end": end, "color": colour, "text": cursor.selectedText()}]
+        self._changed()
+
+    def highlight_at(self, pos) -> int:
+        """Index of the highlight under a point of the text widget's viewport, else -1."""
+        at = self._text_widget().cursorForPosition(pos).position()
+        return next((i for i, h in enumerate(self.highlights()) if h["start"] <= at <= h["end"]), -1)
+
+    def remove_highlight(self, index: int) -> None:
+        del self._highlights[index]
+        self._changed()
+
+    def _cursor_for(self, document, item: dict) -> QTextCursor:
+        last = max(0, document.characterCount() - 1)
+        cursor = QTextCursor(document)
+        cursor.setPosition(min(item["start"], last))
+        cursor.setPosition(min(item["end"], last), QTextCursor.MoveMode.KeepAnchor)
+        return cursor
+
+    def _repaint_highlights(self) -> None:
+        widget, extras = self._text_widget(), []
+        for item in self.highlights():
+            extra = QTextEdit.ExtraSelection()
+            extra.cursor = self._cursor_for(widget.document(), item)
+            extra.format.setBackground(qcolour(item["color"]))
+            extras.append(extra)
+        widget.setExtraSelections(extras)
+
+    def export_highlighted(self, path: str) -> None:
+        document = self._text_widget().document().clone()
+        for item in self.highlights():
+            colour = QTextCharFormat()
+            colour.setBackground(QColor(COLOURS.get(item["color"], COLOURS["yellow"])))
+            self._cursor_for(document, item).mergeCharFormat(colour)
+        writer = QPdfWriter(path)
+        writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
+        document.print_(writer)

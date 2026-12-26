@@ -24,14 +24,14 @@ sidebar:
 # Voice settings
 voice:
   enabled: true
-  input_device: "default"
+  input_device: auto           # auto = the Bluetooth headset sound plays through, else the system's; default = always the system's; or an id
   whisper_model: "base"        # speech-to-text model (tiny / base / small / medium)
   model_idle_unload_s: 600     # keep the model in memory; free it after this many idle seconds (0 = never)
   preload_model: false         # true = load it at start-up (uses ~150 MB and some CPU right away)
   output_enabled: true
   output_rate: 150
   output_volume: 0.9
-  output_engine: auto          # auto = the Piper neural voice if installed, else the system voice; or: piper, system
+  output_engine: piper         # piper = the Piper neural voice; system = the computer's (eSpeak on Linux); auto = Piper if it works
   piper_voice: en_US-lessac-medium   # a Piper voice name; its .onnx file lives in piper_voices_dir
   piper_voices_dir: "~/.doc_explainer/voices"
 
@@ -41,6 +41,19 @@ documents:
   max_recent_files: 10
   auto_save_interval: 5  # minutes
   default_path: "~/Documents"
+  max_download_mb: 50          # largest file "Open link" will fetch; copies are kept in <cache.location>/downloads
+
+# How much of a long PDF / slide deck is processed when you open it
+indexing:
+  mode: ask            # ask = choose when a PDF or slide deck is first opened (remembered per file); or always one of:
+                       # as_read = the first pages, then more as you read on; all = the whole file at once;
+                       # interactive = PDFs open with page 1 only, the next unlocks when you say you finished
+  pages_step: 10       # pages processed at a time in as_read mode
+
+# How answers are pitched (chosen in the chat)
+explanation:
+  level: auto          # for documents without a choice of their own: auto = match what I know; beginner | intermediate | advanced | expert
+  background: ""       # about you, e.g. "Physics student, comfortable with linear algebra"; sent with each question to the tutor's model
 
 # Cache settings
 cache:
@@ -49,7 +62,7 @@ cache:
   location: "~/.doc_explainer/cache"
 
 
-# Backend service this UI talks to. The UI never starts or configures the backend.
+# Backend service this UI talks to. (`doc-explainer --with-server` also starts it when none is running.)
 # (The API key is NOT stored here: set DOC_EXPLAINER_API_KEY or pass --api-key.)
 server:
   url: "http://127.0.0.1:8000"
@@ -63,7 +76,7 @@ knowledge:
   build_graph: always          # always | ask (asked for each new file) | never. A file can also be built later from the Library.
 
 startup:
-  open_last_docs: true
+  open_last_docs: true         # open the documents that were open when the app was closed, where you were in them
   check_updates: true
 
 # Debug & Privacy settings

@@ -17,6 +17,7 @@ from PySide6.QtCore import QCoreApplication, QObject, Signal
 
 from doc_explainer_ui.config import VoiceConfig
 from doc_explainer_ui.gui.widgets.voice import voice_input as vi
+from doc_explainer_ui.gui.widgets.voice.audio_devices import Device
 from doc_explainer_ui.gui.widgets.voice.speech_model import WhisperModelCache
 
 
@@ -27,9 +28,17 @@ def phrase(text: str):
 
 
 class FakeMic:
-    SAMPLE_RATE, CHUNK = 16000, 1024
+    SAMPLE_RATE, CHUNK, stream = 16000, 1024, None
+
+    def __init__(self, device_index=None):
+        pass
+
+    @staticmethod
+    def list_microphone_names():
+        return []
 
     def __enter__(self):
+        self.stream = object()
         return self
 
     def __exit__(self, *exc):
@@ -61,7 +70,7 @@ class FakeModel:
     def __init__(self, delay=0.0, gate=None):
         self.delay, self.gate, self.calls = delay, gate, 0
 
-    def transcribe(self, path, fp16=False):
+    def transcribe(self, path, fp16=False, **options):
         self.calls += 1
         if self.gate is not None:
             assert self.gate.wait(10), "test forgot to release the transcription gate"
@@ -76,6 +85,7 @@ def fake_audio(qapp, monkeypatch):
     FakeRecognizer.script, FakeRecognizer.listened = [], 0
     monkeypatch.setattr(vi.sr, "Microphone", FakeMic)
     monkeypatch.setattr(vi.sr, "Recognizer", FakeRecognizer)
+    monkeypatch.setattr(vi, "voiced_seconds", lambda data, rate: 0.0 if data.startswith(b"NOISE") else 1.0)
 
 
 def make_cache(model=None, load_gate=None, fail=False):
@@ -198,7 +208,7 @@ def test_a_model_that_cannot_load_is_reported_and_listening_stops():
 
 
 def test_a_microphone_failure_is_reported_and_leaves_no_thread_behind(monkeypatch):
-    def broken():
+    def broken(device_index=None):
         raise OSError("no input device")
     monkeypatch.setattr(vi.sr, "Microphone", broken)
     cache, _ = make_cache()
@@ -229,6 +239,7 @@ class FakeThread(QObject):
     listening_started = Signal()
     model_state = Signal(str)
     notice = Signal(str)
+    no_words = Signal()
     finished = Signal()
     instances = []
 
@@ -270,6 +281,7 @@ def widget(qapp, monkeypatch):
     cache = FakeCache()
     monkeypatch.setattr(vi, "ListeningThread", FakeThread)
     monkeypatch.setattr(vi, "get_model_cache", lambda: cache)
+    monkeypatch.setattr(vi, "choose_microphone", lambda wanted: None)
     w = vi.VoiceInput()
     w.cache = cache
     return w
@@ -326,3 +338,40 @@ def test_voice_config_sets_the_model_idle_time_and_can_preload(qapp, monkeypatch
     monkeypatch.setattr(vi, "get_model_cache", lambda: cache2)
     vi.VoiceInput(voice_config=VoiceConfig())                       # defaults: nothing loaded at start-up
     assert cache2.loading == [] and cache2.configured == [600.0]
+
+
+def test_a_noise_never_reaches_the_speech_model(pump):
+    model = FakeModel()
+    cache, _ = make_cache(model)
+    FakeRecognizer.script = [phrase("NOISE typing"), phrase("a real question")]
+    heard = []
+    thread = vi.ListeningThread("base", cache=cache)
+    thread.text_recognized.connect(heard.append)
+    thread.start()
+    assert pump(lambda: heard)
+    thread.stop()
+    assert pump(thread.isFinished)
+    assert heard == ["a real question"] and model.calls == 1
+
+
+def test_the_reader_sees_which_microphone_is_used_and_that_no_words_were_heard(widget, monkeypatch):
+    monkeypatch.setattr(vi, "choose_microphone", lambda wanted: Device("bluez_input.1", "My buds") if wanted == "auto" else None)
+    widget.start_listening()
+    thread = FakeThread.instances[-1]
+    assert thread.device.id == "bluez_input.1"
+    thread.model_state.emit("ready")
+    thread.listening_started.emit()
+    assert widget.status_label.text() == "Listening with My buds..."
+    thread.no_words.emit()
+    assert "no words" in widget.status_label.text() and "My buds" in widget.status_label.text()
+
+
+def test_a_noise_is_reported(pump):
+    cache, _ = make_cache()
+    FakeRecognizer.script = [phrase("NOISE typing")]
+    told, thread = [], vi.ListeningThread("base", cache=cache)
+    thread.no_words.connect(lambda: told.append(1))
+    thread.start()
+    assert pump(lambda: told)
+    thread.stop()
+    assert pump(thread.isFinished)

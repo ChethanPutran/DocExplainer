@@ -139,6 +139,18 @@ Examples:
     )
 
     parser.add_argument(
+        "--with-server",
+        action="store_true",
+        help="Start the service too if none is running on this computer; it stops with the app",
+    )
+
+    parser.add_argument(
+        "--server-logs",
+        action="store_true",
+        help="Also open a terminal that shows the service's output while the app is open (for development)",
+    )
+
+    parser.add_argument(
         "--protocol",
         choices=["rest", "rpc"],
         help="How to talk to the service (default: ui_config.yaml, or $DOC_EXPLAINER_PROTOCOL)",
@@ -413,6 +425,9 @@ def main() -> int:
         app = DocExplainerApp(
             config_paths={"ui": args.uiconfig},
             debug=args.debug,
+            show_splash=not args.no_splash,
+            with_server=args.with_server,
+            server_logs=args.server_logs,
             server_overrides={
                 "url": args.server_url,
                 "protocol": args.protocol,

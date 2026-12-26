@@ -1,12 +1,16 @@
+import os
+
 from PySide6.QtWidgets import QTextBrowser, QVBoxLayout
 from PySide6.QtCore import QUrl, QTimer, Signal
 from PySide6.QtGui import QTextCursor
 
 from .document_viewer import DocumentViewer
+from .highlights import TextHighlights
+from .outline import TextOutline
 from ...utils.file_utils import FileUtils
 
 
-class HTMLViewer(DocumentViewer):
+class HTMLViewer(TextHighlights, TextOutline, DocumentViewer):
     """HTML document viewer"""
     
     def __init__(self, parent=None, signals=None):
@@ -34,6 +38,7 @@ class HTMLViewer(DocumentViewer):
         self.setLayout(layout)
         self._attach_context_menu(self.browser)
         self._attach_zoom(self.browser)
+        self.browser.verticalScrollBar().valueChanged.connect(lambda _: self.moved.emit())
     
     def _edit_actions(self, menu) -> None:
         copy = menu.addAction("Copy")
@@ -55,21 +60,11 @@ class HTMLViewer(DocumentViewer):
         self.browser.setTextCursor(cursor)
         return self.browser.find(text, flags)
 
-    def highlight_selection(self) -> None:
-        from PySide6.QtGui import QColor
-        from PySide6.QtWidgets import QTextEdit
-        cursor = self.browser.textCursor()
-        if not cursor.hasSelection():
-            return
-        extra = QTextEdit.ExtraSelection()
-        extra.cursor = cursor
-        extra.format.setBackground(QColor(255, 235, 59, 140))
-        self._highlights = getattr(self, "_highlights", []) + [extra]
-        self.browser.setExtraSelections(self._highlights)
+    def _snip_surface(self):
+        return self.browser.viewport()
 
-    def clear_highlights(self) -> None:
-        self._highlights = []
-        self.browser.setExtraSelections([])
+    def _text_widget(self):
+        return self.browser
 
     def section_at_position(self, sections):
         from .section_locator import section_at_position
@@ -96,9 +91,12 @@ class HTMLViewer(DocumentViewer):
                 self.content = FileUtils.read_text_file(path)
                 if self.content is None:
                     return False
+                self.browser.setSearchPaths([os.path.dirname(os.path.abspath(path))])  # relative pictures
                 self.browser.setHtml(self.content)
             
             self.current_path = path
+            self._load_highlights(path)
+            self._repaint_highlights()
             self.document_loaded.emit(self.doc_id)
             return True
             

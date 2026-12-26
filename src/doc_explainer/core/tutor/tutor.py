@@ -16,6 +16,7 @@ from ..common.dataclasses import ExplanationStyle
 from ..common.enums import ExplanationDepth, ExplanationLevel
 from ..common.explanation import Explanation, ExplanationMetadata
 from ..common.knowledge import Concept
+from ..common.learner import LEVEL_PRIORS
 from ..common.ports import Embedder, Hit, TextLLM, VectorIndex
 from ..common.structure import DocumentStructure, Node, NodeKind
 from . import prompts
@@ -28,6 +29,8 @@ from .web_resources import web_resources
 logger = logging.getLogger(__name__)
 
 PASSAGES = 4
+OPENING_CHARS, IN_FRONT_CHARS = 1500, 2500
+SHORT_QUESTION = 8              # words; "tell me more" says nothing about what to search for
 MAX_FOCUS = 8
 
 
@@ -68,32 +71,58 @@ class TutorService:
     # Each is a stream of events: ("status", stage), ("delta", text), ("done", Answer). The plain calls below just
     # read the stream to the end, so streaming and non-streaming answers are the same thing.
     def stream(self, kind: str, user_id: str, doc_id: str, text: str, section_ordinal: Optional[int] = None,
-               level: Optional[str] = None) -> Iterator[Tuple[str, object]]:
-        """kind: explain | summarize | ask."""
+               level: Optional[str] = None, context: str = "earlier",
+               max_page: Optional[int] = None, visualize: bool = False,
+               image: Optional[str] = None, history: Sequence[Tuple[str, str]] = (),
+               background: str = "") -> Iterator[Tuple[str, object]]:
+        """kind: explain | summarize | ask.
+
+        ``context``: "earlier" = also use what the reader has read before; "selection" = only ``text`` (fewer tokens).
+        ``max_page``: nothing after this page is used (the later pages are not processed yet).
+        ``image``: a picture the reader cut out of the page (PNG, base64); ``text`` is what they ask about it.
+        ``history``: the conversation before this, as (role, text); only questions use it.
+        ``level``: the level the reader chose; None = what we believe. ``background``: what they say about themselves.
+        """
         if kind not in ("explain", "summarize", "ask"):
             raise ValueError(f"Unknown request kind {kind!r}")
         yield ("status", "understanding")
         structure, section, position = self._where(user_id, doc_id, section_ordinal)
+        if section.kind is NodeKind.SECTION:
+            position = max(position, structure.seen_from(section.id))
+        if max_page:
+            position = min(position, max((n.ordinal for n in structure.nodes
+                                          if n.kind is not NodeKind.SECTION and n.page_start <= max_page), default=0))
         focus = self._focus(user_id, doc_id, structure, section, position, text)
         if kind == "ask":   # what the reader asks says what they know: record it BEFORE pitching the answer
             self.learner.question_asked(user_id, doc_id, text, [f.id for f in focus[:3]])
         plan = self._plan(user_id, doc_id, focus, kind, level)
+        plan.background = " ".join(background.split())
         hits: List[Hit] = []
         path = self._path(structure, section)
-        if kind == "summarize":
+        if context == "selection":
+            system, user = prompts.selection_prompt(plan, kind, text)
+        elif kind == "summarize":
             system, user = prompts.summarize_prompt(plan, {}, path, text)
         else:
             yield ("status", "searching")
             glossary = self.knowledge.glossary(doc_id, position, [c.id for c in plan.define])
-            hits = self._retrieve(doc_id, text, position)
+            asked = [t for role, t in history if role == "user"]
+            hits = self._retrieve(doc_id, f"{asked[-1]}\n{text}" if kind == "ask" and asked and len(text.split()) < SHORT_QUESTION else text, position)
             if kind == "explain":
-                system, user = prompts.explain_prompt(plan, glossary, path, text, hits,
-                                                      structure.text_of(section.id)[:2500] if section.kind is NodeKind.SECTION else "")
+                around = ""
+                if section.kind is NodeKind.SECTION:
+                    around = "\n\n".join(n.text for n in structure.own_content(section.id)
+                                         if n.text and (not max_page or n.page_start <= max_page))
+                system, user = prompts.explain_prompt(plan, glossary, path, text, hits, around[:2500])
             else:
-                system, user = prompts.ask_prompt(plan, glossary, path, text, hits)
+                system, user = prompts.ask_prompt(plan, glossary, path, text, hits, structure.title, *self._in_front(structure, section, position), history)
+        if visualize:
+            user += prompts.VISUAL
+        if image:
+            user += prompts.PICTURE
         yield ("status", "thinking")
         started, splitter, writing = self.clock(), FollowUpSplitter(prompts.FOLLOW_UP_MARK), False
-        for piece in self.llm.stream_text(system, user):
+        for piece in self.llm.stream_text(system, user, **({"image": image} if image else {})):
             for out in splitter.feed(piece):
                 if not writing:
                     writing = True
@@ -148,11 +177,35 @@ class TutorService:
         section, position = self.locate(structure, section_ordinal, user_id)
         return structure, section, position
 
+    @staticmethod
+    def _in_front(structure: DocumentStructure, section: Node, position: int) -> Tuple[str, str]:
+        """(how the document begins, what is in front of the reader). "What is this about?" resembles no passage, so search
+        alone cannot answer it. Nothing after ``position`` is in it, and nothing is in it twice."""
+        def text(nodes, limit):
+            out = ""
+            for n in nodes:
+                out += ("\n\n" if out else "") + n.text
+                if len(out) >= limit:
+                    break
+            return out[:limit]
+
+        seen = [n for n in structure.nodes if n.text and n.ordinal <= position and n.kind not in (NodeKind.SECTION, NodeKind.SENTENCE)]
+        if section.kind is not NodeKind.SECTION:
+            here = []
+        elif structure.page_count > 1:
+            here = [n for n in seen if n.page_end >= section.page_start and (n.page_start == section.page_start or n.parent_id == section.id)]
+        else:
+            own = {n.id for n in structure.own_content(section.id)}
+            here = [n for n in seen if n.id in own]
+        in_front = text(here, IN_FRONT_CHARS)
+        opening = [n for n in seen if n not in here]
+        return (text(opening, OPENING_CHARS) if not here or (opening and opening[0].ordinal < here[0].ordinal) else ""), in_front
+
     def _path(self, structure: DocumentStructure, section: Node) -> str:
         return " > ".join(structure.section_path(section.id)) or structure.title
 
     def _plan(self, user_id, doc_id, focus, mode, level) -> AdaptationPlan:
-        plan = plan_adaptation(self._with_beliefs(user_id, doc_id, focus), mode, self._prior(user_id, doc_id))
+        plan = plan_adaptation(self._with_beliefs(user_id, doc_id, focus, level), mode, self._prior(user_id, doc_id))
         return with_level(plan, level) if level else plan
 
     def _prior(self, user_id: str, doc_id: str) -> float:
@@ -173,9 +226,12 @@ class TutorService:
                 out.append(c)
         return out[:MAX_FOCUS]
 
-    def _with_beliefs(self, user_id: str, doc_id: str, concepts: Sequence[Concept]) -> List[FocusConcept]:
+    def _with_beliefs(self, user_id: str, doc_id: str, concepts: Sequence[Concept],
+                      level: Optional[str] = None) -> List[FocusConcept]:
+        """Without evidence about a concept, a level the reader chose says more than our own starting point."""
         beliefs = self.learner.beliefs(user_id, doc_id, [c.id for c in concepts])
-        return [FocusConcept(c, beliefs[c.id].p_known, beliefs[c.id].evidence) for c in concepts]
+        return [FocusConcept(c, LEVEL_PRIORS[level] if level and not beliefs[c.id].evidence else beliefs[c.id].p_known,
+                             beliefs[c.id].evidence) for c in concepts]
 
     def _retrieve(self, doc_id: str, query: str, position: int) -> List[Hit]:
         """Passages similar to the query, from what the reader has read and nothing later."""

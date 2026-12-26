@@ -12,11 +12,14 @@ dependencies = [
     # The SDK is the only way this UI talks to the backend service
     "doc-explainer-sdk",
     "PySide6>=6.5.0",
-    "httpx>=0.27",                    # the UI's request log
+    "httpx>=0.27",                    # the UI's request log, and "Open link"
+    "beautifulsoup4>=4.12",           # "Open link": cleaning web pages
     "PyMuPDF>=1.24.3",                # pdf viewer
     "python-docx>=0.8.11",            # Word viewer
     "python-pptx>=0.6.21",            # PowerPoint viewer
     "numpy>=1.24.0",
+    "scipy>=1.10",                    # taking the rumble out of the microphone's sound
+    "matplotlib>=3.7",                 # equations in the chat window
     "PyYAML>=6.0",
     "python-dotenv>=1.0.0",
     # Voice input / output

@@ -19,6 +19,7 @@ def llm_kwargs(llm: LLMConfig) -> dict:
         "requests_per_minute": llm.requests_per_minute,
         "min_request_interval_seconds": llm.min_request_interval_seconds,
         "rate_limit_retries": llm.rate_limit_retries,
+        **({"reasoning_level": llm.reasoning_level} if llm.reasoning_level else {}),
         **llm.client_kwargs(),  # e.g. AIRouter's key and endpoint
     }
 
@@ -48,6 +49,6 @@ def build_system(settings: ApiSettings):
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     return _build(SystemConfig(
         data_dir=settings.data_dir / "system", llm_provider=llm.provider, llm_model=llm.resolved_model,
-        llm_kwargs=llm_kwargs(llm),
+        llm_kwargs=llm_kwargs(llm), llm_vision_model=llm.resolved_vision_model,
         embedding_model=backend.embeddings.model, embedding_check_for_updates=backend.embeddings.check_for_updates,
         knowledge_enabled=backend.knowledge_graph.enabled))

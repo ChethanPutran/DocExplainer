@@ -3,6 +3,7 @@ from typing import Optional
 from ..base.exceptions import UnsupportedFileTypeError
 from ..widgets.viewers import PDFViewer, TextViewer,  HTMLViewer, OfficeViewer, DocumentViewer
 from ..models.signals import UISignals
+from ..utils.url_download import source_of
 
 
 class ViewerFactory:
@@ -31,6 +32,10 @@ class ViewerFactory:
         ext = os.path.splitext(path)[1].lower()
         
         viewer_class = cls._viewers.get(ext)
+        if viewer_class is HTMLViewer and source_of(path):          # a page from the web: as in a browser
+            from ..widgets.viewers import web_viewer
+            if web_viewer.available():
+                return web_viewer.WebViewer(signals=signals)
         if viewer_class:
             return viewer_class(signals=signals)
         

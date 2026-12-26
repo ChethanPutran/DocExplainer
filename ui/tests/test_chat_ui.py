@@ -1,6 +1,7 @@
 """The chat panel: streaming, status, follow-ups at the end of the answer, typing and speaking, sessions, notes."""
 import threading
 import time
+from datetime import datetime
 from types import SimpleNamespace
 
 import pymupdf
@@ -8,7 +9,8 @@ import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, Signal
 
 from doc_explainer_ui.gui.widgets import PDFViewer, Sidebar, TextViewer
-from doc_explainer_ui.gui.widgets.sidebar.chat_panel import AUTOSEND_PAUSE_MS, ChatPanel, split_sentences
+from doc_explainer_ui.gui.widgets.sidebar.chat_panel import AUTOSEND_PAUSE_MS, ChatPanel, MessageBubble, split_sentences, spoken_so_far, time_label
+from doc_explainer_ui.gui.widgets.sidebar import chat_panel
 from doc_explainer_ui.gui.widgets.sidebar.recommendations_panel import RecommendationsPanel
 from doc_explainer_ui.gui.widgets.voice.sentence_speaker import SentenceSpeaker
 from doc_explainer_ui.gui.windows.jobs_window import JobStatusWindow
@@ -16,7 +18,7 @@ from doc_explainer_ui.gui.windows.jobs_window import JobStatusWindow
 
 class FakeSpeaker(QObject):
     """Records what it is asked to say; the test decides when each sentence 'starts' and when speech ends."""
-    sentence_started = Signal(str)
+    sentence_started = Signal(str, float, float)
     idle = Signal()
     unavailable = Signal(str)
 
@@ -37,8 +39,8 @@ class FakeSpeaker(QObject):
         self._busy = False
         self.said = []
 
-    def start(self, i):
-        self.sentence_started.emit(self.said[i])
+    def start(self, i, seconds=0.0, delay=0.0):
+        self.sentence_started.emit(self.said[i], seconds, delay)
 
     def finish(self):
         self._busy = False
@@ -183,32 +185,79 @@ def test_the_mic_button_reports_toggles_and_shows_the_real_state(panel):
     panel.mic_button.click()
     assert toggles == [True, False]
     panel.set_listening(True)
-    assert panel.mic_button.isChecked() and panel.mic_button.text() == "🔴" and toggles == [True, False]   # no echo signal
+    assert panel.mic_button.isChecked() and panel.mic_button.property("listening") and toggles == [True, False]   # no echo signal
     panel.set_listening(False)
     assert not panel.mic_button.isChecked()
 
 
 # ----------------------------------------------------------------------------- the speaker: text appears as it is spoken
-def test_sentences_are_revealed_only_when_each_starts_being_spoken(spoken):
+def test_words_appear_in_step_with_the_voice(spoken, monkeypatch):
     p, sp = spoken
+    clock = [100.0]
+    monkeypatch.setattr(chat_panel.time, "monotonic", lambda: clock[0])
+    text = lambda: p.messages()[0].text                                                            # noqa: E731
     p.begin_reply()
-    p.append_delta("First sentence. Second sentence. Thi")
-    assert sp.said == ["First sentence. ", "Second sentence. "]                                   # complete sentences go to the voice
-    assert p.messages()[0].text == ""                                                              # nothing shown before it is spoken
-    sp.start(0)
-    assert p.messages()[0].text == "First sentence. "
+    p.append_delta("One two three four. Second sentence. Thi")
+    assert sp.said == ["One two three four. ", "Second sentence. "]                                # complete sentences go to the voice
+    assert text() == ""                                                                            # nothing shown before it is spoken
+    sp.start(0, seconds=4.0, delay=0.5)
+    clock[0] += 0.4
+    p._reveal()
+    assert text() == ""                                                                            # the sound has not reached the ear yet
+    clock[0] += 1.1
+    p._reveal()
+    assert text() == "One two"                                                                     # a quarter of the time: whole words only
+    clock[0] += 3.1
+    p._reveal()
+    assert text() == "One two three four. "                                                        # and no further than the voice
     p.append_delta("rd one.")
     sp.start(1)
-    assert p.messages()[0].text == "First sentence. Second sentence. "
-    p.finish_reply({"text": "First sentence. Second sentence. Third one.", "explanation": {"follow_up_questions": ["Why?"]}})
+    assert text() == "One two three four. Second sentence. "
+    p.finish_reply({"text": "One two three four. Second sentence. Third one.", "explanation": {"follow_up_questions": ["Why?"]}})
     assert sp.said[-1] == "Third one." and p.status_label.text() == "Speaking..."
-    assert [b for b in p.messages()[0].follow_up_buttons() if b.text() == "Why?"] == []           # follow-ups wait for the voice
+    assert p.messages()[0].follow_up_buttons() == []                                               # follow-ups wait for the voice
     sp.start(2)
-    assert p.messages()[0].text.endswith("Third one.")
+    assert text().endswith("Third one.")
     sp.finish()
-    assert p.messages()[0].text == "First sentence. Second sentence. Third one."
-    assert [b.text() for b in p.messages()[0].follow_up_buttons() if b.text() == "Why?"] == ["Why?"]
-    assert not p._busy
+    assert [b.text() for b in p.messages()[0].follow_up_buttons()] == ["Why?"] and not p._busy
+
+
+def test_the_next_sentence_completes_the_one_before_it(spoken):
+    p, sp = spoken
+    p.begin_reply()
+    p.append_delta("One two. Three four. ")
+    sp.start(0, seconds=60.0)
+    sp.start(1, seconds=60.0)                                                                      # the voice was faster than expected
+    assert p.messages()[0].text.startswith("One two. ")
+
+
+def test_words_are_never_cut_inside_an_equation_and_bold_is_closed():
+    s = "So $a + b$ is **very big** now."
+    assert spoken_so_far(s, 0.2) == "So "
+    assert spoken_so_far(s, 0.55) == "So $a + b$ is **very**"
+    assert spoken_so_far("See $$a + b$$ here.", 0.4) == "See "
+    assert spoken_so_far(s, 0) == "" and spoken_so_far(s, 1) == s
+
+
+def test_a_question_typed_while_the_voice_finishes_interrupts_it(spoken):
+    p, sp = spoken
+    sent = []
+    p.send_requested.connect(sent.append)
+    p.begin_reply()
+    p.append_delta("One. Two.")
+    p.finish_reply({"text": "One. Two.", "explanation": {}})
+    p.input.setPlainText("And then?")
+    p._send()
+    assert sent == ["And then?"] and sp.stopped >= 1 and p.messages()[0].text == "One. Two."
+
+
+def test_stop_while_only_the_voice_is_left_keeps_the_complete_answer(spoken):
+    p, sp = spoken
+    p.begin_reply()
+    p.append_delta("One. Two.")
+    p.finish_reply({"text": "One. Two.", "explanation": {}})
+    p.stop_reply()
+    assert p.messages()[0].text == "One. Two." and sp.stopped >= 1 and not p._busy
 
 
 def test_with_the_speaker_off_text_is_shown_at_once_and_nothing_is_spoken(spoken):
@@ -249,6 +298,41 @@ def test_a_question_asked_while_speaking_is_not_blocked_by_a_finished_reply(spok
     sp.finish()
     p.begin_reply()                                                                                # the next turn starts cleanly
     assert p._awaiting == [] and p._reply is not None
+
+
+# ----------------------------------------------------------------------------- the time and the copy button
+def test_a_short_message_is_not_stretched_over_an_empty_chat(panel, pump):
+    panel.resize(380, 900)
+    panel.show()
+    panel.add_user_message("Hi")
+    pump(lambda: False, timeout=0.2)
+    bubble = panel.messages()[0]
+    assert 0 < bubble.height() <= bubble.sizeHint().height() + 4
+
+
+def test_every_message_shows_its_time(panel):
+    now = datetime.now()
+    panel.add_user_message("Hi")
+    assert panel.messages()[0].time.text() in (time_label(now), time_label(datetime.now()))
+    old = datetime(2024, 3, 5, 9, 7)
+    panel.show_history([{"role": "user", "text": "Then?", "created_at": old.timestamp()},
+                        {"role": "assistant", "text": "So.", "created_at": old.timestamp()}], [])
+    assert [m.time.text() for m in panel.messages()] == ["5 Mar 2024, 09:07"] * 2                  # when it was said, not when it is shown
+
+
+def test_time_label_names_the_day_only_when_it_is_not_today():
+    now = datetime(2026, 12, 26, 20, 0)
+    assert time_label(datetime(2026, 12, 26, 8, 5), now) == "08:05"
+    assert time_label(datetime(2026, 12, 25, 8, 5), now) == "25 Dec, 08:05"
+    assert time_label(datetime(2025, 12, 26, 8, 5), now) == "26 Dec 2025, 08:05"
+
+
+def test_a_message_is_copied_as_written_without_the_data_of_its_diagram(qapp):
+    bubble = MessageBubble("assistant")
+    assert not bubble.copy_button.isEnabled()                                                      # nothing written yet
+    bubble.set_text('**So** $a_i$ grows.\n```visual\n{"type": "flow"}\n```\n')
+    bubble.copy_button.click()
+    assert qapp.clipboard().text() == "**So** $a_i$ grows." and bubble.copy_button.toolTip() == "Copied"
 
 
 def test_sentence_splitting():
@@ -456,7 +540,7 @@ class FakeEngine:
 def test_the_speaker_says_sentences_in_order_announcing_each_start_then_goes_idle(qapp, pump):
     engine, started, idles = FakeEngine(), [], []
     sp = SentenceSpeaker(lambda: engine, rate=170, volume=0.5)
-    sp.sentence_started.connect(started.append)
+    sp.sentence_started.connect(lambda s, *_: started.append(s))
     sp.idle.connect(lambda: idles.append(1))
     sp.enqueue("One.")
     sp.enqueue("Two.")
@@ -468,11 +552,31 @@ def test_the_speaker_says_sentences_in_order_announcing_each_start_then_goes_idl
     assert pump(lambda: engine.spoken[-1] == "Again.")
 
 
+def test_a_sentence_is_announced_when_its_sound_begins_not_when_it_is_prepared(qapp, pump):
+    class Timed(FakeEngine):
+        on_audio = None
+
+        def runAndWait(self):
+            assert not started                                                                     # preparing: nothing announced yet
+            if self.pending != "Broken.":
+                self.on_audio(2.5, 0.2)
+            super().runAndWait()
+
+    started, engine = [], Timed()
+    sp = SentenceSpeaker(lambda: engine)
+    sp.sentence_started.connect(lambda *a: started.append(a))
+    sp.enqueue("One.")
+    assert pump(lambda: started) and started == [("One.", 2.5, 0.2)]
+    started.clear()
+    sp.enqueue("Broken.")
+    assert pump(lambda: started) and started == [("Broken.", 0.0, 0.0)]                            # never heard: shown at once
+
+
 def test_stop_drops_the_queue_interrupts_the_current_sentence_and_says_idle(qapp, pump):
     engine, started, idles = FakeEngine(), [], []
     engine.gate = threading.Event()
     sp = SentenceSpeaker(lambda: engine)
-    sp.sentence_started.connect(started.append)
+    sp.sentence_started.connect(lambda s, *_: started.append(s))
     sp.idle.connect(lambda: idles.append(1))
     for s in ("A.", "B.", "C."):
         sp.enqueue(s)

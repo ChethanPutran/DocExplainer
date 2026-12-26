@@ -86,7 +86,7 @@ def test_rest_full_flow(client):
     doc = job["document"]
     assert (doc["title"], doc["filename"], doc["knowledge"], doc["sections"], doc["concepts"]) == ("Photosynthesis", "book.md", "ready", 4, 8)
     d = doc["doc_id"]
-    assert set(doc) == {"doc_id", "title", "filename", "size_bytes", "uploaded_at", "knowledge", "sections", "concepts"}   # no paths/hashes
+    assert set(doc) == {"doc_id", "title", "filename", "size_bytes", "uploaded_at", "knowledge", "sections", "concepts", "pages", "indexed_pages"}   # no paths/hashes
     assert client.get("/v1/documents").json()["documents"][0]["doc_id"] == d and client.get(f"/v1/documents/{d}").json()["title"] == "Photosynthesis"
 
     s = client.get(f"/v1/documents/{d}/structure").json()

@@ -107,7 +107,7 @@ class PdfParser:
                 items.append((t["bbox"][1], t["bbox"][0], "table", t))
             for im in p["images"]:
                 items.append((im["bbox"][1], im["bbox"][0], "image", im))
-            for _, _, kind, obj in sorted(items, key=lambda x: (round(x[0], 0), x[1])):
+            for kind, obj in self._reading_order(items, p["width"]):
                 if kind == "table":
                     emit_pending()
                     blocks.append(Block(BlockKind.TABLE, table_markdown(obj["rows"]), page=p["no"], attrs={"rows": obj["rows"]}))
@@ -151,9 +151,11 @@ class PdfParser:
                 chars = sum(len(s["text"]) for s in spans)
                 size = sum(s["size"] * len(s["text"]) for s in spans) / chars
                 bold = sum(len(s["text"]) for s in spans if (s["flags"] & 16) or "bold" in s["font"].lower()) / chars > 0.6
-                lines.append(_Line("".join(s["text"] for s in spans), size, bold, ln["bbox"]))
-            if lines:
-                blocks.append(_Blk(lines, number, tuple(b["bbox"])))
+                text = "".join(s["text"] for s in ln["spans"])           # some PDFs keep each space in a span of its own
+                lines.append(_Line(text, size, bold, ln["bbox"]))
+            for part in self._split_columns(lines, page.rect.width):
+                box = (min(l.x0 for l in part), min(l.y0 for l in part), max(l.x1 for l in part), max(l.y1 for l in part))
+                blocks.append(_Blk(part, number, box))
         if not blocks and not tables and page.get_images():      # a scanned page: the text is only in the picture
             for paragraph in ocr.group_paragraphs(ocr.ocr_page(page)):
                 lines = [_Line(text, max(bbox[3] - bbox[1], 1.0), False, bbox) for bbox, text in paragraph]
@@ -168,7 +170,7 @@ class PdfParser:
                     images.append({"bbox": tuple(bb), "w": info.get("width", 0), "h": info.get("height", 0)})
         except Exception:
             pass
-        return {"no": number, "text": blocks, "tables": tables, "images": images, "height": page.rect.height}
+        return {"no": number, "text": blocks, "tables": tables, "images": images, "height": page.rect.height, "width": page.rect.width}
 
     @staticmethod
     def _overlap(a, b) -> float:
@@ -176,6 +178,49 @@ class PdfParser:
         h = min(a[3], b[3]) - max(a[1], b[1])
         area = max((a[2] - a[0]) * (a[3] - a[1]), 1e-6)
         return max(w, 0) * max(h, 0) / area
+
+    @staticmethod
+    def _split_columns(lines: List[_Line], width: float) -> List[List[_Line]]:
+        """Lines level with each other in two columns can arrive as ONE block: separate the columns."""
+        left = [l for l in lines if l.x1 <= width / 2 + 8]
+        right = [l for l in lines if l.x0 >= width / 2 - 8]
+        if len(left) + len(right) == len(lines) and any(a.y0 < b.y1 and b.y0 < a.y1 for a in left for b in right):
+            return [left, right]
+        return [lines] if lines else []
+
+    @staticmethod
+    def _reading_order(items: List[tuple], width: float) -> List[tuple]:
+        """``(y, x, kind, obj)`` -> ``(kind, obj)`` as a person reads the page.
+
+        One column: top to bottom. Two columns: the left one, then the right one, between the things
+        (titles, wide figures) that span both.
+        """
+        def box(entry):
+            obj = entry[3]
+            return obj.bbox if isinstance(obj, _Blk) else obj["bbox"]
+
+        def side(entry) -> int:                          # 0 = left column, 1 = right column, -1 = spans both
+            x0, _, x1, _ = box(entry)
+            if x1 <= width / 2 + 8:
+                return 0
+            return 1 if x0 >= width / 2 - 8 else -1
+
+        ordered = sorted(items, key=lambda e: (round(e[0], 0), e[1]))
+        left = [box(e) for e in ordered if side(e) == 0]
+        right = [box(e) for e in ordered if side(e) == 1]
+        if not any(min(a[3], b[3]) > max(a[1], b[1]) for a in left for b in right):   # nothing side by side
+            return [(e[2], e[3]) for e in ordered]
+        out: List[tuple] = []
+        band: List[tuple] = []
+        for entry in ordered + [None]:
+            if entry is not None and side(entry) >= 0:
+                band.append(entry)
+                continue
+            out += sorted(band, key=side)                # stable: stays top to bottom within a column
+            band = []
+            if entry is not None:
+                out.append(entry)
+        return [(e[2], e[3]) for e in out]
 
     # ------------------------------------------------------------------ document-wide analysis
     @staticmethod

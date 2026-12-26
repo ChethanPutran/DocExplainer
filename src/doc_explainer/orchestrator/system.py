@@ -30,6 +30,7 @@ class SystemConfig:
     llm_provider: Optional[str] = None
     llm_model: Optional[str] = None
     llm_kwargs: Dict[str, Any] = field(default_factory=dict)     # temperature, api key, base url, rate limits, ...
+    llm_vision_model: Optional[str] = None                       # for pictures; None or llm_model = the same one
     embedding_model: Optional[str] = None
     embedding_check_for_updates: Optional[bool] = None
     knowledge_enabled: bool = True
@@ -45,8 +46,15 @@ class System:
         if llm is None and not (config.llm_provider and config.llm_model):
             raise ValueError("SystemConfig.llm_provider and llm_model are required when no llm is given")
         self.embedder = embedder or SentenceTransformerEmbedder(config.embedding_model, check_for_updates=bool(config.embedding_check_for_updates))
-        self.llm = llm or LLMJsonClient(LLMFactory.create(config.llm_provider, instance_name="system",
-                                                         model_name=config.llm_model, **config.llm_kwargs))
+        def create(model):
+            kwargs = dict(config.llm_kwargs)
+            if model != config.llm_model:               # the level was chosen for the main model; another may refuse it
+                kwargs.pop("reasoning_level", None)
+            return LLMFactory.create(config.llm_provider, instance_name="system", model_name=model, **kwargs)
+
+        seeing = config.llm_vision_model
+        self.llm = llm or LLMJsonClient(create(config.llm_model),
+                                        create(seeing) if seeing and seeing != config.llm_model else None)
         # storage
         self.vectors = ChromaVectorIndex(d / "vectors")
         self.structure_store = SqliteStructureStore(d / "structure.db")
@@ -69,13 +77,22 @@ class System:
         self.quiz = QuizService(self.llm, self.embedder, self.vectors, self.knowledge, self.learner, self.quiz_store)
         self.chat = ChatService(self.chat_store, self.llm)
 
+    # ------------------------------------------------------------------ the language model
+    def try_llm(self, wrapper, image: Optional[str] = None) -> None:
+        """One tiny request to a model not yet in use; raises if it does not answer."""
+        "".join(LLMJsonClient(wrapper).stream_text("You are checking a connection.", "Reply with the word OK.", image=image))
+
+    def use_llm(self, wrapper, vision=None) -> None:
+        self.llm.use(wrapper, vision)
+
     # ------------------------------------------------------------------ documents
     def supported_extensions(self) -> List[str]:
         return self.ingestion.supported_extensions()
 
-    def ingest(self, path, doc_id: str, build_knowledge: bool = True, progress=None, cancelled=None) -> IngestReport:
+    def ingest(self, path, doc_id: str, build_knowledge: bool = True, progress=None, cancelled=None,
+               up_to_page: Optional[int] = None, after_page: int = 0) -> IngestReport:
         self.structures.forget(doc_id)
-        return self.ingestion.run(path, doc_id, build_knowledge, progress, cancelled)
+        return self.ingestion.run(path, doc_id, build_knowledge, progress, cancelled, up_to_page, after_page)
 
     def remove(self, doc_id: str) -> None:
         self.ingestion.remove(doc_id)

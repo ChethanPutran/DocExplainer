@@ -2,8 +2,8 @@
 
 Messages stream in as the tutor writes them, with a status line ("Understanding your request", "Writing the
 reply", ...). The reader can type (or speak) a question at the bottom, pick up an earlier session of the document,
-keep notes and have the conversation summarised. With the speaker on, the reply is read aloud and its text appears
-sentence by sentence AS each sentence is spoken, so the screen is a live transcript of the voice.
+keep notes and have the conversation summarised. With the speaker on, the reply is read aloud and its words
+appear as they are spoken; with it off they appear as they are written. Every message shows its time and can be copied.
 
 This is a view: it holds no service logic. The window manager feeds it (set_sessions, begin_reply, append_delta,
 finish_reply, ...) and listens to its signals.
@@ -11,14 +11,30 @@ finish_reply, ...) and listens to its signals.
 from __future__ import annotations
 
 import re
+import time
+from datetime import datetime
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QGuiApplication, QKeyEvent, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPlainTextEdit,
-                               QPushButton, QScrollArea, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+                               QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
+
+from .math_render import rich_text
+from .visual import render, split_visual
+from ...styles.icons import ALERT, icon
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n{1,}")
+LEVEL_NAMES = {"beginner": "Beginner", "intermediate": "Intermediate", "advanced": "Advanced", "expert": "Expert"}
+LEVELS = (("auto", "Match what I know", "The tutor judges from your quizzes, questions and feedback"),
+          ("beginner", "Beginner: new to this topic", "Everyday words, an analogy, and every term explained"),
+          ("intermediate", "Intermediate: I know the basics", "Clear and direct; new terms are explained"),
+          ("advanced", "Advanced: I study or work in this field", "Technical terms; reasoning instead of basics"),
+          ("expert", "Expert: I do research in this field", "Short and rigorous; subtleties and edge cases"))
+BACKGROUND_CHARS = 500              # what the server accepts
+DIAGRAM_WIDTH = 330                 # the sidebar is narrow
+COPIED_MS = 1500                    # how long the copy button shows its tick
+REVEAL_MS = 50                      # how often the text catches up with the voice
 AUTOSEND_PAUSE_MS = 1500            # silence after the last spoken phrase before an auto-send
 
 
@@ -26,13 +42,41 @@ def split_sentences(text: str):
     """(complete sentences each with its trailing whitespace, the unfinished rest)."""
     parts, last = [], 0
     for m in _SENTENCE_END.finditer(text):
+        if text[:m.end()].count("$$") % 2 or text[:m.end()].count("```") % 2:   # never cut an equation or a block
+            continue
         parts.append(text[last:m.end()])
         last = m.end()
     return parts, text[last:]
 
 
-def _label(text: str = "", style: str = "", markdown: bool = False) -> QLabel:
+def spoken_so_far(sentence: str, fraction: float) -> str:
+    """The words of ``sentence`` said after this part of its time. Never half a word or half an equation."""
+    if fraction >= 1:
+        return sentence
+    if fraction <= 0:
+        return ""
+    end = re.compile(r"\s|$").search(sentence, int(fraction * len(sentence))).start()
+    said = sentence[:end]
+    for mark in ("$$", "$"):
+        if sentence.count(mark) % 2 == 0 and said.count(mark) % 2:
+            said = said[:said.rindex(mark)]
+    if said.count("**") % 2:
+        said = said.rstrip() + "**" if not said.endswith("**") else said[:-2]     # bold words are bold from the start
+    return said
+
+
+def time_label(when: datetime, now: Optional[datetime] = None) -> str:
+    """"14:05" for today, with the day for earlier ones, and the year when it is another one."""
+    now = now or datetime.now()
+    if when.date() == now.date():
+        return f"{when:%H:%M}"
+    return f"{when.day} {when:%b}, {when:%H:%M}" if when.year == now.year else f"{when.day} {when:%b %Y}, {when:%H:%M}"
+
+
+def _label(text: str = "", style: str = "", markdown: bool = False, muted: bool = False) -> QLabel:
+    """Colours come from the theme (``styles/style_sheet.py``), so that text and background always go together."""
     label = QLabel(text)
+    label.setProperty("muted", muted)
     label.setWordWrap(True)
     label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     if markdown:
@@ -42,33 +86,136 @@ def _label(text: str = "", style: str = "", markdown: bool = False) -> QLabel:
     return label
 
 
+class FollowUp(QPushButton):
+    """A suggested question. A plain button cannot break a long one into lines."""
+
+    def __init__(self, question: str):
+        super().__init__()
+        self._question = question
+        self.setObjectName("followUp")
+        self.setAccessibleName(question)
+        words = QLabel(question)
+        words.setWordWrap(True)
+        words.setTextFormat(Qt.TextFormat.PlainText)
+        words.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(9, 6, 9, 6)
+        box.addWidget(words)
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+
+    def text(self) -> str:
+        return self._question
+
+    def sizeHint(self):
+        return self.layout().sizeHint()
+
+    def minimumSizeHint(self):
+        return self.layout().minimumSize()
+
+
 class MessageBubble(QFrame):
     """One message. The assistant's grows while it streams and gets follow-up questions underneath when it is done."""
     follow_up_clicked = Signal(str)
     save_requested = Signal(str)
 
-    def __init__(self, role: str, text: str = ""):
+    def __init__(self, role: str, text: str = "", created_at: Optional[float] = None):
         super().__init__()
         self.role, self._text = role, ""
         user = role == "user"
-        self.setStyleSheet(f"MessageBubble {{ background: {'#e8f0fe' if user else '#f4f4f4'}; border-radius: 8px; }}")
+        self.setProperty("speaker", "user" if user else "tutor")
         self._box = QVBoxLayout(self)
         self._box.setContentsMargins(10, 6, 10, 6)
-        who = _label("You" if user else "Tutor", "color: #666; font-size: 8pt; font-weight: bold;")
+        self.who = who = _label("You" if user else "Tutor", "font-size: 8pt; font-weight: bold;", muted=True)
         self.body = _label("", markdown=not user)
-        self._box.addWidget(who)
+        who.setWordWrap(False)
+        when = datetime.fromtimestamp(created_at) if created_at else datetime.now()
+        self.time = _label(time_label(when), "font-size: 8pt;", muted=True)
+        self.time.setWordWrap(False)
+        self.time.setToolTip(f"{when.day} {when:%B %Y, %H:%M:%S}")
+        self.copy_button = QToolButton()
+        self.copy_button.setObjectName("copyMessage")
+        self.copy_button.setAccessibleName("Copy this message")
+        self.copy_button.clicked.connect(self._copy)
+        self._copied = QTimer(self)
+        self._copied.setSingleShot(True)
+        self._copied.timeout.connect(self._show_copy)
+        self._show_copy()
+        head = QHBoxLayout()
+        head.addWidget(who)
+        head.addStretch()
+        head.addWidget(self.time)
+        head.addWidget(self.copy_button)
+        self._box.addLayout(head)
         self._box.addWidget(self.body)
+        self.diagram = QLabel()
+        self.diagram.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.diagram.hide()
+        self._diagram_source = None
+        self._box.addWidget(self.diagram)
         self.extras = QVBoxLayout()
         self._box.addLayout(self.extras)
+        self._box.addStretch(1)                             # spare height goes below, not into the buttons
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)     # as high as its words, no higher
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
         self.set_text(text)
+
+    def changeEvent(self, e: QEvent) -> None:
+        super().changeEvent(e)
+        if e.type() == QEvent.Type.PaletteChange and hasattr(self, "extras") and "$" in self._text:
+            self.set_text(self._text)                       # equations are pictures in the colour of the text
 
     @property
     def text(self) -> str:
         return self._text
 
+    def show_level(self, level: str) -> None:
+        """The level this answer was written for."""
+        self.who.setText(f"Tutor, {LEVEL_NAMES[level].lower()} level" if level in LEVEL_NAMES else "Tutor")
+
+    def _show_copy(self) -> None:
+        self.copy_button.setIcon(icon("copy"))
+        self.copy_button.setToolTip("Copy this message")
+
+    def _copy(self) -> None:
+        """The words as they were written (equations as LaTeX), without the data of a diagram."""
+        QGuiApplication.clipboard().setText(split_visual(self._text)[0].strip())
+        self.copy_button.setIcon(icon("check"))
+        self.copy_button.setToolTip("Copied")
+        self._copied.start(COPIED_MS)
+
     def set_text(self, text: str) -> None:
         self._text = text
-        self.body.setText(text if text else ("" if self.role == "user" else "…"))
+        self.copy_button.setEnabled(bool(text.strip()))
+        shown = text if text else ("" if self.role == "user" else "…")
+        if self.role != "user":
+            shown, source, complete = split_visual(shown)
+            self._show_diagram(source, complete)
+            font = self.body.font()
+            size = font.pointSizeF() if font.pointSizeF() > 0 else 10.0
+            typeset = rich_text(shown, size, self.body.palette().windowText().color().name())
+            self.body.setTextFormat(Qt.TextFormat.RichText if typeset else Qt.TextFormat.MarkdownText)
+            shown = typeset or shown
+        self.body.setText(shown)
+
+    def _show_diagram(self, source: Optional[str], complete: bool) -> None:
+        if source is None:
+            self.diagram.hide()
+        elif not complete:                                  # still being written: no raw JSON on screen
+            self.diagram.setText("Drawing the diagram...")
+            self.diagram.show()
+        elif source != self._diagram_source:
+            png, picture = render(source), QPixmap()
+            if png and picture.loadFromData(png):
+                if picture.width() > DIAGRAM_WIDTH:
+                    picture = picture.scaledToWidth(DIAGRAM_WIDTH, Qt.TransformationMode.SmoothTransformation)
+                self.diagram.setPixmap(picture)
+            else:
+                self.diagram.setText("The diagram for this answer could not be drawn.")
+            self._diagram_source = source
+            self.diagram.show()
 
     def finish(self, follow_ups: List[str], known: List[str], learning: List[str], saveable: bool = True) -> None:
         """Everything that comes after the text: what the reader knows/learns, follow-up questions, save-to-notes."""
@@ -79,17 +226,17 @@ class MessageBubble(QFrame):
         if learning:
             notes.append(f"Learning: {', '.join(learning)}")
         if notes:
-            self.extras.addWidget(_label("   ".join(notes), "color: #888; font-size: 8pt;"))
+            self.extras.addWidget(_label("   ".join(notes), "font-size: 8pt;", muted=True))
         for q in follow_ups:
-            b = QPushButton(q)
-            b.setStyleSheet("QPushButton { text-align: left; padding: 5px; border: 1px solid #ccd; border-radius: 6px; background: white; }"
-                            "QPushButton:hover { background: #eef; }")
+            b = FollowUp(q)
             b.clicked.connect(lambda _=False, question=q: self.follow_up_clicked.emit(question))
             self.extras.addWidget(b)
         if saveable and self._text.strip():
             save = QToolButton()
-            save.setText("📝 Save to notes")
-            save.setStyleSheet("QToolButton { border: none; color: #557; font-size: 8pt; }")
+            save.setText("Save to notes")
+            save.setIcon(icon("note"))
+            save.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            save.setObjectName("saveReply")
             save.clicked.connect(lambda: self.save_requested.emit(self._text))
             self.extras.addWidget(save, alignment=Qt.AlignmentFlag.AlignLeft)
 
@@ -127,6 +274,8 @@ class ChatPanel(QWidget):
     summarize_requested = Signal()
     mic_toggled = Signal(bool)
     speaker_toggled = Signal(bool)
+    level_chosen = Signal(str)                 # auto | beginner | intermediate | advanced | expert
+    background_changed = Signal(str)
 
     def __init__(self, parent=None, speaker=None):
         super().__init__(parent)
@@ -136,11 +285,17 @@ class ChatPanel(QWidget):
         self._busy = False
         self._reply: Optional[MessageBubble] = None
         self._buffer = ""                          # received, not yet turned into sentences
-        self._awaiting: List[str] = []             # sentences handed to the speaker, not yet revealed
-        self._shown = ""
+        self._awaiting: List[List[str]] = []       # [sentence given to the voice, silent text after it], not yet begun
+        self._shown = ""                           # with the voice: the text it has passed
+        self._now: Optional[tuple] = None          # (sentence, silent text after it, seconds, when it is first heard)
+        self._reveal_timer = QTimer(self)
+        self._reveal_timer.setInterval(REVEAL_MS)
+        self._reveal_timer.timeout.connect(self._reveal)
         self._full = ""
         self._done_payload: Optional[dict] = None
         self._speaking_reply = False
+        self._background = ""
+        self._image: Optional[bytes] = None        # a picture cut out of the document, asked about
         self._autosend_timer = QTimer(self)
         self._autosend_timer.setSingleShot(True)
         self._autosend_timer.timeout.connect(self._send)
@@ -152,6 +307,42 @@ class ChatPanel(QWidget):
                 speaker.unavailable.connect(self._on_speaker_unavailable)
 
     # ------------------------------------------------------------------ layout
+    def context_mode(self) -> str:
+        """``earlier`` or ``selection``: see the combo box."""
+        return self.context_combo.currentData()
+
+    def level(self) -> Optional[str]:
+        """The level the reader chose; None = match what they know."""
+        chosen = self.level_combo.currentData()
+        return None if chosen == "auto" else chosen
+
+    def set_level(self, level: str) -> None:
+        """Show the level of the document on screen (not a choice of the reader: no signal)."""
+        self.level_combo.setCurrentIndex(max(0, self.level_combo.findData(level)))
+
+    def choose_level(self, level: str) -> None:
+        self.set_level(level)
+        self.level_chosen.emit(self.level_combo.currentData())
+
+    def background(self) -> str:
+        return self._background
+
+    def set_background(self, text: str) -> None:
+        self._background = " ".join(text.split())[:BACKGROUND_CHARS]
+        self.background_button.setToolTip(f"The tutor knows about you: {self._background}" if self._background else
+                                          "Tell the tutor about yourself, so that its examples and explanations fit you")
+
+    def _edit_background(self) -> None:
+        text, ok = QInputDialog.getMultiLineText(
+            self, "My background", "What should the tutor know about you? For example: \u201cPhysics student, comfortable with linear "
+            "algebra, new to machine learning.\u201d\nIt is sent to the language model with every question.", self._background)
+        if ok:
+            self.set_background(text)
+            self.background_changed.emit(self._background)
+
+    def visualize_enabled(self) -> bool:
+        return self.visualize_check.isChecked()
+
     def _build(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(4, 4, 4, 4)
@@ -160,32 +351,74 @@ class ChatPanel(QWidget):
         self.session_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.session_combo.setMinimumContentsLength(12)
         self.session_combo.setToolTip("Conversations about this document")
-        self.new_button = QToolButton(); self.new_button.setText("＋"); self.new_button.setToolTip("Start a new session")
-        self.rename_button = QToolButton(); self.rename_button.setText("✎"); self.rename_button.setToolTip("Rename this session")
-        self.delete_button = QToolButton(); self.delete_button.setText("🗑"); self.delete_button.setToolTip("Delete this session")
-        self.notes_button = QToolButton(); self.notes_button.setText("📝 Notes"); self.notes_button.setCheckable(True)
+        self.new_button = QToolButton(); self.new_button.setIcon(icon("add")); self.new_button.setToolTip("Start a new session")
+        self.rename_button = QToolButton(); self.rename_button.setIcon(icon("edit")); self.rename_button.setToolTip("Rename this session")
+        self.delete_button = QToolButton(); self.delete_button.setIcon(icon("delete")); self.delete_button.setToolTip("Delete this session")
+        self.notes_button = QToolButton(); self.notes_button.setText("Notes"); self.notes_button.setIcon(icon("note")); self.notes_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon); self.notes_button.setCheckable(True)
         self.notes_button.setToolTip("Notes and summaries of this session")
         bar.addWidget(self.session_combo, 1)
         for b in (self.new_button, self.rename_button, self.delete_button, self.notes_button):
             bar.addWidget(b)
         root.addLayout(bar)
 
+        self.level_combo = QComboBox()
+        self.level_combo.setAccessibleName("Level of explanation")
+        self.level_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.level_combo.setMinimumContentsLength(12)
+        for value, name, meaning in LEVELS:
+            self.level_combo.addItem(name, value)
+            self.level_combo.setItemData(self.level_combo.count() - 1, meaning, Qt.ItemDataRole.ToolTipRole)
+        self.level_combo.setToolTip("Who the answers are written for. Kept for each document")
+        self.level_combo.activated.connect(lambda _: self.level_chosen.emit(self.level_combo.currentData()))
+        self.background_button = QToolButton()
+        self.background_button.setText("My background")
+        self.background_button.clicked.connect(self._edit_background)
+        self.set_background("")
+        pitch = QHBoxLayout()
+        pitch.addWidget(self.level_combo, 1)
+        pitch.addWidget(self.background_button)
+        root.addLayout(pitch)
+
+        self.context_combo = QComboBox()
+        self.context_combo.addItem("Use what I have read so far", "earlier")
+        self.context_combo.addItem("Only my selection (fewer tokens)", "selection")
+        self.context_combo.setToolTip("What the tutor gets besides your question")
+        root.addWidget(self.context_combo)
+        self.visualize_check = QCheckBox("Visualize answers")
+        self.visualize_check.setIcon(icon("chart"))
+        self.visualize_check.setToolTip("Ask for a diagram or chart with each answer (uses a few more tokens)")
+        root.addWidget(self.visualize_check)
+
         self.pages = QStackedWidget()
         root.addWidget(self.pages, 1)
         self.pages.addWidget(self._conversation_page())
         self.pages.addWidget(self._notes_page())
 
-        self.status_label = _label("", "color: #557; font-style: italic; font-size: 9pt;")
+        self.status_label = _label("", "font-style: italic; font-size: 9pt;", muted=True)
         root.addWidget(self.status_label)
+
+        self.picture_box = QFrame()
+        self.picture_box.setFrameShape(QFrame.Shape.StyledPanel)
+        chip = QHBoxLayout(self.picture_box)
+        chip.setContentsMargins(4, 4, 4, 4)
+        self.picture_label = QLabel()
+        self.picture_note = _label("", "font-size: 9pt;")
+        remove = QToolButton(); remove.setIcon(icon("close")); remove.setToolTip("Remove the picture")
+        remove.clicked.connect(self.remove_image)
+        chip.addWidget(self.picture_label)
+        chip.addWidget(self.picture_note, 1)
+        chip.addWidget(remove, alignment=Qt.AlignmentFlag.AlignTop)
+        self.picture_box.hide()
+        root.addWidget(self.picture_box)
 
         row = QHBoxLayout()
         self.input = _InputBox()
         self.input.setPlaceholderText("Ask anything about this document...  (Enter to send, Shift+Enter for a new line)")
         self.input.setFixedHeight(64)
         side = QVBoxLayout()
-        self.mic_button = QToolButton(); self.mic_button.setText("🎤"); self.mic_button.setCheckable(True)
+        self.mic_button = QToolButton(); self.mic_button.setIcon(icon("mic")); self.mic_button.setCheckable(True)
         self.mic_button.setToolTip("Speak your question: the words appear here so you can edit them, then send")
-        self.speaker_button = QToolButton(); self.speaker_button.setText("🔊"); self.speaker_button.setCheckable(True)
+        self.speaker_button = QToolButton(); self.speaker_button.setIcon(icon("speaker")); self.speaker_button.setCheckable(True)
         self.speaker_button.setToolTip("Read the answer aloud (the text appears as it is spoken)")
         self.send_button = QPushButton("Send")
         side.addWidget(self.mic_button); side.addWidget(self.speaker_button)
@@ -215,7 +448,7 @@ class ChatPanel(QWidget):
         holder = QWidget()
         self.thread = QVBoxLayout(holder)
         self.thread.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.empty_label = _label("Ask a question below, or select text in the document and right-click.", "color: #999; padding: 16px;")
+        self.empty_label = _label("Ask a question below, or select text in the document and right-click.", "padding: 16px;", muted=True)
         self.thread.addWidget(self.empty_label)
         scroll.setWidget(holder)
         self.scroll = scroll
@@ -225,7 +458,7 @@ class ChatPanel(QWidget):
         page = QWidget()
         box = QVBoxLayout(page)
         top = QHBoxLayout()
-        self.summarize_button = QPushButton("✨ Summarize this session")
+        self.summarize_button = QPushButton(icon("summary"), "Summarize this session")
         top.addWidget(self.summarize_button)
         box.addLayout(top)
         self.note_input = QPlainTextEdit()
@@ -245,6 +478,26 @@ class ChatPanel(QWidget):
         self.summarize_button.clicked.connect(self.summarize_requested.emit)
         self.add_note_button.clicked.connect(self._add_note)
         return page
+
+    # ------------------------------------------------------------------ a picture to ask about
+    def attach_image(self, png: bytes, page: int) -> None:
+        """Goes with every question typed from now on, until it is removed or replaced."""
+        picture = QPixmap()
+        if not picture.loadFromData(png):
+            return
+        self._image = png
+        self.picture_label.setPixmap(picture.scaled(150, 80, Qt.AspectRatioMode.KeepAspectRatio,
+                                                    Qt.TransformationMode.SmoothTransformation))
+        self.picture_note.setText(f"Asking about this picture (page {page})")
+        self.picture_box.show()
+        self.input.setFocus()
+
+    def remove_image(self) -> None:
+        self._image = None
+        self.picture_box.hide()
+
+    def image(self) -> Optional[bytes]:
+        return self._image
 
     # ------------------------------------------------------------------ sessions
     def set_sessions(self, sessions: List[dict], current_id: str) -> None:
@@ -284,15 +537,17 @@ class ChatPanel(QWidget):
         self._abort_reply()
         self._clear_thread()
         for m in messages:
-            bubble = self._add_bubble(m["role"], m["text"])
+            bubble = self._add_bubble(m["role"], m["text"], m.get("created_at"))
             if m["role"] == "assistant":
                 meta = m.get("meta") or {}
+                bubble.show_level(meta.get("level", ""))
                 bubble.finish(meta.get("follow_ups", []), [], [])
         self.set_notes(notes)
         self._scroll_down()
 
     def clear(self) -> None:
         self._abort_reply()
+        self.remove_image()                       # it belongs to the document that was open
         self._clear_thread()
         self.set_notes([])
         self.set_sessions([], "")
@@ -303,16 +558,16 @@ class ChatPanel(QWidget):
             item = self.thread.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
-        self.empty_label = _label("Ask a question below, or select text in the document and right-click.", "color: #999; padding: 16px;")
+        self.empty_label = _label("Ask a question below, or select text in the document and right-click.", "padding: 16px;", muted=True)
         self.thread.addWidget(self.empty_label)
         self._reply = None
 
-    def _add_bubble(self, role: str, text: str) -> MessageBubble:
+    def _add_bubble(self, role: str, text: str, created_at: Optional[float] = None) -> MessageBubble:
         if self.empty_label is not None and self.empty_label.parent() is not None:
             self.thread.removeWidget(self.empty_label)
             self.empty_label.deleteLater()
             self.empty_label = None
-        bubble = MessageBubble(role, text)
+        bubble = MessageBubble(role, text, created_at)
         bubble.follow_up_clicked.connect(self._send_text)
         bubble.save_requested.connect(self.note_add_requested.emit)
         self.thread.addWidget(bubble)
@@ -337,7 +592,7 @@ class ChatPanel(QWidget):
     def begin_reply(self) -> None:
         self._abort_reply()
         self._reply = self._add_bubble("assistant", "")
-        self._buffer, self._awaiting, self._shown, self._full = "", [], "", ""
+        self._full = ""
         self._done_payload = None
         self._speaking_reply = self.speaking_enabled
         self.set_busy(True)
@@ -350,8 +605,7 @@ class ChatPanel(QWidget):
             return
         self._full += text
         if not self._speaking_reply:
-            self._shown += text
-            self._reply.set_text(self._shown)
+            self._reply.set_text(self._full)
             self._scroll_down()
             return
         self._buffer += text
@@ -360,78 +614,112 @@ class ChatPanel(QWidget):
             self._speak(s)
 
     def _speak(self, sentence: str) -> None:
-        if not sentence.strip():
-            self._shown += sentence                  # whitespace only: nothing to say, nothing to wait for
-            return
-        self._awaiting.append(sentence)
-        self.speaker.enqueue(sentence)
+        if sentence.strip() and not sentence.lstrip().startswith("```visual"):
+            self._awaiting.append([sentence, ""])
+            self.speaker.enqueue(sentence)
+        elif self._awaiting:                         # nothing to read out: it appears after the sentence before it
+            self._awaiting[-1][1] += sentence
+        elif self._now is not None:
+            said, silent, seconds, start = self._now
+            self._now = (said, silent + sentence, seconds, start)
+        else:
+            self._shown += sentence
+            self._reply.set_text(self._shown)
 
     def finish_reply(self, payload: dict) -> None:
         """The complete answer arrived. What remains to be spoken is spoken; then the follow-ups appear."""
-        if self._reply is None:
+        if self._reply is None or self._done_payload is not None:
             return
         self._done_payload = payload
         if self._speaking_reply:
-            if self._buffer:
-                tail, self._buffer = self._buffer, ""
+            tail, self._buffer = self._buffer, ""
+            if tail:
                 self._speak(tail)
-            if self._awaiting:
+            if self._awaiting or self.speaker.speaking:
                 self.set_status("Speaking...")
                 return
-        self._finalize()
+        self._end_turn()
 
-    def _finalize(self) -> None:
+    @property
+    def _only_speaking(self) -> bool:
+        """The answer is complete; only the voice is still busy with it."""
+        return self._reply is not None and self._done_payload is not None
+
+    def interrupt_voice(self) -> None:
+        """Another question is about to be asked: do not finish reading the last answer."""
+        if self._only_speaking:
+            self._end_turn()
+
+    def _end_turn(self) -> None:
+        """Ready for the next question. An answer that is complete is shown whole, with what follows it."""
         reply, payload = self._reply, self._done_payload
-        if reply is None or payload is None:
-            return
-        text = payload.get("text") or self._full
-        reply.set_text(text)                           # the stored, complete text replaces the progressive one
-        exp = payload.get("explanation") or {}
-        reply.finish(exp.get("follow_up_questions", []), exp.get("known_concepts_used", []), exp.get("unknown_concepts_explained", []))
-        self._reply, self._done_payload, self._speaking_reply = None, None, False
+        self._abort_reply()
+        if reply is not None and payload is not None:
+            reply.set_text(payload.get("text") or self._full)   # the stored, complete text replaces the progressive one
+            exp = payload.get("explanation") or {}
+            reply.show_level((exp.get("style") or {}).get("level", ""))
+            reply.finish(exp.get("follow_up_questions", []), exp.get("known_concepts_used", []), exp.get("unknown_concepts_explained", []))
+            self._scroll_down()
         self.set_status("")
         self.set_busy(False)
-        self._scroll_down()
 
     def stop_reply(self) -> None:
         """The reader pressed Stop: keep what is on screen, stop the voice, and be ready for the next question."""
-        reply = self._reply
-        if reply is not None:
-            text = self._shown or self._full
-            reply.set_text((text + "\n\n" if text else "") + "_(stopped)_")
-        if self.speaker is not None and self._speaking_reply:
-            self.speaker.stop()
-        self._reply, self._buffer, self._awaiting, self._done_payload, self._speaking_reply = None, "", [], None, False
-        self.set_status("")
-        self.set_busy(False)
+        if self._reply is not None and not self._only_speaking:
+            self._reply.set_text((self._full + "\n\n" if self._full else "") + "_(stopped)_")
+        self._end_turn()
 
     def fail_reply(self, message: str) -> None:
-        reply = self._reply
-        if reply is not None:
-            shown = self._shown or ""
-            reply.set_text((shown + "\n\n" if shown else "") + f"⚠ {message}")
-        self._abort_reply()
-        self.set_status("")
-        self.set_busy(False)
+        if self._reply is not None:
+            self._reply.set_text((self._full + "\n\n" if self._full else "") + f"Error: {message}")
+        self._end_turn()
 
     def _abort_reply(self) -> None:
         if self.speaker is not None and self._speaking_reply:
             self.speaker.stop()
         self._reply = None
-        self._buffer, self._awaiting, self._done_payload, self._speaking_reply = "", [], None, False
+        self._reveal_timer.stop()
+        self._buffer, self._awaiting, self._shown, self._now = "", [], "", None
+        self._done_payload, self._speaking_reply = None, False
 
-    # ---- speech keeps the text in step
-    def _on_sentence_started(self, sentence: str) -> None:
-        if self._reply is None or not self._speaking_reply or not self._awaiting:
+    # ---- the text follows the voice
+    def _on_sentence_started(self, sentence: str, seconds: float, delay: float) -> None:
+        if not self._speaking_reply or not self._awaiting or self._awaiting[0][0].strip() != sentence.strip():
+            return                                          # a late word from a reply that was stopped
+        self._pass_sentence()
+        said, silent = self._awaiting.pop(0)
+        self._now = (said, silent, seconds, time.monotonic() + delay)
+        self._reveal_timer.start()
+        self._reveal()
+
+    def _reveal(self) -> None:
+        """Show the words the voice has reached."""
+        if self._reply is None or self._now is None:
+            self._reveal_timer.stop()
             return
-        shown = self._awaiting.pop(0)
-        self._shown += shown
-        self._reply.set_text(self._shown)
-        self._scroll_down()
+        said, _, seconds, start = self._now
+        passed = time.monotonic() - start
+        if passed >= seconds:
+            self._pass_sentence()
+        text = self._shown + (spoken_so_far(said, passed / seconds) if self._now is not None else "")
+        if text != self._reply.text:
+            self._reply.set_text(text)
+            self._scroll_down()
+
+    def _pass_sentence(self) -> None:
+        """The voice is through with its sentence: all of it is on screen from now on."""
+        if self._now is not None:
+            self._shown += self._now[0] + self._now[1]
+            self._now = None
 
     def _on_speaker_idle(self) -> None:
-        if self._speaking_reply and self._done_payload is not None and not self._awaiting:
-            self._finalize()
+        if self._speaking_reply and not self._awaiting:
+            self._pass_sentence()
+            self._reveal_timer.stop()
+            if self._only_speaking:
+                self._end_turn()
+            elif self._reply is not None:
+                self._reply.set_text(self._shown)
 
     def _on_speaker_unavailable(self, why: str) -> None:
         """No voice: show the rest at once, and say so."""
@@ -440,25 +728,26 @@ class ChatPanel(QWidget):
         self.speaker_button.blockSignals(False)
         self.speaker_button.setToolTip(f"Speech is not available on this computer ({why})")
         self.speaker_button.setEnabled(False)
-        self._reveal_everything()
+        self._go_silent()
 
     def _on_speaker_toggled(self, on: bool) -> None:
         self.speaker_toggled.emit(on)
         if not on:
             if self.speaker is not None:
                 self.speaker.stop()
-            self._reveal_everything()
+            self._go_silent()
 
-    def _reveal_everything(self) -> None:
-        """Speaker turned off (or broke) mid-reply: stop reading and show what is waiting."""
+    def _go_silent(self) -> None:
+        """Speaker turned off (or broke) mid-reply: show what is waiting, and carry on without the voice."""
         if self._reply is None or not self._speaking_reply:
             return
         self._speaking_reply = False
-        self._shown += "".join(self._awaiting) + self._buffer
-        self._awaiting, self._buffer = [], ""
-        self._reply.set_text(self._shown)
-        if self._done_payload is not None:
-            self._finalize()
+        self._reveal_timer.stop()
+        self._awaiting, self._buffer, self._now = [], "", None
+        if self._only_speaking:
+            self._end_turn()
+        else:
+            self._reply.set_text(self._full)
 
     # ------------------------------------------------------------------ input
     def set_busy(self, busy: bool) -> None:
@@ -486,15 +775,18 @@ class ChatPanel(QWidget):
 
     def _send(self) -> None:
         self._autosend_timer.stop()
-        if self._busy:
+        if self._busy and not self._only_speaking:
             return
         text = self.input.toPlainText().strip()
+        if not text and self._image is not None and self.input.isEnabled():
+            text = "What does this picture show?"
         if not text:
             return
         self.input.clear()
-        self.send_requested.emit(text)
+        self._send_text(text)
 
     def _send_text(self, text: str) -> None:
+        self.interrupt_voice()
         if not self._busy:
             self.send_requested.emit(text)
 
@@ -516,7 +808,8 @@ class ChatPanel(QWidget):
         self.mic_button.blockSignals(True)
         self.mic_button.setChecked(on)
         self.mic_button.blockSignals(False)
-        self.mic_button.setText("🔴" if on else "🎤")
+        self.mic_button.setIcon(icon("stop", ALERT) if on else icon("mic"))
+        self.mic_button.setProperty("listening", on)
 
     # ------------------------------------------------------------------ notes
     def set_notes(self, notes: List[dict]) -> None:
@@ -526,17 +819,17 @@ class ChatPanel(QWidget):
                 item.widget().deleteLater()
         if not notes:
             self.notes_layout.addWidget(_label("No notes yet. Write one above, save a reply with “Save to notes”, "
-                                               "or summarize the session.", "color: #999; padding: 12px;"))
+                                               "or summarize the session.", "padding: 12px;", muted=True))
         for n in notes:
             self.notes_layout.addWidget(self._note_card(n))
-        self.notes_button.setText(f"📝 Notes ({len(notes)})" if notes else "📝 Notes")
+        self.notes_button.setText(f"Notes ({len(notes)})" if notes else "Notes")
 
     def _note_card(self, n: dict) -> QFrame:
         card = QFrame()
-        card.setStyleSheet("QFrame { background: #fffbe6; border-radius: 6px; }" if n["kind"] == "note"
-                           else "QFrame { background: #e9f7ef; border-radius: 6px; }")
+        card.setObjectName("noteCard")
+        card.setProperty("kind", n["kind"])
         box = QVBoxLayout(card)
-        box.addWidget(_label("Summary" if n["kind"] == "summary" else "Note", "color: #777; font-size: 8pt; font-weight: bold;"))
+        box.addWidget(_label("Summary" if n["kind"] == "summary" else "Note", "font-size: 8pt; font-weight: bold;", muted=True))
         box.addWidget(_label(n["text"], markdown=True))
         row = QHBoxLayout()
         edit, delete = QToolButton(), QToolButton()

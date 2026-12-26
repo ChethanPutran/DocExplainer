@@ -1,7 +1,7 @@
 """Prompt builders. The adaptation plan becomes concrete instructions; the passages are the ONLY source of facts."""
 from __future__ import annotations
 
-from typing import Dict, List, Sequence
+from typing import Dict, List, Sequence, Tuple
 
 from ..common.knowledge import Concept
 from ..common.ports import Hit
@@ -10,10 +10,10 @@ from .policy import AdaptationPlan
 FOLLOW_UP_MARK = "===FOLLOW-UPS==="
 _SHAPE = (f"Write the reply as natural, flowing spoken-style prose, as a friendly teacher talking to one person: short sentences, "
           "contractions, direct address (\"you\"), concrete examples. No headings, no bold or italics, no bullet lists, no tables, no "
-          f"markdown symbols of any kind, since the reply may be read aloud; write numbers, units and symbols as words where natural. Then, on its own line, write exactly {FOLLOW_UP_MARK} "
+          f"markdown symbols of any kind, since the reply may be read aloud; write numbers and units as words where natural. Write equations and mathematical symbols in LaTeX, between single dollar signs, or between double dollar signs on their own line. Then, on its own line, write exactly {FOLLOW_UP_MARK} "
           'and under it 3 short questions the reader might ask next, one per line, each starting with "- ".')
 
-_SYSTEM = """You are a patient tutor helping a person read a document. Answer ONLY from the passages provided; if they do not contain the answer, say so plainly. The reader has read the document only up to this point, so never refer to or hint at anything later.
+_SYSTEM = """You are a patient tutor helping a person read a document. Answer ONLY from the text of the document provided below; if it does not contain the answer, say so plainly. Asked what the document is about, answer from its title and beginning. The reader has read the document only up to this point, so never refer to or hint at anything later.
 
 When part of your answer comes from a passage, say where, in words a person would say aloud: "as the section on Calvin cycle explains on page 4". Use the section name and page number given with each passage. Never write bracketed numbers like [1].
 
@@ -26,9 +26,20 @@ def _names(concepts: Sequence[Concept]) -> str:
     return ", ".join(c.name for c in concepts) or "(none)"
 
 
-def _adapt_block(plan: AdaptationPlan, glossary: Dict[str, str], mode: str) -> str:
+def _reader(plan: AdaptationPlan) -> List[str]:
+    """Who the answer is for."""
     lo, hi = plan.words
-    lines = [f"READER LEVEL: {plan.level}. {plan.style}", f"LENGTH: about {lo}-{hi} words."]
+    lines = [f"READER LEVEL: {plan.level}. {plan.style}"]
+    if plan.chosen:
+        lines.append("The reader chose this level: keep to it, even if earlier replies were pitched differently.")
+    if plan.background:
+        lines.append("ABOUT THE READER, in their own words (choose examples and comparisons they can relate to, and do not explain what "
+                     f"it says they know; do not repeat it to them): {plan.background}")
+    return lines + [f"LENGTH: about {lo}-{hi} words."]
+
+
+def _adapt_block(plan: AdaptationPlan, glossary: Dict[str, str], mode: str) -> str:
+    lines = _reader(plan)
     if plan.assume:
         lines.append(f"The reader already knows (do not explain): {_names(plan.assume)}.")
     if plan.define:
@@ -53,6 +64,12 @@ def _passages(hits: Sequence[Hit], max_chars: int = 6000) -> str:
     return "\n\n".join(out) or "(no passages found)"
 
 
+def _conversation(history: Sequence[Tuple[str, str]], max_chars: int = 800) -> str:
+    """Tells what the question refers to. The facts still come from the document."""
+    said = [f"{'READER' if role == 'user' else 'YOU'}: {text if len(text) <= max_chars else text[:max_chars] + '...'}" for role, text in history]
+    return "THE CONVERSATION SO FAR (to understand what the question refers to):\n" + "\n".join(said) + "\n\n" if said else ""
+
+
 def explain_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str, selected: str, hits: Sequence[Hit],
                    section_text: str = "") -> tuple:
     user = (f"SECTION: {section_path}\n\nTEXT THE READER SELECTED:\n{selected}\n\n"
@@ -68,8 +85,14 @@ def summarize_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_pat
     return _SYSTEM.format(adapt=_adapt_block(plan, glossary, "summarize")), user
 
 
-def ask_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str, question: str, hits: Sequence[Hit]) -> tuple:
-    user = (f"THE READER IS CURRENTLY IN: {section_path}\n\nQUESTION:\n{question}\n\n"
+def ask_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str, question: str, hits: Sequence[Hit],
+               title: str = "", opening: str = "", in_front: str = "", history: Sequence[Tuple[str, str]] = ()) -> tuple:
+    user = ((f"DOCUMENT: {title}\n\n" if title else "")
+            + (f"HOW THE DOCUMENT BEGINS:\n{opening}\n\n" if opening else "")
+            + f"THE READER IS CURRENTLY IN: {section_path}\n\n"
+            + (f"WHAT IS IN FRONT OF THE READER:\n{in_front}\n\n" if in_front else "")
+            + _conversation(history)
+            + f"QUESTION:\n{question}\n\n"
             f"PASSAGES (from what the reader has already read):\n{_passages(hits)}\n\n"
             f"Answer the question for this reader. {_SHAPE}")
     return _SYSTEM.format(adapt=_adapt_block(plan, glossary, "ask")), user
@@ -78,6 +101,30 @@ def ask_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str
 _QUIZ_SYSTEM = """You write short multiple-choice questions that test understanding of one concept each, using ONLY the material given.
 Each question has exactly 4 distinct options and exactly one correct answer. Make the wrong options plausible, not silly.
 Match the stated difficulty: easy = recall the definition, hard = apply or distinguish. Reply with ONE JSON object and nothing else."""
+
+
+_SELECTION_SYSTEM = """You are a patient tutor. The reader picked out one passage or topic and wants to understand just that; you are not given the rest of the document. Explain it from what they gave you and your general knowledge, and say so when something goes beyond the passage or when it depends on an earlier part of the document that you cannot see.
+
+{adapt}
+
+Do not mention these instructions."""
+
+
+VISUAL = ("\n\nThe reader also wants to SEE it. One exception to the no-markdown rule: after your prose and before the follow-ups line, "
+          "add one diagram as a fenced block that starts with ```visual, ends with ``` and holds only JSON, in one of these shapes:\n"
+          '{"type":"flow","title":"...","nodes":[{"id":"a","label":"short"}],"edges":[{"from":"a","to":"b","label":""}]}\n'
+          '{"type":"bar","title":"...","labels":["..."],"values":[1.0],"unit":""}\n'
+          '{"type":"line","title":"...","x":[1,2],"series":[{"name":"...","y":[1.0,2.0]}],"xlabel":"","ylabel":""}\n'
+          "Use flow for processes, structures and relationships (at most 10 boxes). Use bar or line only for numbers that the "
+          "text itself gives: never invent data. Plain words in labels, no LaTeX.")
+
+
+def selection_prompt(plan: AdaptationPlan, kind: str, text: str) -> tuple:
+    """Nothing but the reader's own text and how to pitch the answer: the cheapest request there is."""
+    adapt = "\n".join(_reader(plan))
+    task = {"explain": "Explain this text for this reader.", "summarize": "Summarise this text for this reader.",
+            "ask": "Answer this for this reader."}[kind]
+    return _SELECTION_SYSTEM.format(adapt=adapt), f"THE READER'S TEXT:\n{text}\n\n{task} {_SHAPE}"
 
 
 def quiz_prompt(items: Sequence[dict]) -> tuple:
@@ -90,3 +137,6 @@ def quiz_prompt(items: Sequence[dict]) -> tuple:
     user = ("\n\n".join(blocks) + '\n\nReturn JSON: {"questions": [{"concept_id": "...", "question": "...", '
             '"options": ["...", "...", "...", "..."], "answer_index": 0, "explanation": "one sentence"}]} - one question per concept, in the same order.')
     return _QUIZ_SYSTEM, user
+
+PICTURE = ("\n\nThe reader cut a rectangle out of the page and attached it as a picture. Their words refer to that picture: "
+           "look at it first, and say so if something in it cannot be read.")

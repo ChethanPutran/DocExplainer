@@ -3,10 +3,18 @@ the packaged defaults and ``DOC_EXPLAINER_UI_*`` environment variables) that is 
 model and the knowledge graph belong to the server (``llm_config.yaml`` / ``backend_config.yaml``)."""
 from __future__ import annotations
 
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QMessageBox, QPushButton, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
+from typing import Optional
 
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtCore import Qt
+
+from ..utils.background import Background
+from ..widgets.common.model_table import ModelTable, price
+from ..widgets.voice.audio_devices import microphones
+from ..widgets.voice.piper_engine import installed_voices
 from doc_explainer_ui.config import UIConfig
+
+LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
 
 def _page(*rows) -> QWidget:
@@ -26,12 +34,181 @@ def _spin(lo, hi, value, cls=QSpinBox, **kw):
     return w
 
 
+class ModelPage(QWidget):
+    """The server's language model. Applied at once by its own button (the server tries it first), not by Save."""
+
+    def __init__(self, client, parent=None):
+        super().__init__(parent)
+        self.client, self._bg, self._providers, self._chosen = client, Background(), {}, ("", "")
+        self.provider = QComboBox()
+        self.model = QComboBox()
+        self.model.setEditable(True)
+        self.model.setMinimumContentsLength(28)
+        self.vision = QComboBox()
+        self.vision.setEditable(True)
+        self.vision.setMinimumContentsLength(28)
+        self.vision.setToolTip("Answers questions about a picture cut out with Snip. It must be able to read images.")
+        self.reasoning = QComboBox()
+        self.reasoning.setToolTip("How long the model thinks before it answers. More thinking costs more output tokens and time.")
+        self.key = QLabel()
+        self.key.setWordWrap(True)
+        self.status = QLabel("Asking the server...")
+        self.status.setWordWrap(True)
+        self.load_button = QPushButton("Reload model list")
+        self.apply_button = QPushButton("Test and apply")
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.load_button)
+        row.addWidget(self.apply_button)
+        row.addStretch()
+        buttons = QWidget()
+        buttons.setLayout(row)
+        choices = _page(("Provider", self.provider), ("Model", self.model), ("Reasoning", self.reasoning),
+                        ("Model for pictures", self.vision), ("API key", self.key), ("", buttons), ("", self.status))
+        QVBoxLayout(self).addWidget(choices)
+        self.table = ModelTable()
+        self.table.text_model_chosen.connect(self.model.setEditText)
+        self.table.vision_model_chosen.connect(self.vision.setEditText)
+        self.layout().addWidget(self.table, 1)
+        self._prices = {}
+        self.apply_button.setEnabled(False)
+        self.load_button.setEnabled(False)
+        self.provider.currentTextChanged.connect(self._on_provider)
+        self.model.currentTextChanged.connect(lambda _: self._offer_levels())
+        self.load_button.clicked.connect(self._reload)
+        self.apply_button.clicked.connect(self._apply)
+        self._reload()
+
+    def _reload(self) -> None:
+        if self._providers:
+            self._load_models()
+        else:                                            # the server has not been asked successfully yet
+            self.status.setText("Asking the server...")
+            self.load_button.setEnabled(False)
+            self._run(lambda: self.client.get_llm(), self._show)
+
+    def _run(self, call, done) -> None:
+        def failed(error):
+            self.status.setText(getattr(error, "message", None) or str(error))
+            self.apply_button.setEnabled(bool(self._providers))
+            self.load_button.setEnabled(True)
+            if not self._providers:
+                self.status.setText(f"The providers come from the server, which did not answer. Start the "
+                                    f"backend service, then press Reload.\n{self.status.text()}")
+
+        self._bg.run(lambda emit, cancel: call(), on_done=done, on_error=failed)
+
+    def _show(self, info) -> None:
+        self._providers = {p.name: p for p in info.providers}
+        self.provider.blockSignals(True)
+        self.provider.clear()
+        self.provider.addItems(list(self._providers))
+        self.provider.setCurrentText(info.provider)
+        self.provider.blockSignals(False)
+        self._chosen = (info.provider, info.model)
+        self._on_provider(info.provider)
+        self.model.setEditText(info.model)
+        self._offer_levels(getattr(info, "reasoning_level", None))
+        p = self._providers.get(info.provider)
+        seeing = getattr(info, "vision_model", "")
+        if seeing and seeing not in (info.model, getattr(p, "default_vision_model", "")):
+            self.vision.setEditText(seeing)
+        note = f"In use: {info.provider} / {info.model}"
+        if info.env_override:
+            note += f"\n{', '.join(info.env_override)} is set on the server and wins again after it restarts."
+        self.status.setText(note)
+
+    def _on_provider(self, name: str) -> None:
+        p = self._providers.get(name)
+        if p is None:
+            return
+        self.model.clear()
+        self.model.addItem(p.default_model)
+        self.table.set_models([])
+        self.vision.clear()
+        self.vision.addItem("")
+        self.vision.lineEdit().setPlaceholderText(
+            f"Default: {getattr(p, 'default_vision_model', '') or 'the model above'}")
+        self.key.setText("Not needed" if not p.key_env else f"{p.key_env} is set" if p.key_set else
+                         f"Missing: add {p.key_env} to the server's .env, then restart the server")
+        self.apply_button.setEnabled(p.key_set)
+        self.load_button.setEnabled(True)
+        if p.key_set:
+            self._load_models()                      # fill the dropdown without being asked
+
+    def _offer_levels(self, chosen: Optional[str] = None) -> None:
+        """The reasoning levels the chosen model takes, keeping the choice if it is one of them."""
+        chosen = chosen or self.reasoning.currentData()
+        listed = self._prices.get(self.provider.currentText(), {}).get(self.model.currentText().strip())
+        levels = getattr(listed, "reasoning_levels", None)
+        if levels is None:                               # not known: offer them all; "Test and apply" finds out
+            levels = LEVELS
+        self.reasoning.clear()
+        self.reasoning.addItem("The model's own way" if levels else "This model does not reason", None)
+        for level in levels:
+            self.reasoning.addItem(level.capitalize(), level)
+        if listed is None and chosen and chosen not in levels:
+            self.reasoning.addItem(chosen.capitalize(), chosen)
+        self.reasoning.setCurrentIndex(max(0, self.reasoning.findData(chosen)))
+        self.reasoning.setEnabled(bool(levels))
+
+    def _cost(self, provider: str, model: str) -> str:
+        m = self._prices.get(provider, {}).get(model)
+        if m is None or m.input_price is None or m.output_price is None:
+            return ""
+        return f"  ({price(m.input_price)} in, {price(m.output_price)} out for a million tokens)"
+
+    def _load_models(self) -> None:
+        name = self.provider.currentText()
+        self.status.setText("Getting the list of models...")
+
+        def done(models):
+            if name != self.provider.currentText():          # another provider was picked meanwhile
+                return
+            self.table.set_models(models)
+            self._prices[name] = {m.id: m for m in models}
+            if not models:
+                self.status.setText("This provider has no list to fetch. Type the model name.")
+                return
+            current, level = self.model.currentText(), self.reasoning.currentData()
+            if self._chosen[0] == name:
+                current = self._chosen[1]
+            self.model.clear()
+            self.model.addItems([m.id for m in models])
+            self.model.setEditText(current)
+            self._offer_levels(level)
+            seeing = self.vision.currentText()
+            self.vision.clear()
+            self.vision.addItems(["", *(m.id for m in models if m.vision is not False)])
+            self.vision.setEditText(seeing)
+            self.status.setText(f"In use: {' / '.join(self._chosen)}{self._cost(*self._chosen)}\n"
+                                f"{len(models)} models listed. Pick one, then Test and apply.")
+
+        self._run(lambda: self.client.llm_models(name), done)
+
+    def _apply(self) -> None:
+        name, model = self.provider.currentText(), self.model.currentText().strip()
+        seeing = self.vision.currentText().strip()
+        extra = {"vision_model": seeing} if seeing else {}
+        if self.reasoning.currentData():
+            extra["reasoning_level"] = self.reasoning.currentData()
+        self.status.setText("Testing the model...")
+        self.apply_button.setEnabled(False)
+
+        def done(info):
+            self._show(info)
+            self.status.setText("The model answered. " + self.status.text())
+
+        self._run(lambda: self.client.set_llm(name, model or None, **extra), done)
+
+
 class SettingsWindow(QDialog):
-    def __init__(self, config: UIConfig, theme_manager, parent=None):
+    def __init__(self, config: UIConfig, theme_manager, parent=None, client=None):
         super().__init__(parent)
         self.config, self.theme_manager = config, theme_manager
         self.setWindowTitle("Settings")
         self.setMinimumSize(520, 420)
+        self.resize(900, 720)
         c = config
 
         self.theme = QComboBox()
@@ -42,11 +219,19 @@ class SettingsWindow(QDialog):
         self.sidebar_visible.setChecked(c.sidebar.visible)
         self.default_zoom = _spin(0.25, 5.0, c.documents.default_zoom, QDoubleSpinBox, setSingleStep=0.1)
         self.max_recent = _spin(0, 100, c.documents.max_recent_files)
-        self.open_last = QCheckBox("Reopen the last documents on start-up")
+        self.open_last = QCheckBox("Reopen the documents that were open")
         self.open_last.setChecked(c.startup.open_last_docs)
 
         self.voice_enabled = QCheckBox("Enable voice input")
         self.voice_enabled.setChecked(c.voice.enabled)
+        self.microphone = QComboBox()
+        self.microphone.addItem("Automatic (follows a Bluetooth headset)", "auto")
+        self.microphone.addItem("The system's choice", "default")
+        for device in microphones():
+            self.microphone.addItem(device.name, device.id)
+        if self.microphone.findData(c.voice.input_device) < 0:
+            self.microphone.addItem("The one chosen before (not connected)", c.voice.input_device)
+        self.microphone.setCurrentIndex(self.microphone.findData(c.voice.input_device))
         self.whisper = QComboBox()
         self.whisper.addItems(sorted({"tiny", "base", "small", "medium", c.voice.whisper_model}))
         self.whisper.setCurrentText(c.voice.whisper_model)
@@ -56,6 +241,14 @@ class SettingsWindow(QDialog):
         self.idle_unload.setSuffix(" s  (0 = keep it)")
         self.tts_enabled = QCheckBox("Read answers aloud")
         self.tts_enabled.setChecked(c.voice.output_enabled)
+        self.tts_voice = QComboBox()
+        voices = installed_voices(c.voice.piper_voices_dir)
+        for name in sorted({*voices, c.voice.piper_voice}):
+            self.tts_voice.addItem(f"Piper: {name}" + ("" if name in voices else " (not installed)"), ("piper", name))
+        self.tts_voice.addItem("System voice (eSpeak on Linux)", ("system", c.voice.piper_voice))
+        self.tts_voice.setCurrentIndex(self.tts_voice.count() - 1 if c.voice.output_engine == "system"
+                                       else self.tts_voice.findText(f"Piper: {c.voice.piper_voice}", Qt.MatchFlag.MatchStartsWith))
+        self.tts_voice.setToolTip(f"More Piper voices: put their .onnx and .onnx.json files in {c.voice.piper_voices_dir}")
         self.tts_rate = _spin(50, 400, c.voice.output_rate)
         self.tts_volume = _spin(0.0, 1.0, c.voice.output_volume, QDoubleSpinBox, setSingleStep=0.1)
 
@@ -63,6 +256,14 @@ class SettingsWindow(QDialog):
         for value, text in (("always", "Always build it"), ("ask", "Ask me for each new file"), ("never", "Never build it")):
             self.graph_mode.addItem(text, value)
         self.graph_mode.setCurrentIndex(max(0, self.graph_mode.findData(c.knowledge.build_graph)))
+        self.index_mode = QComboBox()
+        for value, text in (("ask", "Ask me for each new document"), ("as_read", "A few pages at a time, as I read"),
+                            ("interactive", "Interactive: unlock a PDF page by page"), ("all", "The whole document at once")):
+            self.index_mode.addItem(text, value)
+        self.index_mode.setCurrentIndex(max(0, self.index_mode.findData(c.indexing.mode)))
+        self.pages_step = QSpinBox()
+        self.pages_step.setRange(1, 500)
+        self.pages_step.setValue(c.indexing.pages_step)
         note = QLabel("The knowledge graph maps the concepts in a document. It powers explanations pitched to what you know,\n"
                       "quizzes, and tracking of what you have learned. Without it you can still read the document and ask\n"
                       "questions. Building takes minutes and uses the language model.\n\n"
@@ -82,15 +283,23 @@ class SettingsWindow(QDialog):
         tabs = QTabWidget()
         tabs.addTab(_page(("Theme", self.theme), ("Font size", self.font_size), ("", self.sidebar_visible),
                           ("Default zoom", self.default_zoom), ("Recent files", self.max_recent), ("", self.open_last)), "General")
-        tabs.addTab(_page(("", self.voice_enabled), ("Speech model", self.whisper), ("", self.preload),
+        tabs.addTab(_page(("", self.voice_enabled), ("Microphone", self.microphone), ("Speech model", self.whisper), ("", self.preload),
                           ("Unload when idle", self.idle_unload), ("", self.tts_enabled),
-                          ("Speech rate", self.tts_rate), ("Volume", self.tts_volume)), "Voice")
-        tabs.addTab(_page(("Knowledge graph", self.graph_mode), ("", note)), "Learning")
+                          ("Speaking voice", self.tts_voice), ("Speech rate", self.tts_rate), ("Volume", self.tts_volume)), "Voice")
+        tabs.addTab(_page(("Process PDFs and slides", self.index_mode), ("Pages at a time", self.pages_step),
+                          ("Knowledge graph", self.graph_mode), ("", note)), "Learning")
         tabs.addTab(_page(("Server URL", self.server_url), ("Protocol", self.protocol), ("Timeout (s)", self.timeout),
                           ("User id", self.user_id),
-                          ("", QLabel("The language model and knowledge graph are set on the server\n"
-                                      "(llm_config.yaml, backend_config.yaml, or DOC_EXPLAINER_* variables).\n"
+                          ("", QLabel("The language model is under the Model tab. Other server settings are in\n"
+                                      "backend_config.yaml or DOC_EXPLAINER_* variables.\n"
                                       "Server changes apply after restarting the UI."))), "Server")
+        if client is not None:
+            scroll = QScrollArea()                       # a low window scrolls; it must not squeeze the buttons flat
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(ModelPage(client))
+            for w in (scroll.viewport(), scroll.widget()):
+                w.setAutoFillBackground(False)           # (or it is grey on every theme)
+            tabs.addTab(scroll, "Model")
         buttons = QHBoxLayout()
         buttons.addStretch()
         for text, slot in (("Reset to defaults", self._reset), ("Cancel", self.reject), ("Save", self._save)):
@@ -112,7 +321,13 @@ class SettingsWindow(QDialog):
         c.voice.preload_model, c.voice.model_idle_unload_s = self.preload.isChecked(), float(self.idle_unload.value())
         c.voice.output_enabled, c.voice.output_rate = self.tts_enabled.isChecked(), self.tts_rate.value()
         c.voice.output_volume = self.tts_volume.value()
+        c.voice.input_device = self.microphone.currentData()
+        engine, name = self.tts_voice.currentData()
+        if engine == "system" or c.voice.output_engine == "system":         # ("auto" in the file stays)
+            c.voice.output_engine = engine
+        c.voice.piper_voice = name
         c.knowledge.build_graph = self.graph_mode.currentData()
+        c.indexing.mode, c.indexing.pages_step = self.index_mode.currentData(), self.pages_step.value()
         c.server.url, c.server.protocol = self.server_url.text().strip(), self.protocol.currentText()
         c.server.timeout_s, c.server.user_id = float(self.timeout.value()), self.user_id.text().strip()
 

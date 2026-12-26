@@ -14,11 +14,14 @@ from .layered import CONFIG_DIR, difference, known_keys_only, load_layered, pack
 _D = packaged_defaults("llm_config")["llm"]
 _PROVIDERS = lambda: copy.deepcopy(packaged_defaults("llm_config")["providers"])  # noqa: E731
 
+REASONING_LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+
 
 @dataclass
 class LLMConfig:
     provider: str = _D["provider"]
     model: Optional[str] = _D["model"]                     # None = the provider's default
+    vision_model: Optional[str] = _D["vision_model"]       # for pictures; None = the provider's, else ``model``
     base_url: Optional[str] = _D["base_url"]               # None = the provider's endpoint
     temperature: float = _D["temperature"]
     max_tokens: Optional[int] = _D["max_tokens"]
@@ -29,7 +32,8 @@ class LLMConfig:
     requests_per_minute: int = _D["requests_per_minute"]
     min_request_interval_seconds: Optional[float] = _D["min_request_interval_seconds"]
     rate_limit_retries: int = _D["rate_limit_retries"]
-    reasoning: bool = _D["reasoning"]
+    reasoning_level: Optional[str] = _D["reasoning_level"]  # None = the model's own way
+    reasoning: bool = _D["reasoning"]                       # not used any more
     ollama_base_url: str = _D["ollama_base_url"]
     providers: Dict[str, Dict[str, Any]] = field(default_factory=_PROVIDERS)
 
@@ -54,6 +58,10 @@ class LLMConfig:
         return self.model or self.profile.get("model") or ""
 
     @property
+    def resolved_vision_model(self) -> str:
+        return self.vision_model or self.profile.get("vision_model") or self.resolved_model
+
+    @property
     def resolved_base_url(self) -> Optional[str]:
         return self.base_url or self.profile.get("base_url")
 
@@ -62,6 +70,8 @@ class LLMConfig:
         provider = self.provider.lower()
         if provider == "airouter":
             return {"api_key": self.api_key, "base_url": self.resolved_base_url}
+        if provider == "openrouter" and self.resolved_base_url:
+            return {"base_url": self.resolved_base_url}
         if provider == "ollama":
             return {"base_url": self.ollama_base_url}
         return {}
@@ -71,6 +81,8 @@ class LLMConfig:
             raise ValueError(f"Unsupported LLM provider: {self.provider}. Supported providers: {sorted(self.providers)}")
         if not self.resolved_model:
             raise ValueError(f"No model for provider '{self.provider}': set llm.model or providers.{self.provider}.model.")
+        if self.reasoning_level is not None and self.reasoning_level not in REASONING_LEVELS:
+            raise ValueError(f"reasoning_level must be null or one of {', '.join(REASONING_LEVELS)}, not {self.reasoning_level!r}.")
         if self.temperature < 0:
             raise ValueError("LLM temperature must be >= 0.")
         if self.requests_per_minute <= 0:

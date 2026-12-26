@@ -1,5 +1,6 @@
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QLineEdit, QToolButton, QWidget
+from ...styles.icons import icon
 
 
 class FindBar(QWidget):
@@ -17,7 +18,7 @@ class FindBar(QWidget):
         self.result = QLabel("")
         self.prev_button, self.next_button, self.close_button = QToolButton(), QToolButton(), QToolButton()
         for b, text, tip in ((self.prev_button, "▲", "Previous (Shift+Enter)"), (self.next_button, "▼", "Next (Enter)"),
-                             (self.close_button, "✕", "Close (Esc)")):
+                             (self.close_button, "", "Close (Esc)")):
             b.setText(text)
             b.setToolTip(tip)
             b.setAutoRaise(True)
@@ -33,6 +34,7 @@ class FindBar(QWidget):
         self.case.toggled.connect(lambda: self._go(True))
         self.close_button.clicked.connect(self.close_bar)
         self.hide()
+        self.close_button.setIcon(icon("close"))
 
     def _enter(self):
         from PySide6.QtWidgets import QApplication

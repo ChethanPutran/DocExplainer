@@ -1,0 +1,470 @@
+"""A web page as the browser shows it (Qt WebEngine). The document is the cleaned copy that ``url_download`` saved; this
+shows the live page, or that copy without a connection. A link opens in the same tab: ``left_page`` at once, and
+``navigated`` when the reader stays on the new page. See docs/design/d05-web-pages.md.
+
+What the app wants to know about the page is asked with small scripts and kept, because their answers come later while
+the viewer interface answers at once.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+from typing import List, Optional
+
+import shiboken6
+from PySide6.QtCore import QPoint, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout
+
+from ..base.base_viewer import OutlineItem, _WheelZoom
+from .document_viewer import DocumentViewer
+from .highlights import COLOURS, Highlights
+from ...styles.icons import icon
+from ...utils.url_download import source_of
+
+logger = logging.getLogger(__name__)
+STAY_MS = 1500                      # a page only passed through is not fetched and processed
+ASK_MS = 150
+_profile = None
+
+
+def available() -> bool:
+    """Whether the browser engine works here (it is a large library, so it is loaded only for the first web page)."""
+    try:
+        from PySide6 import QtWebEngineWidgets  # noqa: F401
+        return True
+    except ImportError as e:
+        logger.warning("Web pages are shown in a simple form, because the browser engine is not available: %s", e)
+        return False
+
+
+# Runs in a world of its own: the page's scripts cannot see it. ``texts`` is the page's text with where each piece is.
+_SCRIPT = r"""
+(() => {
+  if (window.dx) return;
+  const clean = t => t.replace(/[\u200b\u00b6]/g, '').replace(/\s+/g, ' ').trim().replace(/\s*#$/, '');
+  const top = e => e.getBoundingClientRect().top + scrollY;
+  const texts = () => {
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {acceptNode: n =>
+      n.parentElement && n.parentElement.closest('script,style,noscript,template') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+    const nodes = []; let all = '';
+    while (walk.nextNode()) { nodes.push([all.length, walk.currentNode]); all += walk.currentNode.data; }
+    return {nodes, all};
+  };
+  const offset = (t, node, at) => {
+    const r = document.createRange(); r.setStart(node, at); r.collapse(true);
+    for (const [start, n] of t.nodes) {
+      if (n === node) return start + at;
+      if (r.comparePoint(n, 0) >= 0) return start;
+    }
+    return t.all.length;
+  };
+  const range = (t, from, to) => {
+    const r = document.createRange(); let begun = false;
+    for (const [start, n] of t.nodes) {
+      const end = start + n.data.length;
+      if (!begun && from < end) { r.setStart(n, from - start); begun = true; }
+      if (begun && to <= end) { r.setEnd(n, to - start); return r; }
+    }
+    return null;
+  };
+  const locate = (t, h) => {
+    let best = -1, score = -1;
+    for (let at = t.all.indexOf(h.text); h.text && at >= 0; at = t.all.indexOf(h.text, at + 1)) {
+      const before = h.before || ''; let same = 0;
+      while (same < before.length && before[before.length - 1 - same] === t.all[at - 1 - same]) same++;
+      if (same > score) { best = at; score = same; }
+    }
+    return best;
+  };
+  const headings = () => {
+    const main = document.querySelector('main, [role=main], article');
+    const all = [...document.querySelectorAll('h1,h2,h3,h4')].filter(h => h.getClientRects().length && clean(h.textContent));
+    const inside = main ? all.filter(h => main.contains(h)) : all;
+    return inside.length ? inside : all;
+  };
+  window.dx = {
+    ranges: [],
+    state() {
+      const s = getSelection(), has = s.rangeCount && !s.isCollapsed;
+      return JSON.stringify({y: scrollY, height: innerHeight,
+        selected: has ? s.getRangeAt(0).getBoundingClientRect().top + scrollY : null});
+    },
+    contents() {
+      return JSON.stringify({headings: headings().map(h => [clean(h.textContent), +h.tagName[1], Math.round(top(h))]),
+        text: document.body ? document.body.innerText : ''});
+    },
+    heading(title, y) {
+      const same = headings().filter(h => clean(h.textContent) === title);
+      if (!same.length) return false;
+      same.sort((a, b) => Math.abs(top(a) - y) - Math.abs(top(b) - y));
+      scrollTo({top: Math.max(0, top(same[0]) - 90), behavior: 'instant'});
+      return true;
+    },
+    go(y) { scrollTo({top: Math.max(0, y), behavior: 'instant'}); },
+    selection() {
+      const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return '';
+      const t = texts(), r = s.getRangeAt(0);
+      const start = offset(t, r.startContainer, r.startOffset), end = offset(t, r.endContainer, r.endOffset);
+      return JSON.stringify({start, end, text: t.all.slice(start, end), before: t.all.slice(Math.max(0, start - 40), start)});
+    },
+    paint(items, colours) {
+      const t = texts(), groups = {}; this.ranges = [];
+      items.forEach((h, i) => {
+        const at = locate(t, h), r = at < 0 ? null : range(t, at, at + h.text.length);
+        if (r) { this.ranges.push([i, r]); (groups[h.color] = groups[h.color] || []).push(r); }
+      });
+      if (!this.sheet) {
+        this.sheet = new CSSStyleSheet();
+        this.sheet.replaceSync(Object.entries(colours).map(([n, c]) => `::highlight(dx-${n}) {background-color: ${c}; color: black;}`).join('\n'));
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, this.sheet];
+      }
+      for (const n of Object.keys(colours)) {
+        if (groups[n]) CSS.highlights.set('dx-' + n, new Highlight(...groups[n])); else CSS.highlights.delete('dx-' + n);
+      }
+      return this.ranges.length;
+    },
+    at(x, y) {
+      for (const [i, r] of this.ranges)
+        for (const b of r.getClientRects()) if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) return i;
+      return -1;
+    }
+  };
+})();
+"""
+
+
+def _shared_profile():
+    """One private profile for all pages: nothing of it is written to disk."""
+    global _profile
+    if _profile is None:
+        from PySide6.QtWebEngineCore import QWebEngineProfile
+        _profile = QWebEngineProfile(QApplication.instance())             # without a name: off the record
+
+        def not_a_page(request):                                          # a PDF, a slide deck, ...: a document of its own
+            page = request.page()
+            request.cancel()
+            if page is not None and hasattr(page, "file_requested"):
+                page.file_requested.emit(request.url().toString())
+
+        _profile.downloadRequested.connect(not_a_page)
+    return _profile
+
+
+def _make_page(view):
+    from PySide6.QtWebEngineCore import QWebEnginePage
+
+    class Page(QWebEnginePage):
+        file_requested = Signal(str)
+        followed = False                 # the reader clicked a link here
+
+        def acceptNavigationRequest(self, url, kind, main_frame):
+            clicked = kind == QWebEnginePage.NavigationType.NavigationTypeLinkClicked
+            if clicked and url.scheme() in ("mailto", "tel"):
+                QDesktopServices.openUrl(url)
+                return False
+            self.followed = self.followed or (clicked and main_frame)
+            return not (clicked and main_frame and url.scheme() not in ("http", "https"))
+
+        def javaScriptConsoleMessage(self, *_):
+            pass                                                          # the site's own messages are not ours
+
+    page = Page(_shared_profile(), view)
+    page.permissionRequested.connect(lambda permission: permission.deny())
+    return page
+
+
+def _plain(url: QUrl) -> str:
+    """The address of the page itself: "#part" is a place in it."""
+    url = QUrl(url)
+    url.setFragment(None)
+    return url.toString()
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"\W+", "", text).lower()
+
+
+class WebViewer(Highlights, DocumentViewer):
+    left_page = Signal()                 # a link was followed (or Back): the page on screen is another one
+    navigated = Signal(str)              # ... and the reader stayed on it: its address
+    link_requested = Signal(str)         # a file, or a link meant for a new window
+
+    def __init__(self, parent=None, signals=None):
+        self._highlights: List[dict] = []
+        self._headings: List[list] = []
+        self._text = ""
+        self._y, self._height, self._selected_y = 0.0, 0.0, None
+        self._url = ""                   # the page on screen
+        self._loaded = self._offline = False
+        super().__init__(parent, signals)
+
+    # ------------------------------------------------------------------ the widget
+    def _setup_ui(self) -> None:
+        from PySide6.QtWebEngineCore import QWebEngineScript
+        from PySide6.QtWebEngineWidgets import QWebEngineView
+        self._world = QWebEngineScript.ScriptWorldId.ApplicationWorld.value
+
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(0)
+        self.web = QWebEngineView(self)
+        self.page = _make_page(self.web)
+        self.web.setPage(self.page)
+        bar = QHBoxLayout()
+        bar.setContentsMargins(4, 2, 4, 2)
+        self.back_button = self._button("back", "Back (Alt+Left)", self.web.back)
+        self.forward_button = self._button("forward", "Forward (Alt+Right)", self.web.forward)
+        self.reload_button = self._button("reload", "Load the page again", self.web.reload)
+        self.address = QLabel()
+        self.address.setProperty("muted", True)
+        self.address.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.address.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        browser = self._button("external", "Open this page in your browser", lambda: QDesktopServices.openUrl(QUrl(self._url)))
+        for w in (self.back_button, self.forward_button, self.reload_button):
+            bar.addWidget(w)
+        bar.addWidget(self.address, 1)
+        bar.addWidget(browser)
+        box.addLayout(bar)
+        box.addWidget(self.web, 1)
+        for keys, action in ((QKeySequence.StandardKey.Back, self.web.back), (QKeySequence.StandardKey.Forward, self.web.forward)):
+            QShortcut(QKeySequence(keys), self, action, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._attach_context_menu(self.web)
+        self._zoom_filter = _WheelZoom(self)
+
+        self._watch = QTimer(self)                                         # not every site reports a new selection
+        self._watch.timeout.connect(lambda: self.isVisible() and self._read_state())
+        self._watch.start(1000)
+        self._stay = self._timer(STAY_MS, lambda: self.navigated.emit(self._url))
+        self._ask_state = self._timer(ASK_MS, self._read_state)
+        self._ask_contents = self._timer(500, self._read_contents)
+        self.page.urlChanged.connect(self._on_url)
+        self.page.loadFinished.connect(self._on_loaded)
+        self.page.scrollPositionChanged.connect(lambda _: self._ask_state.isActive() or self._ask_state.start())
+        self.page.selectionChanged.connect(self._ask_state.start)
+        self.page.contentsSizeChanged.connect(lambda _: self._ask_contents.start())
+        self.page.file_requested.connect(self.link_requested)
+        self.page.newWindowRequested.connect(lambda request: self.link_requested.emit(request.requestedUrl().toString()))
+
+    def _button(self, name: str, tip: str, action) -> QToolButton:
+        button = QToolButton()
+        button.setIcon(icon(name))
+        button.setToolTip(tip)
+        button.setAccessibleName(tip)
+        button.setAutoRaise(True)
+        button.clicked.connect(lambda _=False: action())
+        return button
+
+    def _timer(self, ms: int, action) -> QTimer:
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+        timer.setInterval(ms)
+        timer.timeout.connect(action)
+        return timer
+
+    # ------------------------------------------------------------------ pages
+    def load(self, path: str) -> bool:
+        url = source_of(path)
+        if not url:
+            return False
+        self._url = _plain(QUrl(url))
+        self.set_copy(path)
+        self.page.load(QUrl(url))
+        return True
+
+    def set_copy(self, path: str) -> None:
+        """The saved copy of the page on screen: from now on that is the document."""
+        self.current_path = path
+        self._load_highlights(path)
+        self._repaint_highlights()
+
+    def clear(self) -> bool:
+        for timer in (self._watch, self._stay, self._ask_state, self._ask_contents):
+            timer.stop()
+        if self.page is not None:
+            page, self.page = self.page, None
+            shiboken6.delete(page)               # now, before the shared profile goes (with its signals: the view must hear of it)
+        self.current_path, self._headings, self._text = "", [], ""
+        return True
+
+    def url(self) -> str:
+        return self._url
+
+    def page_title(self) -> str:
+        return self.page.title() or self._url
+
+    def _on_url(self, url: QUrl) -> None:
+        """Also for sites that change the page with a script instead of loading a new one."""
+        if self.page is None:
+            return
+        self._show_address()
+        if url.scheme() not in ("http", "https") or _plain(url) == self._url:
+            return
+        redirected, self._url = not self._loaded and not self.page.followed, _plain(url)
+        self._show_address()
+        if redirected:                                                     # the first page only moved to another address
+            return
+        self._offline = False
+        self._headings, self._text, self._highlights, self._store = [], "", [], None
+        self._y, self._selected_y = 0.0, None
+        self.resume_at = None
+        self.left_page.emit()
+        self.pages_changed.emit()
+        self._ask_contents.start()
+        self._stay.start()
+
+    def _on_loaded(self, ok: bool) -> None:
+        if self.page is None:
+            return
+        if not ok and not self._loaded and not self._offline:
+            self._offline = True
+            self.page.load(QUrl.fromLocalFile(self.current_path))           # no connection: what was saved
+            return
+        self._loaded = True
+        surface = self.web.focusProxy()                                    # the widget that gets the wheel; made with the page
+        if surface is not None:
+            surface.installEventFilter(self._zoom_filter)
+        self.web.setZoomFactor(self.current_zoom)
+        self._show_address()
+        self._read_contents()
+        self._read_state()
+
+    def _show_address(self) -> None:
+        self.address.setText(f"Saved copy, the page could not be loaded: {self._url}" if self._offline else self._url)
+        self.address.setToolTip(self._url)
+        history = self.page.history()
+        self.back_button.setEnabled(history.canGoBack())
+        self.forward_button.setEnabled(history.canGoForward())
+
+    # ------------------------------------------------------------------ asking the page
+    def _run(self, call: str, then=None) -> None:
+        if self.page is None:                                              # closed
+            return
+
+        def answered(value):
+            try:
+                if then is not None:
+                    then(value)
+            except RuntimeError:                                           # the tab was closed meanwhile
+                pass
+        self.page.runJavaScript(f"{_SCRIPT}\nwindow.dx.{call}", self._world, answered)
+
+    def _read_state(self) -> None:
+        def got(value):
+            if not value:
+                return
+            state = json.loads(value)
+            before, self._y, self._height, self._selected_y = self.place(), state["y"], state["height"], state["selected"]
+            if self.place() != before:
+                self.moved.emit()
+        self._run("state()", got)
+
+    def _read_contents(self) -> None:
+        address = self._url
+
+        def got(value):
+            if not value or address != self._url:
+                return
+            found = json.loads(value)
+            changed, self._headings, self._text = found["headings"] != self._headings, found["headings"], found["text"]
+            if self._highlights:
+                self._repaint_highlights()
+            if changed:
+                self.pages_changed.emit()
+            if self.resume_at and self.go_to_place(self.resume_at):
+                self.resume_at = None
+        self._run("contents()", got)
+
+    # ------------------------------------------------------------------ contents and position
+    def outline(self) -> List[OutlineItem]:
+        return [OutlineItem(title, depth, (y,)) for title, depth, y in self._headings]
+
+    def place(self) -> tuple:
+        return (round(self._y + self._height / 4),)
+
+    def go_to_place(self, place: tuple) -> bool:
+        if not self._headings and not self._text:                          # not there yet
+            return False
+        self._run(f"go({float(place[0])} - innerHeight / 4)")
+        return True
+
+    def go_to_outline(self, item: OutlineItem) -> bool:
+        self._run(f"heading({json.dumps(item.title)}, {float(item.place[0])})")
+        return True
+
+    def go_to_section(self, page: int, title: str) -> bool:
+        wanted = _squash(title)
+        found = next((h for h in self._headings if _squash(h[0]) == wanted), None)
+        return found is not None and self.go_to_outline(OutlineItem(found[0], found[1], (found[2],)))
+
+    def section_at_position(self, sections) -> Optional[int]:
+        """The section of the selection, else of what is on screen. (Called from a worker: only reads what is kept.)"""
+        here = self._selected_y if self._selected_y is not None else self._y + self._height / 4
+        known = {_squash(title): sid for sid, title in reversed(list(sections))}
+        for title, _, y in reversed([h for h in self._headings if h[2] <= here + 5]):
+            if _squash(title) in known:
+                return known[_squash(title)]
+        return None
+
+    # ------------------------------------------------------------------ text, find, zoom, snip
+    def get_selected_text(self) -> str:
+        return self.page.selectedText() if self.page is not None else ""
+
+    def _edit_actions(self, menu) -> None:
+        copy = menu.addAction("Copy")
+        copy.setEnabled(self.page.hasSelection())
+        copy.triggered.connect(lambda: self.page.triggerAction(self.page.WebAction.Copy))
+        menu.addAction("Select all").triggered.connect(lambda: self.page.triggerAction(self.page.WebAction.SelectAll))
+
+    def find(self, text: str, forward: bool = True, case_sensitive: bool = False) -> bool:
+        flags = self.page.FindFlag(0)
+        if case_sensitive:
+            flags |= self.page.FindFlag.FindCaseSensitively
+        if not forward:
+            flags |= self.page.FindFlag.FindBackward
+        self.page.findText(text, flags)
+        return text in self._text if case_sensitive else text.lower() in self._text.lower()
+
+    def clear_find(self) -> None:
+        self.page.findText("")
+
+    def set_zoom(self, zoom: float) -> None:
+        self.current_zoom = zoom
+        self.web.setZoomFactor(zoom)
+        self._ask_contents.start()
+
+    def _snip_surface(self):
+        return self.web
+
+    # ------------------------------------------------------------------ highlights
+    def _repaint_highlights(self) -> None:
+        self._run(f"paint({json.dumps(self._highlights)}, {json.dumps(COLOURS)})")
+
+    def highlight_selection(self, colour: str = "yellow") -> None:
+        def got(value):
+            if not value:
+                return
+            new = json.loads(value)
+            keep = [h for h in self._highlights if h["end"] <= new["start"] or h["start"] >= new["end"]]     # repainting replaces
+            self._highlights = keep + [{**new, "color": colour}]
+            self._changed()
+        self._run("selection()", got)
+
+    def _show_menu(self, global_pos: QPoint, pos: QPoint) -> None:
+        def got(index):
+            self._under_mouse = int(index if index is not None else -1)
+            self._build_menu(pos).exec(global_pos)
+        zoom = self.web.zoomFactor()
+        self._run(f"at({pos.x() / zoom}, {pos.y() / zoom})", got)
+
+    def highlight_at(self, pos) -> int:
+        return getattr(self, "_under_mouse", -1)
+
+    def remove_highlight(self, index: int) -> None:
+        if 0 <= index < len(self._highlights):
+            del self._highlights[index]
+            self._changed()
+
+    def export_highlighted(self, path: str) -> None:
+        self.page.printToPdf(path)

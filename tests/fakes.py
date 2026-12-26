@@ -123,7 +123,7 @@ class Brain:
                                    "answer_index": 0, "explanation": "because"} for i in ids]}
         raise AssertionError("tutor prompts are streamed text now: use stream_text")
 
-    def stream_text(self, system, user):
+    def stream_text(self, system, user, image=None):
         """The tutor's reply, in small pieces, with the follow-up block after the marker."""
         self.calls.append((system, user))
         if self.stream_gate is not None:

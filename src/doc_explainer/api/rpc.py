@@ -14,7 +14,7 @@ from pydantic import BaseModel, ValidationError
 
 from .errors import ServiceError
 from .rest import authorize, current_user, get_service
-from .schemas import (
+from .schemas import (IndexParams, LlmBody, LlmModelsParams, 
     Ack, ChatParams, NoteEditParams, NoteIdParams, NoteParams, SessionCreateParams, SessionIdParams, SessionRenameParams,
     AnswerParams, AskParams, ConceptParams, ContextParams, DiagnosticParams, DocIdParams, ExplainParams, FeedbackParams,
     JobIdParams, KnowledgeParams, LearningPathParams, NoParams, PrerequisiteParams, ProgressParams, QuizParams, RecommendParams,
@@ -35,7 +35,11 @@ class RpcMethod:
 METHODS: Dict[str, RpcMethod] = {
     "system.health":        RpcMethod(NoParams, lambda s, u, p: s.health()),
     "document.register":    RpcMethod(RegisterParams, lambda s, u, p: s.register_document_b64(
-                                u, p.filename, p.content_b64, p.build_graph)),
+                                u, p.filename, p.content_b64, p.build_graph, p.pages)),
+    "llm.get":              RpcMethod(NoParams, lambda s, u, p: s.llm.describe()),
+    "llm.set":              RpcMethod(LlmBody, lambda s, u, p: s.llm.select(p.provider, p.model, p.vision_model, p.reasoning_level)),
+    "llm.models":           RpcMethod(LlmModelsParams, lambda s, u, p: {"models": s.llm.models(p.provider)}),
+    "document.index":       RpcMethod(IndexParams, lambda s, u, p: s.index_pages(u, p.doc_id, p.up_to_page)),
     "document.list":        RpcMethod(NoParams, lambda s, u, p: s.list_documents(u)),
     "job.get":              RpcMethod(JobIdParams, lambda s, u, p: s.get_job(u, p.job_id)),
     "job.list":             RpcMethod(NoParams, lambda s, u, p: s.list_jobs(u)),

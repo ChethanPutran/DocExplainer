@@ -2,19 +2,46 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 import os
 from PySide6.QtWidgets import (
-    QMainWindow, QDockWidget, QTabWidget, QMessageBox, QWidget, QVBoxLayout
+    QHBoxLayout, QLabel, QMainWindow, QDockWidget, QTabWidget, QMessageBox, QToolButton, QWidget, QVBoxLayout
 )
+from ..widgets.common.contents_panel import ContentsPanel
 from ..widgets.common.find_bar import FindBar
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 
 from ..factories import WidgetFactory, ViewerFactory
 from ..widgets.voice.piper_engine import engine_factory
 from ..widgets import BaseDocumentViewer, Sidebar, SentenceSpeaker, VoiceInput, MainToolbar
 from ..models.signals import UISignals
 from doc_explainer_ui.config import UIConfig
+from PySide6.QtGui import QIcon
+from .mode_dialog import ask_mode
+from ..styles.icons import ALERT, COLOUR, icon
 
 if TYPE_CHECKING:
     from ..managers import ShortcutManager, ThemeManager
+
+
+def _is_web(url) -> bool:
+    return url.scheme() in ("http", "https")
+
+
+class _DockTitle(QWidget):
+    """A dock's title with a close button that can be seen on every theme."""
+
+    def __init__(self, dock: QDockWidget):
+        super().__init__(dock)
+        self.close_button = QToolButton()
+        self.close_button.setIcon(icon("close"))
+        self.close_button.setToolTip(f"Close (open it again with {dock.windowTitle()} in the toolbar)")
+        self.close_button.setAccessibleName(f"Close {dock.windowTitle()}")
+        self.close_button.clicked.connect(dock.close)
+        title = QLabel(dock.windowTitle())
+        title.setStyleSheet("font-weight: 600;")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(12, 4, 6, 4)
+        row.addWidget(title)
+        row.addStretch()
+        row.addWidget(self.close_button)
 
 
 class MainWindow(QMainWindow):
@@ -59,6 +86,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(centre)
         self.setAcceptDrops(True)
         self.tabs.tabCloseRequested.connect(self._close_tab)
+        self._keep_tabs = True                              # note which tabs are open, for the next start
 
         # Voice: the microphone and the speaker live in the chat box (like a chat app). The recogniser itself is a
         # hidden widget that owns the microphone; the chat panel's mic button switches it, its words land in the input.
@@ -72,13 +100,25 @@ class MainWindow(QMainWindow):
         self.dock = QDockWidget("AI Tutor", self)
         self.dock.setWidget(self.sidebar)
         self.dock.setFloating(False)
+        self.dock.setTitleBarWidget(_DockTitle(self.dock))
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.dock)
+        self.dock.setVisible(self.config.sidebar.visible)
+
+        # Pages and table of contents
+        self.contents = ContentsPanel()
+        self.contents_dock = QDockWidget("Contents", self)
+        self.contents_dock.setWidget(self.contents)
+        self.contents_dock.setTitleBarWidget(QWidget())        # its buttons say what it is
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.contents_dock)
+        self.resizeDocks([self.contents_dock], [250], Qt.Orientation.Horizontal)
+
         chat = self.sidebar.chat_panel
         chat.mic_button.setVisible(voice.enabled)
         chat.speaker_button.setChecked(False)          # reading aloud is opt-in for each session of use
 
         # Toolbar
         self.toolbar = MainToolbar()
+        self.toolbar.toggle_sidebar_action.setChecked(self.config.sidebar.visible)
         self.addToolBar(self.toolbar)
 
     def _setup_shortcuts(self):
@@ -113,15 +153,6 @@ class MainWindow(QMainWindow):
             action = self.shortcut_manager.register_action(name, keys, text, lambda _=False, f=slot: f(), parent=self)
             self.addAction(action)
 
-        # Toggle sidebar shortcut
-        self.shortcut_manager.register_action(
-            "toggle_sidebar",
-            "Ctrl+B",
-            "cToggle sidebar",
-            self._toggle_sidebar,
-            parent=self
-        )
-
     def _zoom(self, how: str):
         viewer = self.tabs.currentWidget()
         if viewer is not None and hasattr(viewer, how):
@@ -150,13 +181,16 @@ class MainWindow(QMainWindow):
     SUPPORTED = (".pdf", ".txt", ".md", ".markdown", ".html", ".htm", ".docx", ".pptx")
 
     def dragEnterEvent(self, event):
-        if event.mimeData().hasUrls() and any(u.toLocalFile().lower().endswith(self.SUPPORTED) for u in event.mimeData().urls()):
+        if event.mimeData().hasUrls() and any(_is_web(u) or u.toLocalFile().lower().endswith(self.SUPPORTED)
+                                              for u in event.mimeData().urls()):
             event.acceptProposedAction()
 
     def dropEvent(self, event):
         for url in event.mimeData().urls():
             path = url.toLocalFile()
-            if path.lower().endswith(self.SUPPORTED):
+            if _is_web(url):                       # a link dragged from a browser
+                self.open_link(url.toString())
+            elif path.lower().endswith(self.SUPPORTED):
                 self.open_document(path)
         event.acceptProposedAction()
 
@@ -164,8 +198,20 @@ class MainWindow(QMainWindow):
         """Connect signals"""
         # Toolbar signals
         self.toolbar.open_action.triggered.connect(self._open_document)
-        self.toolbar.toggle_sidebar_action.triggered.connect(
-            self._toggle_sidebar)
+        self.toolbar.open_link_action.triggered.connect(lambda: self._open_link())
+        self.toolbar.snip_action.triggered.connect(lambda: self._start_snip())
+        self.signals.image_snipped.connect(self._on_snip)
+        self.toolbar.index_action.triggered.connect(lambda: self._index_pages())
+        self._reading_timer = QTimer(self)
+        self._reading_timer.timeout.connect(self._note_reading)
+        self._reading_timer.start(3000)
+        self.toolbar.toggle_sidebar_action.toggled.connect(self.dock.setVisible)
+        # closed with its own button, or opened to show an answer: the toolbar button follows. (isHidden: a minimised
+        # window also reports its docks as not visible.)
+        self.dock.visibilityChanged.connect(self._on_tutor_visibility)
+        for asked in (self.signals.explain_requested, self.signals.summarize_requested, self.signals.ask_requested):
+            asked.connect(lambda *_: self.dock.show())
+        self.toolbar.contents_action.toggled.connect(self.contents_dock.setVisible)
         self.toolbar.zoom_in_action.triggered.connect(lambda: self._zoom("zoom_in"))
         self.toolbar.zoom_out_action.triggered.connect(lambda: self._zoom("zoom_out"))
         self.toolbar.progress_action.triggered.connect(lambda: self._with_doc(self.window_manager.show_progress))
@@ -175,6 +221,8 @@ class MainWindow(QMainWindow):
         self.toolbar.recent_menu.aboutToShow.connect(self._fill_recent_menu)
         self.toolbar.library_action.triggered.connect(lambda: self.window_manager.show_library())
         self.toolbar.theme_action.triggered.connect(self._toggle_theme)
+        self.toolbar.mode_action.triggered.connect(lambda: self._change_mode())
+        self.toolbar.settings_action.triggered.connect(lambda: self.window_manager.show_settings())
         self.toolbar.quiz_action.triggered.connect(self._show_quiz)
         self.toolbar.jobs_action.triggered.connect(lambda: self.window_manager.show_jobs())
         self.sidebar.details_requested.connect(lambda: self.window_manager.show_jobs())
@@ -183,6 +231,8 @@ class MainWindow(QMainWindow):
         chat = self.sidebar.chat_panel
         wm = self.window_manager
         chat.send_requested.connect(self._ask_from_input)
+        chat.level_chosen.connect(lambda level: self._current_doc_id() and wm.save_level(self._current_doc_id(), level))
+        chat.background_changed.connect(lambda text: wm.save_background(text))
         chat.stop_requested.connect(lambda: wm.stop_chat())
         chat.new_session_requested.connect(lambda: self._with_doc(wm.new_session))
         chat.session_selected.connect(lambda sid: self._with_doc(wm.select_session, sid))
@@ -206,7 +256,12 @@ class MainWindow(QMainWindow):
         recs.section_requested.connect(lambda sid: self._with_doc(self.window_manager.go_to_section, sid))
         recs.concept_requested.connect(lambda name: self._ask_from_input(f"Explain {name}"))
         self.sidebar.feedback_given.connect(lambda verdict, ids: self._with_doc(self.window_manager.send_feedback, verdict, ids))
+        self.sidebar.again_requested.connect(self._ask_again)
+        self.sidebar.check_requested.connect(self._check_knowledge)
         self.tabs.currentChanged.connect(self._on_tab_changed)
+        self._tabs_timer = QTimer(self)
+        self._tabs_timer.timeout.connect(self.remember_tabs)
+        self._tabs_timer.start(5000)
 
         # Spoken words go into the chat box
         self.voice_input.voice_text.connect(chat.add_transcription)
@@ -217,6 +272,27 @@ class MainWindow(QMainWindow):
     def _current_doc_id(self) -> str:
         current = self.tabs.currentWidget()
         return getattr(current, "doc_id", "") if isinstance(current, BaseDocumentViewer) else ""
+
+    def _note_reading(self):
+        viewer = self.tabs.currentWidget()
+        reading = getattr(self.window_manager, "reading", None)
+        if reading and isinstance(viewer, BaseDocumentViewer) and viewer.doc_id:
+            reading(viewer.doc_id, viewer.get_current_page())
+
+    def _index_pages(self):
+        """Toolbar "Process pages": the reader says how far from the start to process."""
+        from PySide6.QtWidgets import QInputDialog
+
+        doc_id = self._current_doc_id()
+        done, total = self.window_manager.pages_of(doc_id) if doc_id else (0, 0)
+        if not doc_id or not 0 < done < total:
+            self.statusBar().showMessage("The whole document is already processed." if done else
+                                         "Open a document and wait until it is ready first.", 5000)
+            return
+        page, ok = QInputDialog.getInt(self, "Process pages", f"Pages 1-{done} of {total} are processed.\nProcess up to page:",
+                                       min(total, done + self.config.indexing.pages_step), done + 1, total)
+        if ok:
+            self.window_manager.index_up_to(doc_id, page)
 
     def _with_doc(self, action, *args):
         """Run ``action(doc_id, *args)`` for the document in the active tab (nothing if it is not ready yet)."""
@@ -231,8 +307,7 @@ class MainWindow(QMainWindow):
         if not self._current_doc_id():
             self.statusBar().showMessage("Quizzes are available once the document has been processed. See the sidebar for progress.", 6000)
             return
-        if not self.dock.isVisible():
-            self._toggle_sidebar()
+        self.dock.show()
         self.sidebar.show_learn_tab()
 
     def _practice(self):
@@ -252,7 +327,21 @@ class MainWindow(QMainWindow):
         if not (isinstance(current, BaseDocumentViewer) and current.doc_id):
             self.statusBar().showMessage("Open a document and wait until it is ready first.", 5000)
             return
+        selected = current.get_selected_text().strip()
+        if selected and "About this passage:" not in text:
+            text = f"{text}\n\nAbout this passage: \u201c{selected[:current.MAX_CONTEXT_CHARS]}\u201d"
         self.window_manager.on_ask(current.doc_id, text, current.get_current_page(), current.get_current_position())
+
+    def _ask_again(self, text: str):
+        viewer = self.tabs.currentWidget()
+        self.sidebar.tab_widget.setCurrentWidget(self.sidebar.chat_panel)
+        self._with_doc(self.window_manager.ask_again, text, *((viewer.get_current_page(), viewer.get_current_position())
+                                                              if isinstance(viewer, BaseDocumentViewer) else (1, 0)))
+
+    def _check_knowledge(self):
+        """After feedback: a click says little about what the reader knows, a few questions say more."""
+        self.sidebar.show_learn_tab()
+        self._practice()
 
     def _toggle_microphone(self, on: bool):
         if on and not self._current_doc_id():
@@ -266,13 +355,42 @@ class MainWindow(QMainWindow):
             self.sidebar.chat_panel.set_status(text if self.voice_input.is_recording else "")
 
     def _on_tab_changed(self, index: int):
+        self._resume(self.tabs.currentWidget())
+        self.remember_tabs()
         if self.voice_input.is_recording:               # never let a question meant for one document reach another
             self.voice_input.stop_listening()
+        self._show_contents()
         self.sidebar.clear()
         self._refresh_ai()
         doc_id = self._current_doc_id()
         if doc_id:
             self.window_manager.show_document(doc_id)
+
+    def _show_contents(self):
+        """The pages and contents of the document in front. A PDF without contents gets the headings the server found."""
+        viewer = self.tabs.currentWidget()
+        viewer = viewer if isinstance(viewer, BaseDocumentViewer) else None
+        if viewer is not self.contents.viewer:
+            self.contents.set_viewer(viewer)
+        load = getattr(self.window_manager, "load_sections", None)
+        if load and hasattr(viewer, "set_sections") and viewer.doc_id and not viewer.outline():
+            load(viewer.doc_id, viewer.set_sections)
+
+    def _start_snip(self):
+        viewer = self.tabs.currentWidget()
+        if not isinstance(viewer, BaseDocumentViewer) or not viewer.doc_id:
+            self.statusBar().showMessage("Open a document and wait until it is ready, then snip.", 5000)
+            return
+        viewer.start_snip()
+
+    def _on_snip(self, doc_id: str, png: bytes, page: int):
+        if str(doc_id) != str(self._current_doc_id()):
+            return
+        self.dock.show()
+        chat = self.sidebar.chat_panel
+        self.sidebar.tab_widget.setCurrentWidget(chat)
+        chat.attach_image(png, page)
+        self.statusBar().showMessage("Type your question about the picture, then press Enter.", 6000)
 
     def _refresh_ai(self):
         """Offer the AI features (sidebar tabs, voice questions) only for a document the server has processed.
@@ -353,6 +471,72 @@ class MainWindow(QMainWindow):
             return
         self.open_document(path)
 
+    def _open_link(self):
+        """Ask for a link (filled in from the clipboard when it holds one)."""
+        from PySide6.QtWidgets import QApplication, QInputDialog, QLineEdit
+
+        copied = QApplication.clipboard().text().strip()
+        if not copied.startswith(("http://", "https://")) or len(copied.split()) > 1:
+            copied = ""
+        link, ok = QInputDialog.getText(self, "Open link", "Web link or arXiv id (for example 1706.03762):",
+                                        QLineEdit.EchoMode.Normal, copied)
+        if ok and link.strip():
+            self.open_link(link.strip())
+
+    def open_link(self, link: str):
+        """Download a linked document in the background, then open it like a local file."""
+        def done(path: str):
+            self.statusBar().clearMessage()
+            self.open_document(path)
+
+        def failed(error: BaseException):
+            self.statusBar().clearMessage()
+            QMessageBox.warning(self, "Could not open the link", str(error))
+
+        self.statusBar().showMessage("Downloading...")
+        self.window_manager.download_document_async(link, on_done=done, on_error=failed,
+                                                    on_progress=self.statusBar().showMessage)
+
+    def _index_mode(self, path: str) -> str:
+        """How this file is to be processed: the setting, else what was chosen for the file, else ask now."""
+        indexing = self.config.indexing
+        if indexing.mode != "ask" or not path.lower().endswith((".pdf", ".pptx")):
+            return indexing.mode if indexing.mode != "ask" else "all"
+        wm = self.window_manager
+        saved = getattr(wm, "saved_mode", lambda _p: None)(path)
+        if saved:
+            return saved
+        answer = ask_mode(os.path.basename(path), path.lower().endswith(".pdf"), indexing.pages_step, self)
+        if answer is None:
+            return "as_read"                             # closed the question: a modest default, asked again next time
+        mode, for_all = answer
+        if for_all:
+            indexing.mode = mode
+            try:
+                self.config.save()
+            except OSError as e:
+                self.statusBar().showMessage(f"Could not save the choice: {e}", 8000)
+        else:
+            getattr(wm, "save_mode", lambda *_: None)(path, mode)
+        return mode
+
+    def _change_mode(self):
+        """Toolbar "Reading mode": choose again for the document in front, and reopen it that way."""
+        viewer = self.tabs.currentWidget()
+        path = getattr(viewer, "current_path", "")
+        if not path.lower().endswith((".pdf", ".pptx")):
+            self.statusBar().showMessage("Reading modes apply to PDFs and slide decks. Open one first.", 5000)
+            return
+        answer = ask_mode(os.path.basename(path), path.lower().endswith(".pdf"), self.config.indexing.pages_step, self)
+        if answer is None:
+            return
+        mode, for_all = answer
+        self.config.indexing.mode = mode if for_all else "ask"
+        self.config.save()
+        self.window_manager.save_mode(path, None if for_all else mode)
+        self._close_tab(self.tabs.indexOf(viewer))
+        self.open_document(path)
+
     def _wants_graph(self, path: str) -> bool:
         """The knowledge-graph choice for this file: the setting, or (when it says "ask") the user, once per new file."""
         mode = self.config.knowledge.build_graph
@@ -371,73 +555,185 @@ class MainWindow(QMainWindow):
             return answer == QMessageBox.StandardButton.Yes
         return True
 
-    def open_document(self, path: str):
+    # ------------------------------------------------------------------ the tabs of last time
+    def reopen(self, tabs: list, front: str) -> None:
+        """Open the documents that were open when the app was left, each at the place where the reader was."""
+        self._keep_tabs = False                             # half of the tabs are not "the tabs that were open"
+        try:
+            for path, place in tabs:
+                self.open_document(path, place=place, quiet=True)
+            for i in range(self.tabs.count()):
+                if os.path.abspath(getattr(self.tabs.widget(i), "current_path", "")) == front:
+                    self.tabs.setCurrentIndex(i)
+        finally:
+            self._keep_tabs = True
+
+    def remember_tabs(self) -> None:
+        """Note which documents are open, and where the reader is in each. Also while working: a crash loses nothing."""
+        remember = getattr(self.window_manager, "remember_tabs", None)
+        if not self._keep_tabs or remember is None:
+            return
+        viewers = [v for v in (self.tabs.widget(i) for i in range(self.tabs.count())) if getattr(v, "current_path", "")]
+        front = getattr(self.tabs.currentWidget(), "current_path", "")
+        remember([(v.current_path, v.resume_at or v.place()) for v in viewers], front)
+
+    def _resume(self, viewer) -> None:
+        """Go to where the reader was. Only a document on screen has a layout, and a locked page has to be opened first."""
+        def go():
+            try:
+                if viewer.resume_at and self.tabs.currentWidget() is viewer and viewer.go_to_place(viewer.resume_at):
+                    viewer.resume_at = None
+            except RuntimeError:                            # its tab was closed meanwhile
+                pass
+        if getattr(viewer, "resume_at", None):
+            QTimer.singleShot(50, go)
+
+    def open_document(self, path: str, place: tuple = (), quiet: bool = False):
         """Show the document now; register it with the service in the background.
 
         The file is readable straight away. Asking questions needs the service to have processed it
         (minutes for a long document), so the tab shows a progress marker until then.
+        ``place``: where to go in it. ``quiet``: the reader did not just ask for it, so problems are shown without a dialog.
         """
         try:
             viewer = ViewerFactory.create_viewer(path, signals=self.signals)
             if not viewer.load(path):
-                QMessageBox.warning(self, "Error", f"Failed to load document: {path}")
+                if quiet:
+                    self.statusBar().showMessage(f"Could not reopen {path}", 10000)
+                else:
+                    QMessageBox.warning(self, "Error", f"Failed to load document: {path}")
                 return
             name = os.path.basename(path)
             note = getattr(self.window_manager, "note_opened", None)
             if note:
                 note(path)
-            self.tabs.setCurrentIndex(self.tabs.addTab(viewer, f"\u23f3 {name}"))
+            viewer.tab_state = "wait"
+            viewer.resume_at = tuple(place) or None
+            self.tabs.setCurrentIndex(self.tabs.addTab(viewer, icon("wait"), name))
         except Exception as e:
-            QMessageBox.critical(self, "Error", f"Failed to open document: {e}")
+            if quiet:
+                self.statusBar().showMessage(f"Could not reopen {path}: {e}", 10000)
+            else:
+                QMessageBox.critical(self, "Error", f"Failed to open document: {e}")
             return
 
-        build_graph = self._wants_graph(path)
+        if hasattr(viewer, "left_page"):                     # a web page: its links open in the same tab
+            viewer.left_page.connect(lambda v=viewer: self._left_page(v))
+            viewer.navigated.connect(lambda url, v=viewer: self._follow_page(v, url))
+            viewer.link_requested.connect(self.open_link)
+        self._process(viewer, path, name, self._wants_graph(path), quiet)
 
-        def retitle(text: str) -> bool:
+    def _left_page(self, viewer) -> None:
+        """A link was followed: until the new page is processed, nothing on the right belongs to it."""
+        viewer.run = None                                    # what is still being processed was for the page before
+        viewer.set_doc_id("")
+        viewer.ai_note = "Reading the new page..."
+        index = self.tabs.indexOf(viewer)
+        if index >= 0:
+            self.tabs.setTabText(index, viewer.page_title())
+            self.tabs.setTabIcon(index, icon("wait"))
+        if self.tabs.currentWidget() is viewer:
+            self._on_tab_changed(index)
+
+    def _follow_page(self, viewer, url: str) -> None:
+        """The reader stayed on a page reached by a link: it becomes the document of this tab."""
+        def still_there() -> bool:
+            try:
+                return self.tabs.indexOf(viewer) >= 0 and viewer.url() == url
+            except RuntimeError:
+                return False
+
+        def done(path: str):
+            if still_there():
+                viewer.set_copy(path)
+                self.remember_tabs()
+                self._process(viewer, path, os.path.basename(path), False, True)    # a graph for each link would cost too much
+
+        def failed(error: BaseException):
+            if still_there():
+                viewer.ai_note = f"You can read this page, but the AI tutor cannot: {error}"
+                self.tabs.setTabIcon(self.tabs.indexOf(viewer), icon("warning", ALERT))
+                if self.tabs.currentWidget() is viewer:
+                    self._refresh_ai()
+
+        self.window_manager.download_document_async(url, on_done=done, on_error=failed)
+
+    def _process(self, viewer, path: str, name: str, build_graph: bool, quiet: bool) -> None:
+        """Have the service process ``path``, and show how that goes on the tab of ``viewer``."""
+        run = viewer.run = object()
+        first_pages = {}
+        indexing = self.config.indexing
+        mode = viewer.index_mode = self._index_mode(path)
+        if mode == "interactive" and hasattr(viewer, "set_unlocked"):      # PDFs: page 1 first
+            first_pages["pages"] = 1
+            viewer.set_unlocked(1)
+            viewer.page_finished.connect(lambda n, v=viewer: self.window_manager.finish_page(v.doc_id, n))
+        elif mode == "as_read" and path.lower().endswith((".pdf", ".pptx")):
+            first_pages["pages"] = indexing.pages_step
+
+        def retitle(text: str, state: str = "") -> bool:
             try:  # the tab may have been closed while we waited
                 index = self.tabs.indexOf(viewer)
-                if index < 0:
+                if index < 0 or viewer.run is not run:       # (or the reader followed a link to another page)
                     return False
                 self.tabs.setTabText(index, text)
+                viewer.tab_state = state
+                self.tabs.setTabIcon(index, icon(state, ALERT if state == "warning" else COLOUR) if state else QIcon())
                 return True
             except RuntimeError:
                 return False
+
+        def unlock_all():
+            if getattr(viewer, "unlocked", None) is not None:
+                viewer.set_unlocked(None)
 
         def refresh():
             if self.tabs.currentWidget() is viewer:
                 self._refresh_ai()
 
         def progress(job):
+            if getattr(viewer, "run", None) is not run:
+                return
             if job.state == "paused":
-                retitle(f"\u23f8 {name}")
+                retitle(name, "pause")
                 viewer.ai_note = "Document processing is paused. Resume it from Job status to use the AI tutor."
             else:
-                retitle(f"\u23f3 {int(job.progress * 100)}% {name}")
+                retitle(f"{int(job.progress * 100)}% {name}", "wait")
                 viewer.ai_note = f"Document is being processed: {int(job.progress * 100)}%" + (f"\n{job.stage}" if job.stage else "")
             refresh()
 
         def ready(doc_id: str):
             if retitle(name):
                 viewer.set_doc_id(str(doc_id))
+                if "pages" in first_pages and hasattr(viewer, "set_unlocked"):
+                    done, total = getattr(self.window_manager, "pages_of", lambda _d: (0, 0))(str(doc_id))
+                    if mode == "interactive":
+                        viewer.set_unlocked(done if 0 < done < total else None)
                 viewer.ai_note = ""
                 self.signals.document_opened.emit(str(doc_id), path)
                 refresh()
+                if viewer.resume_at:                         # its page was still locked
+                    self._resume(viewer)
                 if self.tabs.currentWidget() is viewer:
+                    self._show_contents()
                     self.window_manager.show_document(str(doc_id))
 
         def failed(message: str):
-            if retitle(f"\u26a0 {name}"):
+            if retitle(name, "warning"):
+                unlock_all()
                 viewer.ai_note = f"Document could not be processed, so the AI tutor is not available: {message}"
                 refresh()
-                QMessageBox.warning(self, "Could not process the document", message)
+                if not quiet:
+                    QMessageBox.warning(self, "Could not process the document", message)
 
         def cancelled():
-            if retitle(f"\u26d4 {name}"):
+            if retitle(name, "cancelled"):
+                unlock_all()
                 viewer.ai_note = "Document processing was cancelled, so the AI tutor is not available for it. Open the document again to retry."
                 refresh()
 
         self.window_manager.register_document_async(path, on_done=ready, on_error=failed, on_progress=progress,
-                                                    on_cancelled=cancelled, build_graph=build_graph)
+                                                    on_cancelled=cancelled, build_graph=build_graph, **first_pages)
 
     def _close_tab(self, index: int):
         """Close tab at given index"""
@@ -459,17 +755,12 @@ class MainWindow(QMainWindow):
             # Emit signal to notify document closed
             if doc_id:
                 self.signals.document_closed.emit(doc_id)
+            self.remember_tabs()
 
-    def _toggle_sidebar(self):
-        """Toggle sidebar visibility"""
-        if self.dock.isVisible():
-            self.dock.hide()
-            self.toolbar.toggle_sidebar_action.setChecked(False)
-        else:
-            self.dock.show()
-            self.toolbar.toggle_sidebar_action.setChecked(True)
-
-        self.signals.sidebar_toggled.emit(self.dock.isVisible())
+    def _on_tutor_visibility(self, _visible: bool):
+        shown = not self.dock.isHidden()
+        self.toolbar.toggle_sidebar_action.setChecked(shown)
+        self.signals.sidebar_toggled.emit(shown)
 
     def _toggle_theme(self):
         """Toggle theme"""
@@ -484,6 +775,8 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """Handle window close event"""
+        self.remember_tabs()
+        self._keep_tabs = False                             # closing the app is not closing the documents
         # Close all tabs
         while self.tabs.count():
             self._close_tab(0)

@@ -78,6 +78,10 @@ class ChatService:
                 self.store.rename_session(session.id, first[:MAX_TITLE])
         return m
 
+    def recent(self, session: Session, count: int = 4) -> List[Tuple[str, str]]:
+        """The last messages as (role, text), oldest first: what "it" and "that" in the next question refer to."""
+        return [(m.role, m.text) for m in self.store.messages(session.id)[-count:]]
+
     def record_answer(self, session: Session, text: str, kind: str, meta: Optional[Dict[str, Any]] = None) -> Message:
         return self.store.add_message(session.id, "assistant", text, kind, meta or {}, self.clock())
 

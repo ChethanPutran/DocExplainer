@@ -19,10 +19,10 @@ GAP = 0.40            # below: the reader needs it explained
 MAX_NEW_TERMS = {"beginner": 2, "intermediate": 3, "advanced": 4, "expert": 5}
 WORDS = {"beginner": (120, 200), "intermediate": (100, 170), "advanced": (80, 140), "expert": (60, 110)}
 STYLE = {
-    "beginner": "Use plain everyday words and one concrete analogy. Short sentences. Define every technical term the first time you use it.",
-    "intermediate": "Be clear and direct. Define the terms listed below; use standard terminology for the rest.",
-    "advanced": "Be concise and precise. Use technical terms freely; spend words on reasoning, not basics.",
-    "expert": "Be terse and rigorous. Skip anything the reader already knows; point out subtleties and edge cases.",
+    "beginner": "The reader is new to this topic and has no background in the field. Use plain everyday words and one concrete analogy. Short sentences. Define every technical term the first time you use it.",
+    "intermediate": "The reader knows the basics of the field. Be clear and direct. Define the terms listed below; use standard terminology for the rest.",
+    "advanced": "The reader studies or works in this field. Be concise and precise. Use technical terms freely; spend words on reasoning, not basics.",
+    "expert": "The reader does research in this field. Be terse and rigorous. Skip anything the reader already knows; point out subtleties and edge cases.",
 }
 
 
@@ -45,10 +45,13 @@ class AdaptationPlan:
     words: tuple = (100, 170)
     style: str = ""
     gaps: List[Concept] = field(default_factory=list)      # every concept below GAP (define may be a subset)
+    chosen: bool = False                          # the reader asked for this level; it is not our guess
+    background: str = ""                          # what the reader says about themselves
 
 
 def with_level(plan: AdaptationPlan, level: str) -> AdaptationPlan:
     """Honour an explicit request for a level ("explain it like I'm a beginner") over what we infer."""
+    plan.chosen = True
     if level == plan.level:
         return plan
     lo, hi = WORDS[level]

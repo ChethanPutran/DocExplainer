@@ -30,8 +30,10 @@ class Step:
         return sum(len(t.split()) for _, _, t in self.paragraphs)
 
 
-def plan_steps(structure: DocumentStructure, max_words: int = MAX_STEP_WORDS) -> List[Step]:
-    """The deterministic list of steps for this document (same structure -> same steps)."""
+def plan_steps(structure: DocumentStructure, max_words: int = MAX_STEP_WORDS, by_page: bool = False) -> List[Step]:
+    """The deterministic list of steps for this document (same structure -> same steps).
+
+    ``by_page`` also starts a new step on every page, so a build can stop exactly at a page."""
     caption_ids = {e.src for e in structure.edges if e.kind.value == "captions"}
     steps: List[Step] = []
     for section in structure.sections():
@@ -53,7 +55,8 @@ def plan_steps(structure: DocumentStructure, max_words: int = MAX_STEP_WORDS) ->
         path = " > ".join(structure.section_path(section.id))
         for item in items:
             n = len(item[2].split())
-            if window and words + n > max_words:
+            new_page = by_page and window and structure.node(item[0]).page_start != structure.node(window[-1][0]).page_start
+            if window and (words + n > max_words or new_page):
                 steps.append(_make(len(steps), section, path, window))
                 window, words = [], 0
             window.append(item)
