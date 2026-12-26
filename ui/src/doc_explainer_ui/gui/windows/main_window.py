@@ -779,8 +779,11 @@ class MainWindow(QMainWindow):
             return True
 
         def unlock_all():
-            if getattr(tab.widget, "unlocked", None) is not None:
-                tab.widget.set_unlocked(None)
+            viewer = tab.widget
+            if getattr(viewer, "unlocked", None) is not None:
+                viewer.set_unlocked(None)
+            if getattr(viewer, "resume_at", None) and self.tabs.currentWidget() is viewer:   # its page was still locked (ISS-0055)
+                self._resume(viewer)
 
         def refresh():
             if self.tabs.currentWidget() is tab.widget:
