@@ -4,7 +4,7 @@ from typing import Optional
 
 import pymupdf as fitz
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QScrollArea, QLabel, QPushButton, QToolTip, QWidget
-from PySide6.QtCore import QEvent, QPointF, Qt, QRect, QRectF, QSizeF, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QRect, QRectF, QSize, QSizeF, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QPixmap, QImage, QPainter, QPen, QColor, QShortcut
 
 from .document_viewer import DocumentViewer
@@ -14,6 +14,7 @@ from .passage import find_passage
 from ...base.exceptions import ViewerError
 from ...styles.icons import icon, inline, pixmap
 from ...utils.layouts import clear_layout
+from ...utils.terms import AROUND
 
 
 class PDFViewer(Highlights, DocumentViewer):
@@ -42,6 +43,7 @@ class PDFViewer(Highlights, DocumentViewer):
         self._selection = None                       # (page index, first word, last word)
         self._anchor = None
         self._pointed = None                         # (page index, rects) of the highlight chosen in the list, for a while
+        self._shown_terms = {}                       # page index -> rects, while the reader wants to see where terms are
         self._sections = []                          # contents found by the server, for a PDF that has none
     
     def _setup_ui(self):
@@ -149,6 +151,8 @@ class PDFViewer(Highlights, DocumentViewer):
                 by_page.setdefault(page, []).append((fitz.Rect(word[:4]), QColor(66, 133, 244, 90)))
         for page, first, last, strong in self._cited:
             by_page.setdefault(page, []).extend((rect, cited_colour(strong)) for rect in self._line_rects(page, first, last))
+        for page, rects in self._shown_terms.items():
+            by_page.setdefault(page, []).extend((rect, QColor(66, 133, 244, 45)) for rect in rects)
         if self._pointed:
             page, rects = self._pointed
             by_page.setdefault(page, []).extend((fitz.Rect(r), cited_colour(True)) for r in rects)
@@ -299,7 +303,7 @@ class PDFViewer(Highlights, DocumentViewer):
             else:
                 page_label.installEventFilter(self)
                 page_label.setCursor(Qt.CursorShape.IBeamCursor)
-                page_label.setMouseTracking(True)                       # the pointer changes over the icon of a note
+                self.hover.watch(page_label)                            # (the pointer also changes over the icon of a note)
 
             # Add page number label
             page_number = QLabel(f"Page {page_num + 1}")
@@ -657,6 +661,33 @@ class PDFViewer(Highlights, DocumentViewer):
             return None
         return min(range(len(words)), key=lambda n: (max(words[n][1] - y, 0, y - words[n][3]) * 4
                                                      + max(words[n][0] - x, 0, x - words[n][2])))
+
+    def words_at(self, pos, then) -> None:
+        inside = self.scroll_area.viewport()
+        index = next((i for i in self._in_sight() if self._label(i).rect().contains(self._label(i).mapFromGlobal(pos))), None) \
+            if self.doc and inside.rect().contains(inside.mapFromGlobal(pos)) else None
+        near = None
+        if index is not None and self._note_at(index, self._label(index).mapFromGlobal(pos)) < 0:       # a note comes first
+            near = self._word_at(index, self._label(index).mapFromGlobal(pos))
+        if near is None:
+            then(None)
+            return
+        words, label, size = self._page_words(index), self._label(index), self._size(index)
+        left, top = (label.width() - size.width()) / 2, (label.height() - size.height()) / 2
+        x0, y0, x1, y1 = (v * self.zoom for v in words[near][:4])
+        rect = QRect(label.mapToGlobal(QPoint(round(left + x0), round(top + y0))), QSize(max(1, round(x1 - x0)), max(1, round(y1 - y0))))
+        if not rect.contains(pos):                                      # in the margin, or between the lines
+            then(None)
+            return
+        near_words = [n for n in range(max(0, near - AROUND), min(len(words), near + AROUND + 1)) if words[n][5] == words[near][5]]      # one block
+        then([words[n][4] for n in near_words], near_words.index(near), rect)
+
+    def show_terms(self, on: bool) -> None:
+        self._shown_terms = {}
+        for i in self._in_sight() if on and self.terms and self.doc else ():
+            words = self._page_words(i)
+            self._shown_terms[i] = [rect for m in self.terms.all_in([w[4] for w in words]) for rect in self._line_rects(i, m.first, m.last)]
+        self._paint_hits()
 
     def select(self, index: int, first: int, last: int) -> None:
         selection = (index, min(first, last), max(first, last))

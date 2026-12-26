@@ -2,8 +2,8 @@ from abc import abstractmethod
 from dataclasses import dataclass
 from typing import Callable, List, NamedTuple, Optional, Tuple
 
-from PySide6.QtCore import QBuffer, QByteArray, QEvent, QIODevice, QObject, QPoint, QRect, Qt, Signal
-from PySide6.QtGui import QColor, QIcon, QPixmap
+from PySide6.QtCore import QBuffer, QByteArray, QEvent, QIODevice, QObject, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QCursor, QIcon, QPixmap
 from PySide6.QtWidgets import QInputDialog, QMenu
 from ..common.snip import SnipOverlay
 from .base_widget import BaseWidget
@@ -46,6 +46,8 @@ class BaseDocumentViewer(BaseWidget):
     document_loaded = Signal(str)  # doc_id
     moved = Signal()                # the reader scrolled
     highlights_changed = Signal()   # or their notes
+    passage_requested = Signal(dict)  # {page, section, passage}: go there
+    hint = Signal(str)              # for the status bar
     pages_changed = Signal()        # pages were locked or unlocked, or the contents became known
     
     def __init__(self, parent=None, signals=None):
@@ -106,6 +108,32 @@ class BaseDocumentViewer(BaseWidget):
     def go_to_place(self, place: tuple) -> bool:
         """Scroll so that ``place()`` is this again. False when that is not possible (yet), as for a locked page."""
         return False
+
+    # ------------------------------------------------------------------ definitions of terms (docs/design/d18-hover-definitions.md)
+    terms = None                             # ``Terms`` met so far; None = not known (yet)
+    no_graph: bool = False
+    _hover = None
+
+    def set_terms(self, terms, no_graph: bool = False) -> None:
+        self.terms, self.no_graph = terms, no_graph
+
+    @property
+    def hover(self):
+        if self._hover is None:
+            from ..viewers.term_hover import TermHover
+            self._hover = TermHover(self)
+        return self._hover
+
+    def words_at(self, pos: QPoint, then: Callable) -> None:
+        """``then(words, index, rectangle)`` with the word that is exactly under a point of the screen and its neighbours, or ``then(None)``."""
+        then(None)
+
+    def show_terms(self, on: bool) -> None:
+        """Mark the terms on the page, while a key is held."""
+
+    def last_section_in_sight(self, sections) -> Optional[int]:
+        """For viewers without pages, from ``(id, title)`` pairs. None = use the page."""
+        return None
 
     # ------------------------------------------------------------------ lifecycle (docs/design/d06-viewer-lifecycle.md)
     tab = None                               # the ``TabHandle`` of its tab
@@ -223,6 +251,9 @@ class BaseDocumentViewer(BaseWidget):
         explain.setEnabled(ready and bool(text))          # AI actions: only once the server has the document
         summarize.setEnabled(ready and bool(text))
         ask.setEnabled(ready)
+        if self.terms and text and what == "selection" and (term := self.terms.named(text)):
+            at = QCursor.pos()
+            menu.addAction("What is this?", lambda: self.hover.open(term, QRect(at, QSize(1, 1))))
         if ready and not text:
             explain.setToolTip("Select some text first")
             summarize.setToolTip("Select some text first")

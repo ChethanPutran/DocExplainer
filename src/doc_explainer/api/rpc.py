@@ -87,6 +87,7 @@ METHODS: Dict[str, RpcMethod] = {
     "session.export":       RpcMethod(SessionExportParams, lambda s, u, p: s.export_session(u, p.doc_id, p.session_id, p.time_zone)),
     "document.structure":   RpcMethod(DocIdParams, lambda s, u, p: s.learning.structure(u, p.doc_id)),
     "document.knowledge":   RpcMethod(KnowledgeParams, lambda s, u, p: s.learning.knowledge(u, p.doc_id, p.upto)),
+    "document.terms":       RpcMethod(KnowledgeParams, lambda s, u, p: s.learning.terms(u, p.doc_id, p.upto)),
     "document.section_knowledge": RpcMethod(SectionParams, lambda s, u, p: s.learning.section_knowledge(u, p.doc_id, p.section_id)),
     "document.section_text": RpcMethod(SectionParams, lambda s, u, p: s.learning.section_text(u, p.doc_id, p.section_id)),
     "document.growth":      RpcMethod(DocIdParams, lambda s, u, p: s.learning.growth(u, p.doc_id)),

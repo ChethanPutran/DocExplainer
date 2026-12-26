@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from doc_explainer_sdk import DocExplainerClient
+from doc_explainer_ui.config import UIConfig
 from doc_explainer_ui.gui.managers.window_manager import WindowManager
 from doc_explainer_ui.gui.utils.background import Background
 from doc_explainer_ui.gui.widgets import Sidebar
@@ -52,6 +53,7 @@ def make_wm(handler, tmp_path):
     wm._bg, wm._registered, wm._structures, wm.main_window = Background(), set(), {}, FakeMainWindow()
     wm._sessions, wm._chatting, wm._chat_stop = {}, False, None
     wm._pages = {}
+    wm._terms, wm._terms_upto, wm._fetching_terms, wm.config = {}, {}, set(), UIConfig()
     f = tmp_path / "f.pdf"
     f.write_bytes(b"%PDF-1.4 x")
     return wm, str(f)

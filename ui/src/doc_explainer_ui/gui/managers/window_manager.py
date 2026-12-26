@@ -1,6 +1,7 @@
 from typing import Optional, Dict, Any, List
 import base64
 import logging
+import math
 import os
 import threading
 from datetime import datetime 
@@ -19,6 +20,7 @@ from ..windows.research_window import COMPLETED, ResearchWindow
 from ..windows.search_window import SearchWindow
 from ..utils import clock
 from ..utils.highlight_search import HighlightSearch
+from ..utils.terms import Terms, seen_to
 from ..utils.paper_link import file_link, paper_details
 from ..utils.paper_suggestions import PREREQUISITES, suggest
 from ..utils.reading_clock import ReadingClock
@@ -34,6 +36,9 @@ from ..widgets.viewers.highlights import HighlightStore
 from ..utils.signal_utils import SignalInspector
 from ..models.signals import UISignals
 from ..utils.background import Background, Cancelled
+
+
+NO_GRAPH = "no graph"                   # instead of the terms of a document
 
 
 class WindowManager:
@@ -71,6 +76,9 @@ class WindowManager:
         self._index_stopped: set = set()       # failed or cancelled: not retried until the reader asks
         self._last_page: Dict[str, int] = {}
         self._structures: Dict[str, Any] = {}  # doc_id -> Structure (section id -> page)
+        self._terms: Dict[str, Any] = {}       # doc_id -> its ``Terms``; None = to be fetched; NO_GRAPH; not there = not known
+        self._terms_upto: Dict[str, float] = {}     # doc_id -> as far as the reader has seen (math.inf = all of it)
+        self._fetching_terms: set = set()
         self._sessions: Dict[str, str] = {}    # doc_id -> the conversation session in use
         self._chatting = False
         self._chat_stop: Optional[threading.Event] = None
@@ -1267,6 +1275,8 @@ class WindowManager:
             doc, learner = result
             if not self._is_current(d):
                 return
+            self._terms[d] = None if learner else NO_GRAPH                  # (new, or with other beliefs)
+            self.keep_terms(d)
             panel = self._learn()
             panel.set_knowledge(doc.knowledge, doc.sections, doc.concepts)
             if learner:
@@ -1276,6 +1286,47 @@ class WindowManager:
                 self.count_review()
 
         self._bg.run(work, on_done=done, on_error=lambda e: self._notify_error("Loading learning status", e))
+
+    # ------------------------------------------------------------------ definitions on hover
+    def keep_terms(self, doc_id: str) -> None:
+        """Called every few seconds: the viewer of a document has the terms the reader has met. They are fetched when they are not known,
+        and again when the reader has come further than before."""
+        d = str(doc_id)
+        viewer = getattr(self.main_window, "viewer_for", lambda _: None)(d)
+        if viewer is None or not hasattr(viewer, "set_terms"):
+            return
+        known = self._terms.get(d)
+        if not self.config.reading.hover_definitions or known is NO_GRAPH:
+            viewer.set_terms(Terms([]) if known is NO_GRAPH and self.config.reading.hover_definitions else None, known is NO_GRAPH)
+            return
+        if d not in self._terms or d in self._fetching_terms:               # (whether there is a graph is not known yet)
+            return
+        structure, upto = self._structures.get(d), 0
+        if structure is not None:
+            before = self._terms_upto.get(d, 0)
+            upto = max(before, seen_to(structure.sections, viewer))
+            if known is not None and upto == before:
+                if viewer.terms is not known:                               # a viewer that was built again
+                    viewer.set_terms(known)
+                return
+        self._fetching_terms.add(d)
+
+        def work(emit, cancel):
+            if structure is None:
+                return self.client.get_structure(d), None
+            return structure, [t.model_dump() for t in self.client.get_terms(d, None if upto == math.inf else upto)]
+
+        def done(result):
+            self._fetching_terms.discard(d)
+            self._structures[d], terms = result
+            if terms is not None and d in self._terms and self._terms[d] is not NO_GRAPH:
+                self._terms[d], self._terms_upto[d] = Terms(terms), upto
+            self.keep_terms(d)
+
+        def failed(e):                                                      # nothing is shown on hover; the next call tries again
+            self._fetching_terms.discard(d)
+            logging.getLogger(__name__).warning("The terms could not be loaded: %s", type(e).__name__)
+        self._bg.run(work, on_done=done, on_error=failed)
 
     def start_diagnostic(self, doc_id: str, level: str, topics: list) -> None:
         d = str(doc_id)

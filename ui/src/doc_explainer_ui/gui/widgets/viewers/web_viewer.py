@@ -22,6 +22,7 @@ from ..base.base_viewer import OutlineItem, _WheelZoom
 from .document_viewer import DocumentViewer
 from .highlights import BOOKMARK_CHARS, CITED_MS, COLOURS, Highlights, cited_colour, write_notes
 from ...styles.icons import icon
+from ...utils.terms import words_around
 from ...utils.url_download import source_of
 
 logger = logging.getLogger(__name__)
@@ -166,6 +167,37 @@ _SCRIPT = r"""
       const from = offset(t, c.startContainer, 0) + c.startContainer.data.search(/\S|$/);
       const text = t.all.slice(from, Math.min(from + most, offset(t, c.startContainer, 0) + c.startContainer.data.length)).trimEnd();
       return text ? JSON.stringify({start: from, end: from + text.length, text, before: t.all.slice(Math.max(0, from - 40), from)}) : '';
+    },
+    around(x, y) {                                 // the word under a point, with the text of its block before and after it
+      const c = document.caretRangeFromPoint(x, y);
+      if (!c || c.startContainer.nodeType !== Node.TEXT_NODE) return '';
+      const n = c.startContainer, r = document.createRange(); let a = c.startOffset, b = a;
+      while (a > 0 && /\S/.test(n.data[a - 1])) a--;
+      while (b < n.data.length && /\S/.test(n.data[b])) b++;
+      r.setStart(n, a); r.setEnd(n, b);
+      if (![...r.getClientRects()].some(q => x >= q.left && x <= q.right && y >= q.top && y <= q.bottom)) return '';
+      let block = n.parentElement;
+      while (block.parentElement && getComputedStyle(block).display.startsWith('inline')) block = block.parentElement;
+      const before = document.createRange(), after = document.createRange();
+      before.selectNodeContents(block); before.setEnd(n, a);
+      after.selectNodeContents(block); after.setStart(n, b);
+      return JSON.stringify({before: before.toString().slice(-200), word: n.data.slice(a, b), after: after.toString().slice(0, 200), box: box(r),
+        note: this.at(x, y)});
+    },
+    terms(phrases) {
+      const t = texts(), found = [], letter = c => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+      for (const p of phrases) {
+        const r = new RegExp(p.split(' ').map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'), 'g');
+        for (let m; (m = r.exec(t.all)) && found.length < 2000;)
+          if (!letter(t.all[m.index - 1]) && !letter(t.all[m.index + m[0].length])) found.push(range(t, m.index, m.index + m[0].length));
+      }
+      if (!this.termSheet) {
+        this.termSheet = new CSSStyleSheet();
+        this.termSheet.replaceSync('::highlight(dx-terms) {background-color: rgba(66, 133, 244, 0.18);}');
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, this.termSheet];
+      }
+      if (found.length) CSS.highlights.set('dx-terms', new Highlight(...found.filter(f => f))); else CSS.highlights.delete('dx-terms');
+      return found.length;
     },
     box(i) { const f = this.ranges.find(([n]) => n === i); return f ? JSON.stringify(box(f[1])) : ''; },
     show(i, colours, ms) { const f = this.ranges.find(([n]) => n === i); return !!f && this.mark([null, f[1]], colours, ms); },
@@ -460,6 +492,7 @@ class WebViewer(Highlights, DocumentViewer):
         surface = self.web.focusProxy()                                    # the widget that gets the wheel; made with the page
         if surface is not None:
             surface.installEventFilter(self._zoom_filter)
+            self.hover.watch(surface)
             surface.installEventFilter(self)                               # (a second time changes nothing)
         self.web.setZoomFactor(self.current_zoom)
         self._show_address()
@@ -634,10 +667,37 @@ class WebViewer(Highlights, DocumentViewer):
         return self._note_box
 
     def _set_box(self, box) -> None:
+        self._note_box = self._in_web(box).translated(self.web.mapTo(self, QPoint(0, 0)))
+
+    def _in_web(self, box) -> QRect:
         """From the page's own pixels, which get larger with the zoom."""
-        zoom, corner = self.web.zoomFactor(), self.web.mapTo(self, QPoint(0, 0))
-        left, top, width, height = (round(v * zoom) for v in box)
-        self._note_box = QRect(corner + QPoint(left, top), QSize(max(1, width), max(1, height)))
+        left, top, width, height = (round(v * self.web.zoomFactor()) for v in box)
+        return QRect(QPoint(left, top), QSize(max(1, width), max(1, height)))
+
+    # ------------------------------------------------------------------ definitions of terms
+    def words_at(self, pos: QPoint, then) -> None:
+        address, at = self._url, self.web.mapFromGlobal(pos)
+
+        def got(value):
+            found = json.loads(value) if value and address == self._url else None
+            if not found or self._noted(found["note"]):                    # a note comes first
+                then(None)
+                return
+            words, index = words_around(found["before"], found["word"], found["after"])
+            then(words, index, self._in_web(found["box"]).translated(self.web.mapToGlobal(QPoint(0, 0))))
+        if self.web.rect().contains(at):
+            self._at("around", at, got)
+        else:
+            then(None)
+
+    def show_terms(self, on: bool) -> None:
+        words = self._text.split()
+        phrases = {" ".join(words[m.first:m.last + 1]).strip(".,;:!?()[]\"'") for m in self.terms.all_in(words)} if on and self.terms else ()
+        self._run(f"terms({json.dumps(sorted(phrases)[:300])})")
+
+    def last_section_in_sight(self, sections) -> Optional[int]:
+        known = {_squash(title): sid for sid, title in reversed(list(sections))}
+        return next((known[_squash(t)] for t, _, y in reversed(self._headings) if y <= self._y + self._height and _squash(t) in known), None)
 
     def _at(self, call: str, pos: QPoint, then, *more) -> None:
         zoom = self.web.zoomFactor()
@@ -733,4 +793,3 @@ class WebViewer(Highlights, DocumentViewer):
             except Exception as e:  # noqa: BLE001 - shown to the reader
                 self._tell(f"Could not save the PDF: {e}")
         self.page.printToPdf(got)
-

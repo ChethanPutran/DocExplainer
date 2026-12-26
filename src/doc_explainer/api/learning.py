@@ -20,17 +20,18 @@ from .errors import ServiceError
 from .time_zone import zone_of
 from .schemas import (Ack, AnswerOut, BeliefOut, ConceptOut, ConceptResult, ContextOut, DailyReviewOut, DiagnosticBody, DiagnosticOut, DocumentRef, DueItemOut, FeedbackBody,
                       GrowthOut, GrowthPointOut, HistoryOut, HistoryPointOut, KnowledgeOut, ReviewExportOut, ReviewItemOut, ReviewOut, ReviewQuestionsBody, LearnerOut, QuizOut, QuizQuestionOut, RelationOut, SectionDependencyOut,
-                      SectionKnowledgeOut, SectionOut, SectionTextOut, StructureOut)
+                      SectionKnowledgeOut, SectionOut, SectionTextOut, StructureOut, TermOut, TermPlaceOut, TermsOut)
 
 MAX_LEARNER_CONCEPTS = 60
 SAYS_YES, SAYS_NO = 0.95, 0.05  # what the reader says about themselves is taken as nearly certain (and blended by the tracker)
 MAX_DUE_ITEMS = 200
 
 
-def _concept_out(c: Concept, structure) -> ConceptOut:
+def _concept_out(c: Concept, structure, defined: Optional[Dict[str, tuple]] = None) -> ConceptOut:
+    """``defined``: the definitions up to a position, when it is the document as of there."""
     section = structure.section_of(c.first_node_id) if c.first_node_id in structure else None
     return ConceptOut(id=c.id, name=c.name, introduced_ordinal=c.introduced_ordinal, section_id=section.id if section else "",
-                      definition=c.definition, importance=c.importance, aliases=list(c.aliases))
+                      definition=c.definition if defined is None else defined.get(c.id, ("",))[0], importance=c.importance, aliases=list(c.aliases))
 
 
 class LearningApi:
@@ -50,8 +51,26 @@ class LearningApi:
         self._owned(user_id, doc_id)
         s = self._sys.structure(doc_id)
         g = self._sys.view.graph_at(doc_id, upto)
-        return KnowledgeOut(as_of=upto, concepts=[_concept_out(c, s) for c in g.concepts],
+        defined = self._sys.view.definitions(doc_id, upto) if upto is not None else None
+        return KnowledgeOut(as_of=upto, concepts=[_concept_out(c, s, defined) for c in g.concepts],
                             relations=[RelationOut(src=r.src, dst=r.dst, type=r.type.value, strength=r.strength) for r in g.relations])
+
+    def terms(self, user_id: str, doc_id: str, upto: Optional[int]) -> TermsOut:
+        """The concepts a reader who has seen everything up to ``upto`` has met, with what the text has said about them by then."""
+        self._owned(user_id, doc_id)
+        s = self._sys.structure(doc_id)
+        concepts, defined = self._sys.knowledge_store.concepts(doc_id, upto), self._sys.view.definitions(doc_id, upto)
+        beliefs = self._sys.tracker.beliefs(user_id, doc_id, [c.id for c in concepts])
+
+        def place(node_id: str) -> Optional[TermPlaceOut]:
+            if node_id not in s:
+                return None
+            node, section = s.node(node_id), s.section_of(node_id)
+            return TermPlaceOut(page=node.page_start if s.page_count > 1 else None, section=section.title if section else "", passage=node.text or node.title)
+        return TermsOut(terms=[TermOut(name=c.name, aliases=list(c.aliases), definition=defined.get(c.id, ("", ""))[0],
+                                       introduced=place(c.first_node_id), defined=place(defined.get(c.id, ("", ""))[1]),
+                                       p_known=round(beliefs[c.id].p_known, 3), evidence=beliefs[c.id].evidence,
+                                       carried_from=self._from(user_id, beliefs[c.id].carried_from)) for c in concepts])
 
     def section_knowledge(self, user_id: str, doc_id: str, section_ordinal: int) -> SectionKnowledgeOut:
         self._owned(user_id, doc_id)
@@ -62,9 +81,10 @@ class LearningApi:
         k = self._sys.view.section_knowledge(doc_id, s, section.id)
         names = {c.id: c.name for c in self._sys.knowledge_store.concepts(doc_id)}
         deps = self._sys.view.section_dependencies(doc_id, s).get(section.id, [])
+        defined = self._sys.view.definitions(doc_id, s.own_end(section.id))
         return SectionKnowledgeOut(
             section_id=section.id, title=section.title,
-            introduces=[_concept_out(c, s) for c in k.introduces], uses_earlier=[_concept_out(c, s) for c in k.uses_earlier],
+            introduces=[_concept_out(c, s, defined) for c in k.introduces], uses_earlier=[_concept_out(c, s, defined) for c in k.uses_earlier],
             depends_on=[SectionDependencyOut(section_id=d.section_id, title=d.title, concepts=[names.get(i, i) for i in d.concept_ids], weight=d.weight)
                         for d in deps])
 

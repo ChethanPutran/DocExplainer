@@ -240,6 +240,7 @@ def make(handler):
     wm.client = DocExplainerClient("http://srv", http_client=httpx.Client(transport=httpx.MockTransport(handler)))
     wm._bg, wm._registered, wm._structures, wm.main_window = Background(), {"d1"}, {}, Win()
     wm.config, wm.recents = UIConfig(), RecentFiles(Path(tempfile.mkdtemp()) / "recent.json")
+    wm._terms, wm._terms_upto, wm._fetching_terms = {}, {}, set()
     return wm
 
 

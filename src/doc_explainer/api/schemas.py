@@ -569,6 +569,27 @@ class ConceptOut(_Response):
     aliases: List[str] = Field(default_factory=list)
 
 
+class TermPlaceOut(_Response):
+    page: Optional[int] = None     # None: the document has no pages
+    section: str = ""
+    passage: str = ""              # the paragraph, to find it on the page
+
+
+class TermOut(_Response):
+    name: str
+    aliases: List[str] = Field(default_factory=list)
+    definition: str = ""           # the latest one up to the position; empty: the text has given none so far
+    introduced: Optional[TermPlaceOut] = None
+    defined: Optional[TermPlaceOut] = None
+    p_known: float
+    evidence: int = 0
+    carried_from: Optional[DocumentRef] = None
+
+
+class TermsOut(_Response):
+    terms: List[TermOut]
+
+
 class RelationOut(_Response):
     src: str
     dst: str

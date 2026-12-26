@@ -16,6 +16,7 @@ from doc_explainer.api.service import DocumentApiService  # noqa: E402
 from doc_explainer.orchestrator import System, SystemConfig  # noqa: E402
 
 from fakes import BOOK, Brain, HashingEmbedder  # noqa: E402
+from fakes import c as fakes_c
 
 PROTOCOLS = ["rest", "rpc"]
 BASE = "http://testserver"
@@ -369,3 +370,40 @@ async def test_search_with_the_async_client(tmp_path, book, protocol):
     async with async_client(make_app(tmp_path), protocol) as c:
         d = (await c.register_document(book, poll_interval=0.02)).doc_id
         assert (await c.search("chloro", kinds=["text"], limit=1)).groups[0].hits[0].doc_id == d
+
+
+# ----------------------------------------------------------------------------- terms (D18)
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_terms_up_to_a_position_over_both_protocols(tmp_path, book, protocol):
+    c = sync_client(make_app(tmp_path), protocol)
+    d = c.register_document(book, poll_interval=0.02).doc_id
+    last = c.get_structure(d).sections[-1].ordinal
+    everything, before = ({t.name: t for t in c.get_terms(d, upto)} for upto in (None, last - 1))
+    assert "cellular respiration" in everything and "cellular respiration" not in before
+    assert everything["photosynthesis"].definition.startswith("The opposite") and before["photosynthesis"].definition.startswith("Making")
+    t = before["ATP"]
+    assert (t.defined.page, t.defined.section, t.evidence, t.carried_from) == (None, "Light reactions", 0, None) and "ATP" in t.defined.passage
+    assert before["sugar"].definition == "" and before["sugar"].defined is None and before["sugar"].introduced.section == "Calvin cycle"
+    with pytest.raises(sdk.NotFoundError):
+        c.get_terms("nope")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+async def test_terms_with_the_async_client(tmp_path, book, protocol):
+    async with async_client(make_app(tmp_path), protocol) as c:
+        d = (await c.register_document(book, poll_interval=0.02)).doc_id
+        assert "ATP" in [t.name for t in await c.get_terms(d)]
+
+
+def test_the_graph_as_of_a_position_has_no_definition_from_after_it(tmp_path):
+    """ISS-0061: the concept is introduced early and defined later."""
+    late = {"One": {"concepts": [fakes_c("enzyme")], "relations": []},
+            "Two": {"concepts": [fakes_c("enzyme", "defines", definition="A protein that speeds up a reaction.")], "relations": []}}
+    c = sync_client(make_app(tmp_path, Brain(late)), "rest")
+    d = c.register_document(b"# One\n\nAn enzyme is used here.\n\n# Two\n\nAn enzyme is a protein.\n", filename="e.md", poll_interval=0.02).doc_id
+    one, two = (s.ordinal for s in c.get_structure(d).sections)
+    assert [x.definition for x in c.get_knowledge(d, two - 1).concepts] == [""]
+    assert [x.definition for x in c.get_section_knowledge(d, one).introduces] == [""]
+    assert [t.definition for t in c.get_terms(d, two - 1)] == [""]
+    assert "protein" in c.get_knowledge(d).concepts[0].definition and "protein" in c.get_section_knowledge(d, two).uses_earlier[0].definition

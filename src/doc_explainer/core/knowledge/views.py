@@ -172,8 +172,8 @@ class KnowledgeView:
     def glossary(self, doc_id: str, ordinal: int, concept_ids: Optional[Sequence[str]] = None) -> Dict[str, str]:
         """Concept id -> its definition as the text had given it by ``ordinal`` (the latest one so far)."""
         wanted = set(concept_ids) if concept_ids is not None else None
-        latest: Dict[str, str] = {}
-        for cid, at, text, _ in self.store.definitions(doc_id):
-            if at <= ordinal and (wanted is None or cid in wanted):
-                latest[cid] = text
-        return latest
+        return {cid: text for cid, (text, _) in self.definitions(doc_id, ordinal).items() if wanted is None or cid in wanted}
+
+    def definitions(self, doc_id: str, ordinal: Optional[int] = None) -> Dict[str, Tuple[str, str]]:
+        """The same with the node where it stands: concept id -> (definition, node id)."""
+        return {cid: (text, node) for cid, at, text, node in self.store.definitions(doc_id) if ordinal is None or at <= ordinal}

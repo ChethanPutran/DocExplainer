@@ -12,7 +12,7 @@ from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
 from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, UsageReport,
-    Ack, ChatBody, ChatResult, ExportOut, HistoryOut, DailyReviewOut, ReviewExportOut, ReviewOut, ReviewQuestionsBody, SearchBody, SearchOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
+    Ack, ChatBody, ChatResult, ExportOut, HistoryOut, DailyReviewOut, ReviewExportOut, ReviewOut, ReviewQuestionsBody, SearchBody, SearchOut, TermsOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
     AnswerBody, AnswerOut, AskBody, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentInfo, DocumentList,
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, KnownBody, LearnerOut, NotSameBody, ProgressBody,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody,
@@ -282,6 +282,11 @@ def build_rest_router() -> APIRouter:
     def knowledge(doc_id: str, upto: Optional[int] = Query(default=None, ge=0), user: str = Depends(current_user),
                   svc: DocumentApiService = Depends(get_service)):
         return svc.learning.knowledge(user, doc_id, upto)
+
+    @router.get("/documents/{doc_id}/terms", response_model=TermsOut, tags=["knowledge"],
+                summary="The concepts met up to a reading position, with what the text has said about them by then")
+    def terms(doc_id: str, upto: Optional[int] = Query(default=None, ge=0), user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.learning.terms(user, doc_id, upto)
 
     @router.get("/documents/{doc_id}/sections/{section_id}/knowledge", response_model=SectionKnowledgeOut, tags=["knowledge"])
     def section_knowledge(doc_id: str, section_id: int, user: str = Depends(current_user),

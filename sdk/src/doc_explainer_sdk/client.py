@@ -362,6 +362,10 @@ class DocExplainerClient(_Base):
         """The knowledge graph as a reader at reading position ``upto`` would know it (default: all of it)."""
         return m.Knowledge.model_validate(self._call("knowledge", doc_id=doc_id, upto=upto))
 
+    def get_terms(self, doc_id: str, upto: Optional[int] = None) -> List[m.Term]:
+        """The concepts met up to reading position ``upto`` (default: all), with the definition and place the text has given by then."""
+        return m.Terms.model_validate(self._call("terms", doc_id=doc_id, upto=upto)).terms
+
     def get_section_knowledge(self, doc_id: str, section_id: int) -> m.SectionKnowledge:
         return m.SectionKnowledge.model_validate(self._call("section_knowledge", doc_id=doc_id, section_id=section_id))
 
@@ -820,6 +824,10 @@ class AsyncDocExplainerClient(_Base):
     async def get_knowledge(self, doc_id: str, upto: Optional[int] = None) -> m.Knowledge:
         """The knowledge graph as a reader at reading position ``upto`` would know it (default: all of it)."""
         return m.Knowledge.model_validate(await self._call("knowledge", doc_id=doc_id, upto=upto))
+
+    async def get_terms(self, doc_id: str, upto: Optional[int] = None) -> List[m.Term]:
+        """The concepts met up to reading position ``upto`` (default: all), with the definition and place the text has given by then."""
+        return m.Terms.model_validate(await self._call("terms", doc_id=doc_id, upto=upto)).terms
 
     async def get_section_knowledge(self, doc_id: str, section_id: int) -> m.SectionKnowledge:
         return m.SectionKnowledge.model_validate(await self._call("section_knowledge", doc_id=doc_id, section_id=section_id))

@@ -127,9 +127,9 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [ ] **S2** The box (Ctrl+K), with highlights searched by the app. Done when: tried in the running app; every hit leads to its place. (Built and tested off screen 2026-12-26; still to be tried in the running app.)
 
 ### Definitions on hover ([D18](docs/design/d18-hover-definitions.md))
-- [ ] **D1** `GET /documents/{id}/terms`, and ISS-0061 fixed. Done when: no definition from after the reader's position is returned.
-- [ ] **D2** Finding terms, the small window, PDF and text viewers. Done when: tried in the running app; hovering makes no request.
-- [ ] **D3** Web pages. Done when: the same terms are found as in the saved copy.
+- [x] **D1** `GET /documents/{id}/terms`, and ISS-0061 fixed. Done when: no definition from after the reader's position is returned.
+- [ ] **D2** Finding terms, the small window, PDF and text viewers. Done when: tried in the running app; hovering makes no request. (Built and tested off screen 2026-12-26; still to be tried in the running app.)
+- [x] **D3** Web pages. Done when: the same terms are found as in the saved copy.
 
 ### EPUB books ([D19](docs/design/d19-epub.md))
 - [ ] **H1** Try the conversion with 5 real books. Done when: results are in D19 and the owner has decided on fixed pages.

@@ -346,6 +346,27 @@ class DailyReview(_Model):
     next_due_at: Optional[float] = None
 
 
+class TermPlace(_Model):
+    page: Optional[int] = None     # None: the document has no pages
+    section: str = ""
+    passage: str = ""
+
+
+class Term(_Model):
+    name: str
+    aliases: List[str] = Field(default_factory=list)
+    definition: str = ""           # empty: the text has given none up to that position
+    introduced: Optional[TermPlace] = None
+    defined: Optional[TermPlace] = None
+    p_known: float
+    evidence: int = 0
+    carried_from: Optional[DocumentRef] = None
+
+
+class Terms(_Model):
+    terms: List[Term]
+
+
 class SearchHit(_Model):
     kind: str                      # title | text | note | question | answer
     doc_id: str = ""               # empty: a paper that has not been opened yet

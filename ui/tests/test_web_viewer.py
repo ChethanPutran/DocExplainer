@@ -18,8 +18,10 @@ from doc_explainer_ui.gui.managers.window_manager import WindowManager
 from doc_explainer_ui.gui.models.signals import UISignals
 from doc_explainer_ui.gui.utils.background import Background
 from doc_explainer_ui.gui.utils.recent_files import RecentFiles
+from doc_explainer_ui.gui.utils.terms import Terms
 from doc_explainer_ui.gui.utils.url_download import SOURCE, download, source_of
 from doc_explainer_ui.gui.widgets.viewers import HTMLViewer, web_viewer
+from doc_explainer_ui.gui.widgets.viewers.term_hover import TermHover
 from doc_explainer_ui.gui.windows import main_window as mw
 
 pytestmark = pytest.mark.skipif(not web_viewer.available(), reason="no browser engine here")
@@ -29,6 +31,8 @@ PAGES = {
             f"</p><a id=next href='/two'>next</a> <a id=file href='/paper.pdf'>paper</a> <a id=new target=_blank href='/two'>new</a>{LONG}"
             f"<h2>Memory<a href='#m'>#</a></h2><p>Agents remember. The word energy is here again.</p>{LONG}</main></body></html>",
     "/two": f"<html><head><title>Page Two</title></head><body><main><h1>Tools</h1><p>Tools do things.</p>{LONG}</main></body></html>",
+    "/terms": "<html><head><title>Terms</title></head><body><main><h1>Terms</h1><p>We use <i>attention</i> <b id=m>masks</b> here.</p>"
+              f"<p>An attention\nmask again, inattention masking not.</p>{LONG}<h2>Later</h2><p>End.</p></main></body></html>",
     "/app": "<html><head><title>App</title></head><body><main><h1>Start</h1><a id=go href='#'>go</a>" + LONG + "</main><script>"
             "document.getElementById('go').onclick = e => {e.preventDefault(); history.pushState({}, '', '/two'); document.title = 'Moved';"
             "document.querySelector('h1').textContent = 'Tools'}</script></body></html>",
@@ -399,3 +403,41 @@ def test_the_saved_pdf_of_a_page_has_its_notes_at_the_end(show, pump, tmp_path):
     assert pump(lambda: (tmp_path / "page.pdf").exists() and (tmp_path / "page.pdf").stat().st_size, timeout=20)
     with pymupdf.open(tmp_path / "page.pdf") as out:
         assert "do they?" in out[-1].get_text() and any("[1]" in p.get_text() for p in list(out)[:-1])
+
+
+# ----------------------------------------------------------------------------- definitions of terms (D18)
+def test_a_page_says_which_word_is_under_the_pointer_and_shows_its_terms(show, pump):
+    v = show("/terms")
+    where = json.loads(js(v, pump, "JSON.stringify((() => {const b = document.getElementById('m').getBoundingClientRect(); return [b.left, b.top, b.width, b.height]})())"))
+    middle = QPoint(int(where[0] + where[2] / 2), int(where[1] + where[3] / 2))
+    got = []
+    v.words_at(v.web.mapToGlobal(middle), lambda *a: got.append(a))
+    assert pump(lambda: got)
+    words, index, rect = got[0]
+    assert words[index - 1:index + 2] == ["attention", "masks", "here."] and rect.contains(v.web.mapToGlobal(middle))
+    terms = Terms([{"name": "attention mask", "aliases": ["C++ (x"], "definition": "", "p_known": 0.1}])
+    assert terms.at(words, index).term["name"] == "attention mask"
+    v.words_at(v.web.mapToGlobal(QPoint(int(where[0]), int(where[1] + where[3] + 14))), lambda *a: got.append(a))          # below the line
+    assert pump(lambda: len(got) == 2) and got[1] == (None,)
+
+    v.set_terms(terms)
+    count = []
+    run = v._run
+    v._run = lambda call, then=None: run(call, count.append if call.startswith("terms(") else then)
+    v.show_terms(True)
+    assert pump(lambda: count) and count == [2]
+    v.show_terms(False)
+    assert pump(lambda: len(count) == 2) and count[1] == 0
+    assert v.last_section_in_sight([(1, "Terms"), (7, "Later")]) == 1
+
+
+def test_resting_on_a_term_of_a_page_opens_the_window(show, pump, monkeypatch):
+    v = show("/terms")
+    v.set_terms(Terms([{"name": "attention mask", "aliases": [], "definition": "Hides words.", "p_known": 0.1}]))
+    where = json.loads(js(v, pump, "JSON.stringify((() => {const b = document.getElementById('m').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]})())"))
+    at = QPoint(int(where[0]), int(where[1]))
+    monkeypatch.setattr(TermHover, "pointer", lambda self: v.web.mapToGlobal(at))
+    QTest.mouseMove(v.web.focusProxy(), at - QPoint(3, 0))
+    QTest.mouseMove(v.web.focusProxy(), at)
+    assert pump(lambda: v.hover.window is not None, 5) and "Hides words." in v.hover.window.label.text()
+    v.hover.stop()
