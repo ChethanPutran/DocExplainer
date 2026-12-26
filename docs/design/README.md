@@ -8,13 +8,23 @@ What is planned and why. Change a document in the same branch as the code it des
 | D01 | [Research journey: requirements](d01-research-requirements.md) | R1 to R15 and how the notes were read |
 | D02 | [Research journey: what exists today](d02-research-audit.md) | What can be reused, what is missing |
 | D03 | [Research journey: design](d03-research-design.md) | Data, algorithms, API, screens |
-| D04 | [Explanation levels and feedback](d04-explanation-levels.md) | Level, background, what feedback does |
+| D04 | [Explanation levels, feedback, language](d04-explanation-levels.md) | Level, background, what feedback does, answers in another language |
 | D05 | [Web pages](d05-web-pages.md) | Pages as in a browser, links inside the app |
 | D06 | [Viewer lifecycle and memory](d06-viewer-lifecycle.md) | Which documents are in memory, what is kept of the others |
 | D07 | [What the language model costs](d07-usage.md) | Ledger of requests, report, what is left |
 | D08 | [From an answer to its passage](d08-citations.md) | Sources of an answer, links in the chat, marks in the document |
 | D09 | [From a paper to a model](d09-paper-to-model.md) | The paper's model as a checked spec, graphs in Modelwright, the reader's ideas, experiments |
 | D10 | [Documents for a personal assistant](d10-mcp-server.md) | MCP server: tools, whole-document questions, temporary sessions, slow answers |
+| D11 | [Ask across documents](d11-ask-across-documents.md) | Questions to a collection or the library, what was searched, links to each document |
+| D12 | [Knowledge that carries over](d12-carried-knowledge.md) | What is known from one document counts in the next; when two concepts are the same |
+| D13 | [Daily review](d13-daily-review.md) | What is due over all documents, the session, export for Anki |
+| D14 | [Equations and figures](d14-equations-and-figures.md) | Finding them on a page, symbols with links to their definitions |
+| D15 | [Compare papers](d15-compare-papers.md) | One checked card for each paper, tables made from cards |
+| D16 | [Literature review draft](d16-literature-review.md) | Outline, sections with sources, BibTeX in and out |
+| D17 | [Search everything](d17-search-everything.md) | One box for documents, notes, highlights and conversations |
+| D18 | [Definitions on hover](d18-hover-definitions.md) | Meaning of a term and where it was introduced, from the knowledge graph |
+| D19 | [EPUB books](d19-epub.md) | A PDF copy with fixed pages, what is kept and what is lost |
+| D20 | [Notes on the page](d20-notes-on-the-page.md) | Notes at a place in a document, their list, comments in a saved PDF |
 | - | [Issues](ISSUES.md) | Bugs, gaps and debt (`ISS-NNNN`) |
 
 Planned work that is not a defect is in [`TODO.md`](../../TODO.md).

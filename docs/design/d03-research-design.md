@@ -3,7 +3,8 @@
 Purpose: decide how R1 to R15 are built.
 
 Status: approved 2026-12-25 for phase 1. Built: T1-T3 (storage, planning, REST/RPC/SDK), T9, T10 and T12
-(the Research window: queue, all papers, collections, progress). The rest is planned.
+(the Research window: queue, all papers, collections, progress), T15 to T18. On 2026-12-26 the owner gave T4 to T6 (prerequisites found by the
+model) low priority, because the suggest buttons (T17) cover most of the need, and dropped T13 (roadmap): the recommended order is enough. The rest is planned.
 
 ## 1. Architecture
 One new core package, `core/research`, which imports only itself and `core.common` (enforced by a test):

@@ -12,7 +12,7 @@ from doc_explainer.config.bootstrap import ensure_default_configs
 from doc_explainer.config.layered import deep_merge, load_layered, packaged_defaults
 from doc_explainer.orchestrator import SystemConfig
 
-LING = "inclusionai/ling-3.0-flash"
+DEFAULT_MODEL = "deepseek/deepseek-v4-flash-0731"
 SRC = Path(__file__).resolve().parents[1] / "src" / "doc_explainer"
 
 
@@ -42,7 +42,7 @@ def test_dataclass_defaults_ARE_the_packaged_yaml():
 
 def test_the_wanted_defaults():
     cfg = LLMConfig.load()                                    # no user file at all
-    assert (cfg.provider, cfg.resolved_model, cfg.requests_per_minute) == ("airouter", LING, 10)
+    assert (cfg.provider, cfg.resolved_model, cfg.requests_per_minute) == ("airouter", DEFAULT_MODEL, 10)
     assert cfg.resolved_base_url == "https://api.airouter.in/v1"
 
 
@@ -57,7 +57,7 @@ def _code_strings(path):
 
 def test_no_default_is_written_anywhere_else_in_the_code():
     """Model names and endpoints appear in the YAML only (a copy in code is how they drift apart)."""
-    needles = ("ling-3.0-flash", "api.airouter.in", "kimi-k3", "gpt-4", "gemini-3", "llama3", "all-MiniLM", "localhost:11434", "openrouter.ai")
+    needles = ("deepseek-v4", "api.airouter.in", "kimi-k3", "gpt-4", "gemini-3", "llama3", "all-MiniLM", "localhost:11434", "openrouter.ai")
     offenders = [(f.name, n) for f in SRC.rglob("*.py") for lit in _code_strings(f) for n in needles if n in lit]
     assert offenders == [], offenders
 
@@ -65,7 +65,7 @@ def test_no_default_is_written_anywhere_else_in_the_code():
 # ----------------------------------------------------------------------------- the user file overrides only what it names
 def test_a_user_file_may_hold_just_the_keys_it_changes(tmp_path):
     cfg = LLMConfig.load(write(tmp_path, "llm:\n  requests_per_minute: 3\n"))
-    assert cfg.requests_per_minute == 3 and cfg.provider == "airouter" and cfg.resolved_model == LING
+    assert cfg.requests_per_minute == 3 and cfg.provider == "airouter" and cfg.resolved_model == DEFAULT_MODEL
 
 
 def test_switching_provider_alone_uses_that_providers_own_model_and_endpoint(tmp_path):
@@ -163,7 +163,7 @@ def test_bootstrap_creates_commented_override_files_not_copies_of_the_defaults(t
         text = f.read_text()
         assert all(line.startswith("#") or not line.strip() for line in text.splitlines())   # nothing active
         assert yaml.safe_load(text) is None
-    assert LLMConfig.load(str(tmp_path / "llm_config.yaml")).resolved_model == LING          # so the defaults still apply
+    assert LLMConfig.load(str(tmp_path / "llm_config.yaml")).resolved_model == DEFAULT_MODEL          # so the defaults still apply
     (tmp_path / "llm_config.yaml").write_text("llm:\n  provider: openai\n")
     assert ensure_default_configs(tmp_path) == [] and "openai" in (tmp_path / "llm_config.yaml").read_text()   # never overwritten
 
