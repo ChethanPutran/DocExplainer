@@ -47,6 +47,10 @@ Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](doc
 - [ ] **T13** Collection roadmap (R14). Done when: uses only papers already known to the app; result can be edited.
 - [ ] **T14** CLAUDE.md, ARCHITECTURE.md, full test run (R15). Done when: all three suites pass.
 
+## Usage and citations
+- [x] **U1** What the model cost: total, by document, conversation, activity, model and day; what is left of a balance (D07). Done when: the
+  reported cost of answers and streams is recorded; estimates are marked; nothing about the text is stored.
+
 ## Later: learn the explanation level from feedback
 Asked for by the owner; to be done after the research journey. Write a design first.
 - [ ] **L1** Record each verdict with what the answer was like: level, length, topic, kind of question, also when no concept is involved.

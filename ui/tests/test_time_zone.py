@@ -49,8 +49,8 @@ def test_the_windows_show_the_chosen_zone(monkeypatch):
     assert "26 Dec 2026, 02:00:00" in text and "02:01:00" in text
     monkeypatch.setattr(clock, "now", lambda: dt.datetime(2026, 12, 28, 1, 0))             # Monday already here
     chart = WeeklyChart()
-    chart.minutes = [1, 2]
-    assert chart.week(0) == "21 Dec"
+    chart.set_values([1, 2])
+    assert chart.label(0) == "21 Dec"
 
 
 def settings(config):

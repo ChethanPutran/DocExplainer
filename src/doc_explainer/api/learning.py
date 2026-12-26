@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, List, Optional
 
 from doc_explainer.core.common.knowledge import Concept
+from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
 from .schemas import (Ack, AnswerOut, BeliefOut, ConceptOut, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, FeedbackBody,
@@ -156,7 +157,8 @@ class LearningApi:
 
     def start_diagnostic(self, user_id: str, doc_id: str, body: DiagnosticBody) -> DiagnosticOut:
         self._owned(user_id, doc_id)
-        profile, questions = self._sys.quiz.start_diagnostic(user_id, doc_id, body.level, body.known_topics, body.questions)
+        with charged_to(user_id, "quiz", doc_id):
+            profile, questions = self._sys.quiz.start_diagnostic(user_id, doc_id, body.level, body.known_topics, body.questions)
         return DiagnosticOut(level=profile.level, prior=round(profile.prior, 3), questions=[self._q(q) for q in questions])
 
     def finish_diagnostic(self, user_id: str, doc_id: str) -> DiagnosticOut:
@@ -168,7 +170,8 @@ class LearningApi:
         self._owned(user_id, doc_id)
         s = self._sys.structure(doc_id)
         _, position = self._sys.tutor.locate(s, section_ordinal, user_id)
-        return QuizOut(questions=[self._q(q) for q in self._sys.quiz.practice(user_id, doc_id, position, count)])
+        with charged_to(user_id, "quiz", doc_id):
+            return QuizOut(questions=[self._q(q) for q in self._sys.quiz.practice(user_id, doc_id, position, count)])
 
     def answer(self, user_id: str, doc_id: str, question_id: str, choice: int) -> AnswerOut:
         self._owned(user_id, doc_id)

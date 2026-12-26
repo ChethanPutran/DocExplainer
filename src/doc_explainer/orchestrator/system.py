@@ -17,6 +17,7 @@ from ..core.indexing import (ChromaVectorIndex, Indexer, JsonContentStore, Sente
 from ..core.knowledge import (Canonicalizer, ConceptExtractor, KnowledgeView, SqliteKnowledgeStore, TemporalKnowledgeBuilder)
 from ..core.learner import LearnerTracker, SqliteLearnerStore
 from ..core.research import ResearchService, SqliteResearchStore
+from ..core.usage import UsageLedger
 from ..core.tutor import QuizService, SqliteQuizStore, TutorService
 from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, StoreGraph, StructureLoader
 from .ingestion import IngestionPipeline, IngestReport
@@ -54,8 +55,9 @@ class System:
             return LLMFactory.create(config.llm_provider, instance_name="system", model_name=model, **kwargs)
 
         seeing = config.llm_vision_model
+        self.usage = UsageLedger(d / "usage.db")
         self.llm = llm or LLMJsonClient(create(config.llm_model),
-                                        create(seeing) if seeing and seeing != config.llm_model else None)
+                                        create(seeing) if seeing and seeing != config.llm_model else None, usage=self.usage)
         # storage
         self.vectors = ChromaVectorIndex(d / "vectors")
         self.structure_store = SqliteStructureStore(d / "structure.db")
@@ -84,7 +86,7 @@ class System:
     # ------------------------------------------------------------------ the language model
     def try_llm(self, wrapper, image: Optional[str] = None) -> None:
         """One tiny request to a model not yet in use; raises if it does not answer."""
-        "".join(LLMJsonClient(wrapper).stream_text("You are checking a connection.", "Reply with the word OK.", image=image))
+        "".join(LLMJsonClient(wrapper, usage=self.usage).stream_text("You are checking a connection.", "Reply with the word OK.", image=image))
 
     def use_llm(self, wrapper, vision=None) -> None:
         self.llm.use(wrapper, vision)

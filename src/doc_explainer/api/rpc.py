@@ -12,9 +12,11 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ValidationError
 
+from doc_explainer.core.usage import charged_to
+
 from .errors import ServiceError
 from .rest import authorize, current_user, get_service
-from .schemas import (IndexParams, LlmBody, LlmModelsParams, 
+from .schemas import (BalanceBody, IndexParams, LlmBody, LlmModelsParams, UsageParams,
     Ack, ChatParams, NoteEditParams, NoteIdParams, NoteParams, SessionCreateParams, SessionExportParams, SessionIdParams, SessionRenameParams, TimeZoneParams,
     AnswerParams, AskParams, ConceptParams, ContextParams, DiagnosticParams, DocIdParams, ExplainParams, FeedbackParams,
     JobIdParams, KnowledgeParams, LearningPathParams, NoParams, PrerequisiteParams, ProgressParams, QuizParams, RecommendParams,
@@ -28,6 +30,11 @@ PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL = -3270
 MAX_BATCH = 20
 
 
+def _set_llm(service: DocumentApiService, user: str, p: LlmBody) -> dict:
+    with charged_to(user, "settings"):                  # trying a model is a request too
+        return service.llm.select(p.provider, p.model, p.vision_model, p.reasoning_level)
+
+
 @dataclass(frozen=True)
 class RpcMethod:
     params: Type[BaseModel]
@@ -39,7 +46,9 @@ METHODS: Dict[str, RpcMethod] = {
     "document.register":    RpcMethod(RegisterParams, lambda s, u, p: s.register_document_b64(
                                 u, p.filename, p.content_b64, p.build_graph, p.pages)),
     "llm.get":              RpcMethod(NoParams, lambda s, u, p: s.llm.describe()),
-    "llm.set":              RpcMethod(LlmBody, lambda s, u, p: s.llm.select(p.provider, p.model, p.vision_model, p.reasoning_level)),
+    "llm.set":              RpcMethod(LlmBody, lambda s, u, p: _set_llm(s, u, p)),
+    "usage.set_balance":    RpcMethod(BalanceBody, lambda s, u, p: (s.usage.set_balance(p.amount), Ack())[1]),
+    "usage.get":            RpcMethod(UsageParams, lambda s, u, p: s.usage.report(u, p.days, p.time_zone)),
     "llm.models":           RpcMethod(LlmModelsParams, lambda s, u, p: {"models": s.llm.models(p.provider)}),
     "document.index":       RpcMethod(IndexParams, lambda s, u, p: s.index_pages(u, p.doc_id, p.up_to_page)),
     "document.list":        RpcMethod(NoParams, lambda s, u, p: s.list_documents(u)),

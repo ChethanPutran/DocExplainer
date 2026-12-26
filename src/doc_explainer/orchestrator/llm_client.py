@@ -17,6 +17,8 @@ from langchain_core.prompts import PromptTemplate
 
 from ..core.common.ports import LLMError, LLMFormatError
 from ..core.llm.base import BaseLLM
+from ..core.usage import UsageLedger
+from .metering import Meter
 
 logger = logging.getLogger(__name__)
 _TEMPLATE = "{system}\n\n{user}"
@@ -42,8 +44,8 @@ def _text_of(chunk: Any) -> str:
 
 
 class LLMJsonClient:
-    def __init__(self, llm: BaseLLM, vision: Optional[BaseLLM] = None):
-        self._lock = threading.Lock()
+    def __init__(self, llm: BaseLLM, vision: Optional[BaseLLM] = None, usage: Optional[UsageLedger] = None):
+        self._lock, self._usage = threading.Lock(), usage
         self.use(llm, vision)
 
     def use(self, llm: BaseLLM, vision: Optional[BaseLLM] = None) -> None:
@@ -69,12 +71,20 @@ class LLMJsonClient:
                 variant.set_prompt_template(PromptTemplate.from_template(_TEMPLATE), json_output=True)
         return variant
 
+    def _metered(self, llm: BaseLLM) -> tuple:
+        """(what notes the usage of the next call, the arguments that connect it); nothing without a ledger."""
+        if self._usage is None:
+            return None, {}
+        meter = Meter(self._usage, llm)
+        return meter, {"config": {"callbacks": [meter]}}
+
     def ask_json(self, system: str, user: str) -> Dict[str, Any]:
         budgets = self.llm.token_budgets()
         last: Exception = LLMFormatError("The model did not return valid JSON.")
         for i, budget in enumerate(budgets):
             try:
-                result = self._for_budget(budget).generate({"system": system, "user": user})
+                llm = self._for_budget(budget)
+                result = llm.generate({"system": system, "user": user}, **self._metered(llm)[1])
             except Exception as e:
                 if not _is_format_error(e):
                     raise LLMError(f"{type(e).__name__}: {str(e)[:300]}") from e
@@ -100,12 +110,13 @@ class LLMJsonClient:
         for i, budget in enumerate(budgets):
             llm = self._for_budget(budget, base)
             llm._wait_for_rate_limit()
-            produced = False
+            produced, written, (meter, metered) = False, [], self._metered(llm)
             try:
-                for chunk in llm.get_model().stream(request):
+                for chunk in llm.get_model().stream(request, **metered):
                     piece = _text_of(chunk)
                     if piece:
                         produced = True
+                        written.append(piece)
                         yield piece
             except ValueError as e:
                 if produced or "No generation chunks" not in str(e):   # (langchain's way of saying: nothing was written)
@@ -116,6 +127,8 @@ class LLMJsonClient:
                 raise LLMError(f"{type(e).__name__}: {str(e)[:300]}") from e
             finally:
                 llm._last_request_at = time.monotonic()
+                if meter and produced:
+                    meter.guess(system + user, "".join(written))         # (does nothing when the provider told)
             if produced:
                 return
             if i + 1 < len(budgets):

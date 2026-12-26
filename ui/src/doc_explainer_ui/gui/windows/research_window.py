@@ -9,17 +9,18 @@ import os
 import re
 from typing import Dict, Iterable, List, Optional, Sequence
 
-from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QKeySequence, QPainter, QPainterPath, QPen
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QProgressBar,
-                               QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QToolTip,
+                               QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QToolButton,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..styles.icons import ALERT, icon
 from ..utils import clock
 from ..utils.paper_link import doi_link, doi_of
 from ..utils.paper_suggestions import FOLLOW_UPS, PREREQUISITES, known_as
+from ..widgets.common.bar_chart import BarChart
 
 COLUMNS = ("Paper", "State", "Time left", "Priority", "Due")
 COMPLETED = ("read", "understood", "reproduced")
@@ -497,74 +498,22 @@ class GroupsDialog(_Form):
         return "Tick at least one paper." if not chosen else "" if all(g["name"] for g in chosen) else "Give every new collection a name."
 
 
-class WeeklyChart(QWidget):
-    """Minutes read in each of the last weeks: one measure, one colour. The numbers are also in the tooltip and on the bars."""
-    TOP, BOTTOM, LEFT = 22, 22, 44
+class WeeklyChart(BarChart):
+    """Minutes read in each of the last weeks."""
+    EMPTY = "No reading time yet. It is counted while you read a paper of this list."
 
-    def __init__(self):
-        super().__init__()
-        self.minutes: List[float] = []
-        self.setMinimumHeight(180)
-        self.setMouseTracking(True)
-
-    def set_minutes(self, minutes: List[float]) -> None:
-        self.minutes = list(minutes)
-        self.setAccessibleDescription("; ".join(f"{self.week(i)}: {duration(m)}" for i, m in enumerate(self.minutes)))
-        self.update()
-
-    def week(self, i: int) -> str:
-        ago = len(self.minutes) - 1 - i
+    def label(self, i: int) -> str:
+        ago = len(self.values) - 1 - i
         if ago == 0:
             return "This week"
         today = clock.today()
         return (today - dt.timedelta(days=today.weekday(), weeks=ago)).strftime("%d %b")
 
-    def _step(self) -> float:
-        return (self.width() - self.LEFT) / max(1, len(self.minutes))
+    def text(self, value: float) -> str:
+        return duration(value)
 
-    def bar(self, i: int) -> QRectF:
-        step, high = self._step(), self.height() - self.TOP - self.BOTTOM
-        width = min(44.0, step * 0.6)
-        tall = high * self.minutes[i] / (max(self.minutes) or 1)
-        return QRectF(self.LEFT + step * i + (step - width) / 2, self.TOP + high - tall, width, tall)
-
-    def paintEvent(self, _) -> None:
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        text, grid, accent = self.palette().windowText().color(), self.palette().mid().color(), self.palette().highlight().color()
-        grid.setAlpha(110)
-        base = self.height() - self.BOTTOM
-        if not any(self.minutes):
-            p.setPen(text)
-            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "No reading time yet. It is counted while you read a paper of this list.")
-            return
-        for share in (0, 0.5, 1):
-            y = base - share * (base - self.TOP)
-            p.setPen(QPen(grid, 1))
-            p.drawLine(self.LEFT, int(y), self.width(), int(y))
-            p.setPen(text)
-            p.drawText(QRectF(0, y - 9, self.LEFT - 8, 18), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-                       str(int(round(share * max(self.minutes)))))
-        for i, minutes in enumerate(self.minutes):
-            bar = self.bar(i)
-            if minutes:
-                path, round_by = QPainterPath(), min(4.0, bar.height())
-                path.setFillRule(Qt.FillRule.WindingFill)
-                path.addRoundedRect(bar, round_by, round_by)
-                path.addRect(bar.adjusted(0, round_by, 0, 0))               # flat where it stands on the axis
-                p.fillPath(path, accent)
-            p.setPen(text)
-            slot = QRectF(self.LEFT + self._step() * i, base + 3, self._step(), 18)
-            p.drawText(slot, Qt.AlignmentFlag.AlignCenter, self.week(i))
-            if minutes and (i == len(self.minutes) - 1 or minutes == max(self.minutes)):
-                p.drawText(QRectF(slot.x(), bar.top() - 19, slot.width(), 17), Qt.AlignmentFlag.AlignCenter, duration(minutes))
-
-    def mouseMoveEvent(self, event) -> None:
-        i = int((event.position().x() - self.LEFT) // self._step())
-        if 0 <= i < len(self.minutes) and event.position().x() >= self.LEFT:
-            QToolTip.showText(event.globalPosition().toPoint(), f"{self.week(i)}: {duration(self.minutes[i])}", self)
-        else:
-            QToolTip.hideText()
+    def axis_text(self, value: float) -> str:
+        return str(int(round(value)))
 
 
 def _flat(text: str, tip: str = "", sign: str = "") -> QPushButton:
@@ -941,7 +890,7 @@ class ResearchWindow(QDialog):
         self.progress_text.setText(", ".join(parts) + f". {duration(p['spent_minutes'])} read, about {duration(p['remaining_minutes'])} left.")
         self.projection.setText(f"At the pace of the last four weeks you finish on {day(p['projected_date'])}." if p["projected_date"] else
                                 "" if not p["remaining"] else "Read a little more and a finishing date appears here.")
-        self.chart.set_minutes(p["weekly_minutes"])
+        self.chart.set_values(p["weekly_minutes"])
 
     def _update_buttons(self, *_) -> None:
         if not hasattr(self, "suggest_bar"):

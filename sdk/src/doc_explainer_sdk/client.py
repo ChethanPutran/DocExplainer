@@ -375,6 +375,16 @@ class DocExplainerClient(_Base):
         """The models a provider offers, with prices where it lists them."""
         return [m.LlmModel.model_validate(x) for x in self._call("llm_models", provider=provider)["models"]]
 
+    def usage(self, days: int = 0, time_zone: Optional[str] = None) -> m.UsageReport:
+        """What the language model cost: in total and by day, document, conversation, activity and model. ``days``: today and
+        the days before it, 0 = everything. ``time_zone`` ("Asia/Kolkata"): where the reader's days begin."""
+        return m.UsageReport.model_validate(self._call("usage", days=days, time_zone=time_zone))
+
+    def set_balance(self, amount: Optional[float]) -> None:
+        """Note how many US dollars are left in the provider's account now, as its website says; None = forget it. ``usage`` then
+        tells what is left as it is spent."""
+        self._call("set_balance", amount=amount)
+
     # ---- research journey
     def research_papers(self, collection_id: Optional[str] = None, status: Optional[str] = None) -> List[m.Paper]:
         """The papers of the reader, or of one collection in learning order."""
@@ -743,6 +753,16 @@ class AsyncDocExplainerClient(_Base):
     async def llm_models(self, provider: str) -> List[m.LlmModel]:
         """The models a provider offers, with prices where it lists them."""
         return [m.LlmModel.model_validate(x) for x in (await self._call("llm_models", provider=provider))["models"]]
+
+    async def usage(self, days: int = 0, time_zone: Optional[str] = None) -> m.UsageReport:
+        """What the language model cost: in total and by day, document, conversation, activity and model. ``days``: today and
+        the days before it, 0 = everything. ``time_zone`` ("Asia/Kolkata"): where the reader's days begin."""
+        return m.UsageReport.model_validate(await self._call("usage", days=days, time_zone=time_zone))
+
+    async def set_balance(self, amount: Optional[float]) -> None:
+        """Note how many US dollars are left in the provider's account now, as its website says; None = forget it. ``usage`` then
+        tells what is left as it is spent."""
+        await self._call("set_balance", amount=amount)
 
     # ---- research journey
     async def research_papers(self, collection_id: Optional[str] = None, status: Optional[str] = None) -> List[m.Paper]:

@@ -13,6 +13,7 @@ from ..utils.background import Background
 from ..widgets.common.model_table import ModelTable, price
 from ..widgets.voice.audio_devices import microphones
 from ..widgets.voice.piper_engine import installed_voices
+from .usage_page import UsagePage
 from doc_explainer_ui.config import UIConfig
 
 LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
@@ -312,12 +313,13 @@ class SettingsWindow(QDialog):
                                       "backend_config.yaml or DOC_EXPLAINER_* variables.\n"
                                       "Server changes apply after restarting the UI."))), "Server")
         if client is not None:
-            scroll = QScrollArea()                       # a low window scrolls; it must not squeeze the buttons flat
-            scroll.setWidgetResizable(True)
-            scroll.setWidget(ModelPage(client))
-            for w in (scroll.viewport(), scroll.widget()):
-                w.setAutoFillBackground(False)           # (or it is grey on every theme)
-            tabs.addTab(scroll, "Model")
+            for page, name in ((ModelPage(client), "Model"), (UsagePage(client), "Usage")):
+                scroll = QScrollArea()                   # a low window scrolls; it must not squeeze the buttons flat
+                scroll.setWidgetResizable(True)
+                scroll.setWidget(page)
+                for w in (scroll.viewport(), scroll.widget()):
+                    w.setAutoFillBackground(False)       # (or it is grey on every theme)
+                tabs.addTab(scroll, name)
         buttons = QHBoxLayout()
         buttons.addStretch()
         for text, slot in (("Reset to defaults", self._reset), ("Cancel", self.reject), ("Save", self._save)):

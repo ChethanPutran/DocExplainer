@@ -32,6 +32,8 @@ OPERATIONS: Dict[str, Operation] = {
     "register":        Operation("document.register", "POST", "/v1/documents", upload=True),
     "get_llm":         Operation("llm.get", "GET", "/v1/llm"),
     "set_llm":         Operation("llm.set", "PUT", "/v1/llm", body=("provider", "model", "vision_model", "reasoning_level")),
+    "set_balance":     Operation("usage.set_balance", "PUT", "/v1/usage/balance", body=("amount",)),
+    "usage":           Operation("usage.get", "GET", "/v1/usage", query=("days", "time_zone")),
     "llm_models":      Operation("llm.models", "GET", "/v1/llm/models", query=("provider",)),
     "index_pages":     Operation("document.index", "POST", "/v1/documents/{doc_id}/index", body=("up_to_page",)),
     "list_documents":  Operation("document.list", "GET", "/v1/documents"),

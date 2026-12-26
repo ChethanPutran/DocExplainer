@@ -15,6 +15,15 @@ from ..base import BaseLLM
 logger = logging.getLogger(__name__)
 
 
+class _AIRouterChat(ChatOpenAI):
+    """Keeps what AIRouter says a streamed reply cost: langchain passes on the token counts only."""
+
+    def _convert_chunk_to_generation_chunk(self, chunk: dict, default_chunk_class: type, base_generation_info: Optional[dict]):
+        out = super()._convert_chunk_to_generation_chunk(chunk, default_chunk_class, base_generation_info)
+        if out is not None and chunk.get("usage"):
+            out.message.response_metadata["reported_usage"] = [dict(chunk["usage"])]      # a list: langchain joins those of all pieces
+        return out
+
 
 class AIRouterWrapper(BaseLLM):
     """LLM wrapper for AIRouter, using the OpenAI client pointed at the gateway."""
@@ -49,7 +58,8 @@ class AIRouterWrapper(BaseLLM):
         logger.info("Creating AIRouter model: %s (temperature=%s, max_tokens=%s, timeout=%s, "
                     "max_retries=%s, base_url=%s)", self.model_name, self.temperature,
                     self._max_tokens, self._timeout, self._max_retries, self._base_url)
-        return ChatOpenAI(
+        return _AIRouterChat(
+            stream_usage=True,
             model=self.model_name,
             temperature=self.temperature,
             max_tokens=self._max_tokens,

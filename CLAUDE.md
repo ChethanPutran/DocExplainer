@@ -174,6 +174,9 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   pressed, with that paper's arXiv id, DOI or title and nothing else (allowed by the owner 2026-12-26 for these buttons, not for anything else).
 - Groups of papers (D03 section 4): `core/research/grouping.py` compares papers that are in no collection with the local embedding model (title, abstract if
   opened); `GET /research/groups` only suggests. "Group my papers" and the bar after adding a paper save what the reader confirms (`WindowManager.save_groups`).
+- Usage (D07; Settings > Usage, `windows/usage_page.py`): `core/usage` keeps `usage.db`, one line for each model request (ids, tokens, cost; no text), written by
+  `LLMJsonClient` through `orchestrator/metering.py`. A new call into the model from the service needs `charged_to(user, activity, doc, session)` around it, a
+  stream `within(...)`. AIRouter reports `usage.total_cost`; there is no API for the balance, so the reader types it.
 - Sound devices: `widgets/voice/audio_devices.py`. Always go through the sound server (`pulse`), never the audio library's default
   device. `voice.input_device: auto` = the microphone of the Bluetooth headset sound plays through.
 - Colours: text and background both come from `gui/styles/style_sheet.py` (object names, properties). Never fix one of them in a widget.
@@ -184,7 +187,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 
 ## Where things are stored
 - Server data: `~/.doc_explainer/server/` — `uploads/`, `documents.json`, `jobs.json`, and `system/` with `structure.db`,
-  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`. (`server/memory` is a leftover.)
+  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`, `usage.db`. (`server/memory` is a leftover.)
 - Logs: `~/.doc_explainer/logs/` — `app.log`, and `http_logs.log` (server requests: method, path, status, ms, bytes; no bodies, headers
   or queries). The UI writes its own `http_logs.log` (requests it sends) in the same folder.
 - Config: `~/.doc_explainer/config/`. UI extras: `recent.json`, `cache/`.

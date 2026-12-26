@@ -8,8 +8,10 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 
+from doc_explainer.core.usage import charged_to
+
 from .errors import ServiceError
-from .schemas import (IndexBody, LlmBody, LlmInfo, LlmModels, 
+from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, UsageReport,
     Ack, ChatBody, ChatResult, ExportOut, HistoryOut, ReviewOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
     AnswerBody, AnswerOut, AskBody, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentInfo, DocumentList,
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, LearnerOut, ProgressBody,
@@ -204,8 +206,19 @@ def build_rest_router() -> APIRouter:
         return svc.llm.describe()
 
     @router.put("/llm", response_model=LlmInfo, tags=["system"], summary="Switch model: it is tried first, then saved")
-    def set_llm(body: LlmBody, svc: DocumentApiService = Depends(get_service)):
-        return svc.llm.select(body.provider, body.model, body.vision_model, body.reasoning_level)
+    def set_llm(body: LlmBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        with charged_to(user, "settings"):              # trying a model is a request too
+            return svc.llm.select(body.provider, body.model, body.vision_model, body.reasoning_level)
+
+    @router.get("/usage", response_model=UsageReport, tags=["system"], summary="What the language model cost, and for what")
+    def usage(days: int = Query(default=0, ge=0, le=3660), time_zone: Optional[str] = Query(default=None, max_length=64),
+              user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.usage.report(user, days, time_zone)
+
+    @router.put("/usage/balance", response_model=Ack, tags=["system"], summary="Note what is left in the account, as its website says")
+    def set_balance(body: BalanceBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        svc.usage.set_balance(body.amount)
+        return Ack()
 
     @router.get("/llm/models", response_model=LlmModels, tags=["system"])
     def llm_models(provider: str = Query(min_length=1, max_length=40), svc: DocumentApiService = Depends(get_service)):

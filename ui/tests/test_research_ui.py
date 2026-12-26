@@ -173,7 +173,7 @@ def test_progress_is_what_the_service_says(qapp):
     assert "05 Jan 2027" in window.projection.text() and "about 3 h left" in window.progress_text.text()
     window.chart.resize(600, 200)
     bars = [window.chart.bar(i).height() for i in range(8)]
-    assert bars[0] == 0 and round(bars[5] / bars[7], 2) == 0.33 and window.chart.week(7) == "This week"
+    assert bars[0] == 0 and round(bars[5] / bars[7], 2) == 0.33 and window.chart.label(7) == "This week"
     assert not window.chart.grab().isNull()
 
 
