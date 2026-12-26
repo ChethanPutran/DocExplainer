@@ -6,6 +6,7 @@ import os
 import threading
 from datetime import datetime 
 from pathlib import Path
+import shiboken6
 from PySide6.QtWidgets import QApplication, QWidget
 
 from doc_explainer_sdk import DocExplainerClient, DocExplainerError, JobCancelledError, JobTimeoutError
@@ -1345,6 +1346,36 @@ class WindowManager:
             self._fetching_terms.discard(d)
             logging.getLogger(__name__).warning("The terms could not be loaded: %s", type(e).__name__)
         self._bg.run(work, on_done=done, on_error=failed)
+
+    # ------------------------------------------------------------------ equations and figures (docs/design/d14-equations-and-figures.md)
+    def load_regions(self, doc_id: str, page: int, viewer) -> None:
+        """A page came into sight: where its equations, figures and tables are. Without an answer there are no frames, and Snip still works."""
+        d = str(doc_id)
+        if d not in self._registered:
+            return
+
+        def done(regions):
+            if shiboken6.isValid(viewer) and str(viewer.doc_id) == d:
+                viewer.set_regions(page, [r.model_dump() for r in regions])
+
+        def failed(e):
+            logging.getLogger(__name__).info("No equations and figures for page %s: %s", page, type(e).__name__)
+        self._bg.run(lambda emit, cancel: self.client.get_regions(d, page), on_done=done, on_error=failed)
+
+    def explain_region(self, doc_id: str, card, again: bool = False) -> None:
+        """Fills a card. The reader may close the document or start another conversation meanwhile: then the card is gone, and the
+        explanation is kept by the service."""
+        card.wait()
+
+        def done(answer):
+            if shiboken6.isValid(card):
+                card.show_answer(answer.model_dump())
+
+        def failed(e):
+            self.logger.warning(f"Explaining a region failed: {e}")
+            if shiboken6.isValid(card):
+                card.fail(getattr(e, "message", None) or str(e))
+        self._bg.run(lambda emit, cancel: self.client.explain_region(str(doc_id), card.region["id"], again), on_done=done, on_error=failed)
 
     def start_diagnostic(self, doc_id: str, level: str, topics: list) -> None:
         d = str(doc_id)

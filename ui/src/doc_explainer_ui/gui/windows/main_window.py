@@ -19,6 +19,7 @@ from .mode_dialog import ask_mode
 from ..managers.viewer_lifecycle import ViewerLifecycle
 from ..styles.icons import ALERT, COLOUR, icon
 from ..widgets.base.base_viewer import ViewerState
+from ..widgets.sidebar.region_card import RegionCard
 from ..widgets.viewers.notes_text import question
 from ..widgets.viewers.term_hover import ShowTermsKey
 from ..widgets.viewers.sleeping_tab import SleepingTab
@@ -447,6 +448,21 @@ class MainWindow(QMainWindow):
         chat.attach_image(png, page)
         self.statusBar().showMessage("Type your question about the picture, then press Enter.", 6000)
 
+    def _explain_region(self, viewer, region: dict):
+        """"Explain this equation": a card in the conversation, with what the service keeps or the model writes."""
+        if not viewer.doc_id or str(viewer.doc_id) != str(self._current_doc_id()):
+            return
+        self.dock.show()
+        chat = self.sidebar.chat_panel
+        self.sidebar.tab_widget.setCurrentWidget(chat)
+        doc_id, card = str(viewer.doc_id), RegionCard(region, viewer.region_picture(region))
+        card.place_clicked.connect(self._show_citation)
+        card.again_requested.connect(lambda: self.window_manager.explain_region(doc_id, card, again=True))
+        card.ask_requested.connect(lambda: self._on_snip(doc_id, card.picture(), region["page"]))
+        card.draw_requested.connect(self._start_snip)
+        chat.add_card(card)
+        self.window_manager.explain_region(doc_id, card)
+
     def _on_question_prepared(self, doc_id: str, words: str):
         """"Ask about this note": its words go into the question box, where they can be changed. Nothing is sent."""
         if doc_id != str(self._current_doc_id()):
@@ -749,6 +765,9 @@ class MainWindow(QMainWindow):
         if hasattr(viewer, "passage_requested"):
             viewer.passage_requested.connect(lambda where: self._show_citation(where))
             viewer.hint.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        if hasattr(viewer, "regions_wanted"):
+            viewer.regions_wanted.connect(lambda n, v=viewer: self.window_manager.load_regions(v.doc_id, n, v))
+            viewer.region_requested.connect(lambda region, v=viewer: self._explain_region(v, region))
         if hasattr(viewer, "page_finished"):
             viewer.page_finished.connect(lambda n, v=viewer: self.window_manager.finish_page(v.doc_id, n))
         if hasattr(viewer, "left_page"):                     # a web page: its links open in the same tab

@@ -80,6 +80,7 @@ class StyleSheet:
         QLabel#reviewSource {{ color: {t.text_secondary}; font-size: 9pt; }}
         QLabel#reviewQuestion {{ font-size: 12pt; padding: 6px 0; }}
         QRadioButton[right="true"] {{ color: {t.success}; font-weight: bold; }}
+        QFrame#regionCard {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 8px; }}
         QToolButton#saveReply {{ border: none; color: {t.text_secondary}; font-size: 8pt; }}
         QToolButton#copyMessage {{ border: none; background: transparent; padding: 1px; }}
         QToolButton#copyMessage:hover {{ background: {t.hover}; border-radius: 4px; }}

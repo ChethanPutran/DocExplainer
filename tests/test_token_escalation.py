@@ -14,13 +14,14 @@ class Gateway:
     """An OpenAI-compatible endpoint that 'thinks' for ``need`` tokens: with a smaller budget the answer is empty."""
 
     def __init__(self, need, reply='{"ok": true}'):
-        self.requests, outer = [], self
+        self.requests, self.bodies, outer = [], [], self
 
         class H(BaseHTTPRequestHandler):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 budget = body.get("max_tokens") or body.get("max_completion_tokens")
                 outer.requests.append(budget)
+                outer.bodies.append(body)
                 cut = budget < outer.need
                 payload = {"id": "x", "object": "chat.completion", "created": 0, "model": "m",
                            "choices": [{"index": 0, "finish_reason": "length" if cut else "stop",
@@ -114,3 +115,14 @@ def test_a_stream_that_has_started_is_never_restarted(gateway):
     gw = gateway(need=0)
     pieces = list(client(gw).stream_text("s", "u"))
     assert pieces and "".join(pieces) == "Hello there" and gw.requests == [1000]
+
+
+def test_a_picture_goes_with_a_request_for_json(gateway):
+    gw = gateway(need=1500)
+    llm = client(gw)
+    assert llm.ask_json("say {this}", "user", image="QUJD") == {"ok": True}
+    assert gw.requests == [1000, 2000]                                    # grows like the others
+    content = gw.bodies[-1]["messages"][0]["content"]
+    assert content[0]["text"] == "say {this}\n\nuser" and content[1]["image_url"]["url"] == "data:image/png;base64,QUJD"
+    llm.ask_json("s", "u")
+    assert "image_url" not in str(gw.bodies[-1])                          # the next one has none

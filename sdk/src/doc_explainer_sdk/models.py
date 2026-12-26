@@ -363,6 +363,56 @@ class Term(_Model):
     carried_from: Optional[DocumentRef] = None
 
 
+class Region(_Model):
+    """An equation, a figure or a table on a page of a PDF."""
+    id: str
+    kind: str                      # equation | figure | table
+    page: int                      # from 1
+    bbox: List[float]              # x0, y0, x1, y1 in points, from the top left corner of the page
+    label: str = ""
+    text: str = ""
+
+
+class Regions(_Model):
+    regions: List[Region]
+
+
+class RegionPlace(_Model):
+    page: int
+    section: str = ""
+    passage: str = ""
+    sentence: str = ""
+
+
+class RegionSymbol(_Model):
+    symbol: str                    # LaTeX
+    meaning: str
+    place: Optional[RegionPlace] = None    # None: the usual meaning, the document does not state it
+
+
+class RegionPart(_Model):
+    name: str
+    meaning: str
+
+
+class RegionExplanation(_Model):
+    id: str
+    kind: str
+    page: int
+    label: str = ""
+    latex: str = ""                # equations: this and the next three
+    in_words: str = ""
+    symbols: List[RegionSymbol] = Field(default_factory=list)
+    purpose: str = ""
+    shows: str = ""                # figures and tables: this and the next four
+    parts: List[RegionPart] = Field(default_factory=list)
+    finding: str = ""
+    place: Optional[RegionPlace] = None
+    caution: str = ""
+    model: str = ""
+    created_at: float = 0.0
+
+
 class Terms(_Model):
     terms: List[Term]
 

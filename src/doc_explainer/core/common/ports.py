@@ -19,7 +19,9 @@ class Embedder(Protocol):
 class JsonLLM(Protocol):
     """An LLM that answers with a JSON object. Rate limiting and retries live behind it."""
 
-    def ask_json(self, system: str, user: str) -> Dict[str, Any]: ...
+    def ask_json(self, system: str, user: str, image: Optional[str] = None) -> Dict[str, Any]:
+        """``image``: a PNG in base64 that goes with the request."""
+        ...
 
 
 @dataclass

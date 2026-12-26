@@ -27,6 +27,7 @@ from .schemas import (CollectionBody, CollectionChangesParams, CollectionIdParam
 from .schemas import (LibraryChatBody, LibraryExportParams, LibraryNoteEditParams, LibraryNoteIdParams, LibraryNoteParams, LibraryScopeParams,
                       LibrarySessionCreateBody, LibrarySessionParams, LibrarySessionRenameParams)
 from .schemas import BuildModelParams, ExperimentIdParams, ExperimentParams, LabModelIdParams, SpecParams
+from .schemas import RegionExplainParams, RegionsParams
 from .service import DocumentApiService
 
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL = -32700, -32600, -32601, -32602, -32603
@@ -101,6 +102,8 @@ METHODS: Dict[str, RpcMethod] = {
     "document.structure":   RpcMethod(DocIdParams, lambda s, u, p: s.learning.structure(u, p.doc_id)),
     "document.knowledge":   RpcMethod(KnowledgeParams, lambda s, u, p: s.learning.knowledge(u, p.doc_id, p.upto)),
     "document.terms":       RpcMethod(KnowledgeParams, lambda s, u, p: s.learning.terms(u, p.doc_id, p.upto)),
+    "document.regions":     RpcMethod(RegionsParams, lambda s, u, p: s.regions.list(u, p.doc_id, p.page)),
+    "document.region.explain": RpcMethod(RegionExplainParams, lambda s, u, p: s.regions.explain(u, p.doc_id, p.region_id, p.again)),
     "document.section_knowledge": RpcMethod(SectionParams, lambda s, u, p: s.learning.section_knowledge(u, p.doc_id, p.section_id)),
     "document.section_text": RpcMethod(SectionParams, lambda s, u, p: s.learning.section_text(u, p.doc_id, p.section_id)),
     "document.growth":      RpcMethod(DocIdParams, lambda s, u, p: s.learning.growth(u, p.doc_id)),

@@ -12,7 +12,7 @@ from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
 from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, UsageReport,
-    Ack, ChatBody, ChatResult, ExportOut, HistoryOut, DailyReviewOut, ReviewExportOut, ReviewOut, ReviewQuestionsBody, SearchBody, SearchOut, TermsOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
+    Ack, ChatBody, ChatResult, ExportOut, HistoryOut, DailyReviewOut, ReviewExportOut, ReviewOut, ReviewQuestionsBody, SearchBody, SearchOut, TermsOut, RegionExplainBody, RegionExplanationOut, RegionsOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
     AnswerBody, AnswerOut, AskBody, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentInfo, DocumentList,
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, KnownBody, LearnerOut, NotSameBody, ProgressBody,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody,
@@ -344,6 +344,17 @@ def build_rest_router() -> APIRouter:
                 summary="The concepts met up to a reading position, with what the text has said about them by then")
     def terms(doc_id: str, upto: Optional[int] = Query(default=None, ge=0), user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
         return svc.learning.terms(user, doc_id, upto)
+
+    @router.get("/documents/{doc_id}/regions", response_model=RegionsOut, tags=["regions"],
+                summary="The equations, figures and tables on a page of a PDF; none for other formats")
+    def regions(doc_id: str, page: int = Query(ge=1), user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.regions.list(user, doc_id, page)
+
+    @router.post("/documents/{doc_id}/regions/{region_id}/explain", response_model=RegionExplanationOut, tags=["regions"],
+                 summary="What its parts mean and where the document says so; made once, then kept")
+    def explain_region(doc_id: str, region_id: str, body: RegionExplainBody, user: str = Depends(current_user),
+                       svc: DocumentApiService = Depends(get_service)):
+        return svc.regions.explain(user, doc_id, region_id, body.again)
 
     @router.get("/documents/{doc_id}/sections/{section_id}/knowledge", response_model=SectionKnowledgeOut, tags=["knowledge"])
     def section_knowledge(doc_id: str, section_id: int, user: str = Depends(current_user),

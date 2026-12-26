@@ -40,6 +40,9 @@ ERRORS = {
     "lab_model_not_found":    ErrorSpec(404, -32026),
     "lab_experiment_not_found": ErrorSpec(404, -32027),
     "nothing_to_search":      ErrorSpec(409, -32028),
+    "region_not_found":       ErrorSpec(404, -32029),
+    "file_missing":           ErrorSpec(409, -32030),
+    "not_processed":          ErrorSpec(409, -32031),
 }
 
 

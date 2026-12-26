@@ -7,13 +7,16 @@ configured cap, instead of repeating the same request.
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from typing import Any, Dict, Iterator, Optional
 
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import HumanMessage
-from langchain_core.prompts import PromptTemplate
+from langchain_core.outputs import Generation
+from langchain_core.output_parsers import JsonOutputParser
+from langchain_core.prompts import ChatPromptTemplate, PromptTemplate
 
 from ..core.common.ports import LLMError, LLMFormatError
 from ..core.llm.base import BaseLLM
@@ -22,6 +25,20 @@ from .metering import Meter
 
 logger = logging.getLogger(__name__)
 _TEMPLATE = "{system}\n\n{user}"
+_WITH_IMAGE = [("human", [{"type": "text", "text": _TEMPLATE}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,{image}"}}])]
+
+
+class _FormulaJson(JsonOutputParser):
+    """JSON in which the backslashes of LaTeX were not doubled (\\sum): that is no JSON, but it can be read, and the answer was paid for."""
+
+    def parse_result(self, result, *, partial: bool = False):
+        try:
+            return super().parse_result(result, partial=partial)
+        except OutputParserException:
+            text = re.sub(r'(?<!\\)((?:\\\\)*)\\(?!["\\/bfnrt]|u[0-9a-fA-F]{4})', r"\1\\\\", result[0].text)
+            if text == result[0].text:
+                raise
+            return super().parse_result([Generation(text=text)], partial=partial)
 
 
 def _is_format_error(e: BaseException) -> bool:
@@ -59,16 +76,20 @@ class LLMJsonClient:
         with self._lock:
             self.llm, self.vision, self._variants = llm, vision, {}
 
-    def _for_budget(self, budget, base=None):
-        """The wrapper for one output budget (the configured one is ``base`` itself)."""
+    def _for_budget(self, budget, base=None, image=False):
+        """The wrapper for one output budget (the configured one is ``base`` itself). ``image``: with a request that has room for a picture."""
         base = base or self.llm
-        if budget is None or budget == base.max_tokens:
+        if not image and (budget is None or budget == base.max_tokens):
             return base
         with self._lock:
-            variant = self._variants.get((id(base), budget))
+            variant = self._variants.get((id(base), budget, image))
             if variant is None:
-                variant = self._variants[id(base), budget] = base.with_max_tokens(budget)
-                variant.set_prompt_template(PromptTemplate.from_template(_TEMPLATE), json_output=True)
+                variant = base.with_max_tokens(budget)
+                if image:
+                    variant.set_parser(_FormulaJson())
+                variant.set_prompt_template(ChatPromptTemplate.from_messages(_WITH_IMAGE) if image else PromptTemplate.from_template(_TEMPLATE),
+                                            json_output=True)
+                self._variants[id(base), budget, image] = variant
         return variant
 
     def _metered(self, llm: BaseLLM) -> tuple:
@@ -78,13 +99,19 @@ class LLMJsonClient:
         meter = Meter(self._usage, llm)
         return meter, {"config": {"callbacks": [meter]}}
 
-    def ask_json(self, system: str, user: str) -> Dict[str, Any]:
-        budgets = self.llm.token_budgets()
+    def seeing_model(self) -> str:
+        """The name of the model that answers requests with a picture."""
+        return getattr(self.vision or self.llm, "model_name", "")
+
+    def ask_json(self, system: str, user: str, image: Optional[str] = None) -> Dict[str, Any]:
+        """``image``: a PNG in base64 that goes with the request; it is answered by the vision model."""
+        base = (image and self.vision) or self.llm
+        budgets = base.token_budgets()
         last: Exception = LLMFormatError("The model did not return valid JSON.")
         for i, budget in enumerate(budgets):
             try:
-                llm = self._for_budget(budget)
-                result = llm.generate({"system": system, "user": user}, **self._metered(llm)[1])
+                llm = self._for_budget(budget, base, image=bool(image))
+                result = llm.generate({"system": system, "user": user, **({"image": image} if image else {})}, **self._metered(llm)[1])
             except Exception as e:
                 if not _is_format_error(e):
                     raise LLMError(f"{type(e).__name__}: {str(e)[:300]}") from e
