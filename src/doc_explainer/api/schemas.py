@@ -75,6 +75,22 @@ class ChatBody(_Request):
         return value
 
 
+class LibraryChatBody(_Request):
+    """A question to several documents: those in ``doc_ids``, else those of a collection, else all."""
+    text: str = Field(min_length=1, max_length=20000)
+    collection_id: Optional[str] = Field(default=None, max_length=64)
+    doc_ids: List[Annotated[str, Field(min_length=1, max_length=64)]] = Field(default_factory=list, max_length=200)
+    only_read: bool = False      # nothing after the reader's position in each document
+    session_id: Optional[str] = Field(default=None, max_length=64)     # None = the session used last (or a new one)
+    level: Optional[ExplanationLevel] = None
+    background: str = Field(default="", max_length=500)
+    visualize: bool = False
+
+
+class LibraryScopeParams(_Request):
+    collection_id: Optional[str] = Field(default=None, max_length=64)
+
+
 class SessionCreateBody(_Request):
     title: str = Field(default="", max_length=200)
 
@@ -240,6 +256,30 @@ class SessionCreateParams(DocIdParams, SessionCreateBody):
     pass
 
 
+class LibrarySessionCreateBody(LibraryScopeParams, SessionCreateBody):
+    pass
+
+
+class LibrarySessionParams(_Request):
+    session_id: str = Field(min_length=1, max_length=64)
+
+
+class LibrarySessionRenameParams(LibrarySessionParams, SessionRenameBody):
+    pass
+
+
+class LibraryNoteParams(LibrarySessionParams, NoteBody):
+    pass
+
+
+class LibraryNoteIdParams(LibrarySessionParams):
+    note_id: str = Field(min_length=1, max_length=64)
+
+
+class LibraryNoteEditParams(LibraryNoteIdParams):
+    text: str = Field(min_length=1, max_length=20000)
+
+
 class SessionRenameParams(SessionIdParams, SessionRenameBody):
     pass
 
@@ -368,6 +408,10 @@ class SessionExportParams(SessionIdParams, TimeZoneParams):
     pass
 
 
+class LibraryExportParams(LibrarySessionParams, TimeZoneParams):
+    pass
+
+
 # ----------------------------------------------------------------------------- responses
 class ExplanationStyleOut(_Response):
     level: str
@@ -423,12 +467,25 @@ class CitationOut(_Response):
     section: str = ""
     passage: str                   # the paragraph
     sentence: str = ""             # the part of it closest to the statement
+    doc_id: str = ""               # of which document, when the question was put to several
+    title: str = ""
+
+
+class CoverageOut(_Response):
+    """What a question to several documents could see of one of them."""
+    doc_id: str = ""
+    paper_id: str = ""
+    title: str
+    state: str                     # used | searched (nothing fitted) | not_read | not_opened (a paper without a document) | not_ready
+    pages: int = 0
+    searched_pages: int = 0        # fewer than ``pages``: the rest is not processed yet
 
 
 class ChatResult(ExplanationResult):
     session_id: str = ""
     message_id: int = 0
     citations: List[CitationOut] = Field(default_factory=list)
+    coverage: List[CoverageOut] = Field(default_factory=list)      # only for a question to several documents
 
 
 class DocumentInfo(_Response):

@@ -43,6 +43,12 @@ class ChatService:
             raise ChatError("session_not_found", f"Session {session_id!r} not found.")
         return s
 
+    def find_session(self, user_id: str, session_id: str) -> Session:
+        s = self.store.find_session(user_id, session_id)
+        if s is None:
+            raise ChatError("session_not_found", f"Session {session_id!r} not found.")
+        return s
+
     def open_session(self, user_id: str, doc_id: str, session_id: Optional[str] = None) -> Session:
         """The named session, else the one used last, else a new one."""
         if session_id:

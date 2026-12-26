@@ -9,6 +9,7 @@ import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, Signal
 
 from doc_explainer_ui.gui.widgets import PDFViewer, Sidebar, TextViewer
+from doc_explainer_ui.gui.managers.shortcut_manager import ShortcutManager
 from doc_explainer_ui.gui.widgets.sidebar.chat_panel import AUTOSEND_PAUSE_MS, ChatPanel, MessageBubble, split_sentences, spoken_so_far, time_label
 from doc_explainer_ui.gui.widgets.sidebar import chat_panel
 from doc_explainer_ui.gui.widgets.sidebar.recommendations_panel import RecommendationsPanel
@@ -717,6 +718,34 @@ def test_the_microphone_button_starts_and_stops_listening_and_never_without_a_do
     chat.mic_button.click()
     chat.mic_button.click()
     assert stopped == [1]
+
+
+def test_ctrl_shift_k_asks_the_library(qapp):
+    w, calls, cap = make_window(qapp)
+    asked = []
+    w.window_manager.show_library_chat = lambda: asked.append(1)
+    w.shortcut_manager = ShortcutManager()                                                           # (``make_window`` has none)
+    w._setup_shortcuts()
+    next(a for a in w.actions() if a.shortcut().toString() == "Ctrl+Shift+K").trigger()
+    assert asked == [1]
+
+
+def test_a_second_conversation_shares_the_microphone(qapp, tmp_path, monkeypatch):
+    w, calls, cap = make_window(qapp)
+    open_ready(w, cap, tmp_path)
+    did = []
+    monkeypatch.setattr(w.voice_input, "start_listening", lambda: did.append("start"))
+    monkeypatch.setattr(w.voice_input, "stop_listening", lambda: did.append("stop"))
+    first, second = w.sidebar.chat_panel, ChatPanel(several=True)
+    w.share_voice(second)
+    first.mic_button.click()
+    w.voice_input.voice_text.emit("for the document")
+    second.mic_button.click()                                                                        # takes it over
+    w.voice_input.voice_text.emit("for the library")
+    assert did[0] == "start" and did[-1] == "start" and "stop" in did and not first.mic_button.isChecked() and second.mic_button.isChecked()
+    assert first.input.toPlainText().strip() == "for the document" and second.input.toPlainText().strip() == "for the library"
+    second.mic_button.click()
+    assert did[-1] == "stop"
 
 
 def test_switching_documents_switches_the_microphone_off(qapp, tmp_path, monkeypatch):

@@ -1,4 +1,4 @@
-"""Search everything (docs/design/d17-search.md): titles, texts, notes and conversations of one reader. No model."""
+"""Search everything (docs/design/d17-search-everything.md): titles, texts, notes and conversations of one reader. No model."""
 from __future__ import annotations
 
 from typing import Any, Callable, Dict, List
@@ -13,8 +13,9 @@ KINDS = {TEXT: ("text",), NOTES: ("note",), CONVERSATIONS: ("question", "answer"
 
 
 class SearchApi:
-    def __init__(self, system: Any, owned: Callable[[str, str], dict], documents: Callable[[str], List[dict]], guard: Callable):
-        self._sys, self._owned, self._documents, self._guard = system, owned, documents, guard
+    def __init__(self, system: Any, owned: Callable[[str, str], dict], documents: Callable[[str], List[dict]], guard: Callable,
+                 scopes: Callable[[str], Dict[str, str]]):
+        self._sys, self._owned, self._documents, self._guard, self._scopes = system, owned, documents, guard, scopes
 
     def search(self, user_id: str, body: SearchBody) -> SearchOut:
         query = body.q
@@ -32,14 +33,18 @@ class SearchApi:
             inside = {p["doc_id"] for p in papers}
             records = {d: r for d, r in records.items() if d in inside}
         titles = {d: r.get("title") or r.get("filename", "") for d, r in records.items()}
+        scopes: Dict[str, str] = {}
+        if not body.doc_id:                                         # conversations about a collection or the library
+            scopes = {s: name for s, name in self._guard(lambda: self._scopes(user_id)).items()
+                      if not body.collection_id or s.endswith(":" + body.collection_id)}
         locked = {d: records[d].get("indexed_pages", 0) for d in (body.interactive or "").split(",") if d in records}
         groups = []
         for kind in wanted:
             if kind == TITLES:
                 groups.append(self._titles(query, titles, [p for p in papers if not body.doc_id or p["doc_id"] == body.doc_id], body.limit))
             else:
-                hits, more = self._sys.search.search(user_id, list(titles), query, KINDS[kind], body.limit)
-                groups.append(SearchGroup(kind=kind, more=more, hits=[self._hit(h, titles, locked) for h in hits]))
+                hits, more = self._sys.search.search(user_id, [*titles, *(scopes if kind != TEXT else ())], query, KINDS[kind], body.limit)
+                groups.append(SearchGroup(kind=kind, more=more, hits=[self._hit(h, {**titles, **scopes}, locked) for h in hits]))
         return SearchOut(groups=groups, complete=not self._sys.search.busy)
 
     def _titles(self, query: str, titles: Dict[str, str], papers: List[dict], limit: int) -> SearchGroup:

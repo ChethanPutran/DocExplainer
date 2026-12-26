@@ -1,4 +1,5 @@
-"""Conversations: sessions of one document, their messages, and the notes/summaries kept with them.
+"""Conversations: sessions of one document (or of a collection or the library: then ``doc_id`` is ``collection:<id>`` or ``library``), their
+messages, and the notes/summaries kept with them.
 
 Everything is per user AND per document. Messages keep what the reader asked and what the tutor answered
 (with the follow-up questions and where in the document it was), so a past session can be read again.
@@ -107,6 +108,12 @@ class SqliteChatStore:
         """None unless this user owns this session of this document."""
         with self._lock:
             r = self._db.execute(self._SESSION_SQL + "WHERE s.id=? AND s.user_id=? AND s.doc_id=?", (session_id, user_id, doc_id)).fetchone()
+        return Session(*r) if r else None
+
+    def find_session(self, user_id: str, session_id: str) -> Optional[Session]:
+        """A session of this user, whatever it is about."""
+        with self._lock:
+            r = self._db.execute(self._SESSION_SQL + "WHERE s.id=? AND s.user_id=?", (session_id, user_id)).fetchone()
         return Session(*r) if r else None
 
     def list_sessions(self, user_id: str, doc_id: str) -> List[Session]:

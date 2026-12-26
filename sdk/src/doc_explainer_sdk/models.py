@@ -451,12 +451,25 @@ class Citation(_Model):
     section: str = ""
     passage: str                   # the paragraph
     sentence: str = ""             # the part of it closest to the statement
+    doc_id: str = ""               # of which document, when the question was put to several
+    title: str = ""
+
+
+class Coverage(_Model):
+    """What a question to several documents could see of one of them."""
+    doc_id: str = ""
+    paper_id: str = ""
+    title: str
+    state: str                     # used | searched (nothing fitted) | not_read | not_opened (a paper without a document) | not_ready
+    pages: int = 0
+    searched_pages: int = 0        # fewer than ``pages``: the rest is not processed yet
 
 
 class ChatResult(ExplanationResult):
     session_id: str = ""
     message_id: int = 0
     citations: List[Citation] = Field(default_factory=list)
+    coverage: List[Coverage] = Field(default_factory=list)         # only for a question to several documents
 
 
 class Session(_Model):

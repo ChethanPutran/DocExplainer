@@ -32,21 +32,23 @@ from doc_explainer.core.chat import ChatError
 from doc_explainer.core.lab import LabError
 from doc_explainer.core.research import ResearchError
 from doc_explainer.core.common.ports import LLMError
+from doc_explainer.core.tutor import NothingToSearch
 from doc_explainer.core.usage import Charge, charged_to, within
 from doc_explainer.core.document import ParseError, UnsupportedFormat
 from doc_explainer.orchestrator import EmptyDocumentError
 
+from .conversation import STAGE_TEXT, detail_out, export, in_one_piece, note_out, session_out
 from .errors import ServiceError
 from .jobs import CANCELLED, FAILED, PAUSED, QUEUED, RUNNING, SUCCEEDED, JobStore, now
 from .learning import LearningApi
 from .llm_settings import LlmSettings
 from .lab import LabApi
+from .library import LibraryApi
 from .research import ResearchApi
 from .search import SearchApi
-from .time_zone import zone_of
 from .usage import UsageApi
 from .schemas import (AskBody, ChatBody, ChatResult, CitationOut, ContextOut, DocumentInfo, DocumentList, ExplainBody, ExplanationOut, ExportOut,
-                      ExplanationResult, Health, JobError, JobInfo, JobList, MessageOut, NoteOut, SectionRef, SessionDetail,
+                      ExplanationResult, Health, JobError, JobInfo, JobList, NoteOut, SectionRef, SessionDetail,
                       SessionList, SessionOut, SummarizeBody)
 from .settings import ApiSettings
 
@@ -55,8 +57,6 @@ logger = logging.getLogger(__name__)
 API_VERSION = "v1"
 
 # What the reader sees while a reply is being prepared (the stages come from TutorService.stream).
-STAGE_TEXT = {"understanding": "Understanding your request", "searching": "Looking through the document",
-              "thinking": "Thinking it through", "writing": "Writing the reply", "finishing": "Finishing up"}
 
 
 class JobStopped(Exception):
@@ -152,8 +152,9 @@ class DocumentApiService:
         self._closing = False
         self._control: Dict[str, str] = {}     # job id -> "pause" | "cancel", read by the running job between steps
         self.learning = LearningApi(system, self._owned, self._registry.list)
-        self.search = SearchApi(system, self._owned, self._registry.list, self._guard)
-        self.research = ResearchApi(system, self._owned, self._guard)
+        self.library = LibraryApi(system, self._owned, self._registry.list, self._guard, self._translate)
+        self.search = SearchApi(system, self._owned, self._registry.list, self._guard, self.library.scope_names)
+        self.research = ResearchApi(system, self._owned, self._guard, self.library.delete_collection)
         self.lab = LabApi(system, self._owned, self._guard)
         self.llm = LlmSettings(system, settings.llm_config_path)
         self.usage = UsageApi(system, self._registry.list, self.llm)
@@ -176,6 +177,8 @@ class DocumentApiService:
             return e
         if isinstance(e, (ChatError, ResearchError, LabError)):
             return ServiceError(e.code, str(e))
+        if isinstance(e, NothingToSearch):
+            return ServiceError("nothing_to_search", str(e))
         if isinstance(e, UnsupportedFormat):
             return ServiceError("unsupported_file_type", str(e))
         if isinstance(e, (ParseError, EmptyDocumentError)):
@@ -465,22 +468,8 @@ class DocumentApiService:
 
     def export_session(self, user_id: str, doc_id: str, session_id: str, time_zone: Optional[str] = None) -> ExportOut:
         """The conversation and its notes as one Markdown document."""
-        import datetime as dt
-        zone, rec = zone_of(time_zone), self._owned(user_id, doc_id)
-        detail = self.get_session(user_id, doc_id, session_id)
-
-        def when(ts: float) -> str:
-            return dt.datetime.fromtimestamp(ts, zone).strftime("%Y-%m-%d %H:%M")
-        title = detail.session.title or "Conversation"
-        lines = [f"# {title}", "", f"*Document: {rec.get('title') or rec.get('filename', '')}*", ""]
-        for m in detail.messages:
-            lines += [f"**{'You' if m.role == 'user' else 'Tutor'}** ({when(m.created_at)})", "", m.text.strip(), ""]
-        if detail.notes:
-            lines += ["---", "", "## Notes", ""]
-            for n in detail.notes:
-                lines += [f"### {'Summary' if n.kind == 'summary' else 'Note'} ({when(n.created_at)})", "", n.text.strip(), ""]
-        safe = "".join(c if c.isalnum() or c in " -_" else "_" for c in title).strip() or "conversation"
-        return ExportOut(filename=f"{safe}.md", markdown="\n".join(lines))
+        rec = self._owned(user_id, doc_id)
+        return export(self.get_session(user_id, doc_id, session_id), f"Document: {rec.get('title') or rec.get('filename', '')}", time_zone)
 
     # ------------------------------------------------------------------ position, context
     def section_at(self, user_id: str, doc_id: str, page: int, position: int) -> SectionRef:
@@ -556,43 +545,28 @@ class DocumentApiService:
             except Exception as e:  # noqa: BLE001 - told to the client in-band: the HTTP status is already sent
                 err = self._translate(e)
                 yield {"event": "error", "data": {"code": err.code, "message": err.message}}
-        return self._session_out(session), within(Charge(user_id, "chat", doc_id, session.id), events())
+        return session_out(session), within(Charge(user_id, "chat", doc_id, session.id), events())
 
     def chat_once(self, user_id: str, doc_id: str, body: ChatBody) -> ChatResult:
         """The same turn without streaming (JSON-RPC and plain clients)."""
-        _, events = self.chat_stream(user_id, doc_id, body)
-        for ev in events:
-            if ev["event"] == "done":
-                return ChatResult.model_validate(ev["data"])
-            if ev["event"] == "error":
-                raise ServiceError(ev["data"]["code"], ev["data"]["message"])
-        raise ServiceError("internal_error", "The reply ended without an answer.")
+        return in_one_piece(self.chat_stream(user_id, doc_id, body)[1])
 
     # ------------------------------------------------------------------ sessions, notes, summaries
-    @staticmethod
-    def _session_out(s) -> SessionOut:
-        return SessionOut(id=s.id, doc_id=s.doc_id, title=s.title, created_at=s.created_at, updated_at=s.updated_at,
-                          messages=s.messages, notes=s.notes)
-
     def list_sessions(self, user_id: str, doc_id: str) -> SessionList:
         self._owned(user_id, doc_id)
-        return SessionList(sessions=[self._session_out(s) for s in self._sys.chat.list_sessions(user_id, doc_id)])
+        return SessionList(sessions=[session_out(s) for s in self._sys.chat.list_sessions(user_id, doc_id)])
 
     def create_session(self, user_id: str, doc_id: str, title: str = "") -> SessionOut:
         self._owned(user_id, doc_id)
-        return self._session_out(self._guard(lambda: self._sys.chat.create_session(user_id, doc_id, title)))
+        return session_out(self._guard(lambda: self._sys.chat.create_session(user_id, doc_id, title)))
 
     def get_session(self, user_id: str, doc_id: str, session_id: str) -> SessionDetail:
         self._owned(user_id, doc_id)
-        session, messages, notes = self._guard(lambda: self._sys.chat.history(user_id, doc_id, session_id))
-        return SessionDetail(
-            session=self._session_out(session),
-            messages=[MessageOut(id=m.id, role=m.role, text=m.text, kind=m.kind, created_at=m.created_at, meta=m.meta) for m in messages],
-            notes=[NoteOut(id=n.id, kind=n.kind, text=n.text, created_at=n.created_at) for n in notes])
+        return detail_out(*self._guard(lambda: self._sys.chat.history(user_id, doc_id, session_id)))
 
     def rename_session(self, user_id: str, doc_id: str, session_id: str, title: str) -> SessionOut:
         self._owned(user_id, doc_id)
-        return self._session_out(self._guard(lambda: self._sys.chat.rename(user_id, doc_id, session_id, title)))
+        return session_out(self._guard(lambda: self._sys.chat.rename(user_id, doc_id, session_id, title)))
 
     def delete_session(self, user_id: str, doc_id: str, session_id: str) -> None:
         self._owned(user_id, doc_id)
@@ -601,7 +575,7 @@ class DocumentApiService:
     def add_note(self, user_id: str, doc_id: str, session_id: str, text: str, kind: str = "note") -> NoteOut:
         self._owned(user_id, doc_id)
         n = self._guard(lambda: self._sys.chat.add_note(user_id, doc_id, session_id, text, kind))
-        return NoteOut(id=n.id, kind=n.kind, text=n.text, created_at=n.created_at)
+        return note_out(n)
 
     def edit_note(self, user_id: str, doc_id: str, session_id: str, note_id: str, text: str) -> None:
         self._owned(user_id, doc_id)
@@ -616,4 +590,4 @@ class DocumentApiService:
         self._owned(user_id, doc_id)
         with charged_to(user_id, "summary", doc_id, session_id):
             n = self._guard(lambda: self._sys.chat.summarize(user_id, doc_id, session_id))
-        return NoteOut(id=n.id, kind=n.kind, text=n.text, created_at=n.created_at)
+        return note_out(n)

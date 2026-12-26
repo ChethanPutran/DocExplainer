@@ -37,8 +37,10 @@ def arxiv_id_of(filename: str, structure: DocumentStructure) -> str:
 
 
 class ResearchApi:
-    def __init__(self, system: Any, owned: Callable[[str, str], dict], guard: Callable[[Callable[[], Any]], Any]):
+    def __init__(self, system: Any, owned: Callable[[str, str], dict], guard: Callable[[Callable[[], Any]], Any],
+                 delete_collection: Callable[[str, str], None]):
         self._sys, self._owned, self._guard = system, owned, guard
+        self._delete_collection = delete_collection
 
     @property
     def _research(self):
@@ -110,7 +112,7 @@ class ResearchApi:
         return CollectionOut.model_validate(self._guard(lambda: self._research.update_collection(user_id, collection_id, **changes)))
 
     def delete_collection(self, user_id: str, collection_id: str) -> None:
-        self._guard(lambda: self._research.delete_collection(user_id, collection_id))
+        self._delete_collection(user_id, collection_id)                 # with the conversations about it
 
     def suggest_groups(self, user_id: str) -> GroupSuggestions:
         return GroupSuggestions.model_validate(self._guard(lambda: self._research.suggest_groups(user_id)))

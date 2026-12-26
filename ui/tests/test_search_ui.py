@@ -1,4 +1,4 @@
-"""Search everything in the app (docs/design/d17-search.md, sections 4 to 6)."""
+"""Search everything in the app (docs/design/d17-search-everything.md, sections 4 to 6)."""
 import hashlib
 import json
 from types import SimpleNamespace

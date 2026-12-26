@@ -558,6 +558,7 @@ class ResearchWindow(QDialog):
     reorder_requested = Signal(list)
     collection_saved = Signal(str, dict)            # collection id ("" = new), fields
     collection_deleted = Signal(str)
+    ask_requested = Signal(str, str)                # a collection: id, name
     collection_papers_changed = Signal(str, list)
     groups_requested = Signal()                     # see ``show_groups``
     groups_chosen = Signal(list)                    # {collection_id ("" = new), name, paper_ids}
@@ -751,9 +752,11 @@ class ResearchWindow(QDialog):
         self.queue_all.clicked.connect(lambda: self.enqueue_requested.emit(self._unfinished()))
         self.group_papers = _flat("Group my papers", "Suggests collections for the papers that are in none, by comparing their titles and abstracts on "
                                   "this computer. You decide what is saved.", "open")
+        self.ask_collection = _flat("Ask this collection", "One question to all its papers that you have opened", "ask_library")
+        self.ask_collection.clicked.connect(lambda: self.ask_requested.emit(self.collection()["id"], self.collection()["name"]))
         self._grouping = False
         self.group_papers.clicked.connect(self._ask_for_groups)
-        left = _page(self.collection_list, _row(new, self.edit_collection, self.delete_collection), _row(self.group_papers, None))
+        left = _page(self.collection_list, _row(new, self.edit_collection, self.delete_collection), _row(self.group_papers, None), _row(self.ask_collection, None))
         right = _page(self.collection_text, self.collection_bar, self.collection_table,
                       _row(*self.collection_buttons, None, self.choose_papers, self.collection_order, self.queue_all))
         split = QSplitter()
@@ -914,7 +917,7 @@ class ResearchWindow(QDialog):
         paper = self.papers.get(self.papers_table.selected_id() or "")
         self.to_queue.setEnabled(paper is not None and not paper["queue_position"])
         self.remove.setEnabled(paper is not None)
-        for b in (self.edit_collection, self.delete_collection, self.choose_papers):
+        for b in (self.edit_collection, self.delete_collection, self.choose_papers, self.ask_collection):
             b.setEnabled(self.collection() is not None)
         self.group_papers.setEnabled(bool(self.papers) and not self._grouping)
         c = self.collection()
@@ -1034,7 +1037,7 @@ class ResearchWindow(QDialog):
 
     def _delete_collection(self) -> None:
         c = self.collection()
-        if c and self._sure("Delete collection", f"Delete the collection “{c['name']}”? Its papers stay."):
+        if c and self._sure("Delete collection", f"Delete the collection “{c['name']}”? Its papers stay. Your conversations about it are deleted, too."):
             self.collection_deleted.emit(c["id"])
 
     def _choose_papers(self) -> None:

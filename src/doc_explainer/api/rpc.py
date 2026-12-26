@@ -24,6 +24,8 @@ from .schemas import (BalanceBody, IndexParams, LlmBody, LlmModelsParams, UsageP
 )
 from .schemas import (CollectionBody, CollectionChangesParams, CollectionIdParams, DependencyIdParams, DependencyParams, PaperBody,
                       PaperChangesParams, PaperFilterParams, PaperGraphParams, PaperIdParams, QueueBody, ReadingTimeParams)
+from .schemas import (LibraryChatBody, LibraryExportParams, LibraryNoteEditParams, LibraryNoteIdParams, LibraryNoteParams, LibraryScopeParams,
+                      LibrarySessionCreateBody, LibrarySessionParams, LibrarySessionRenameParams)
 from .schemas import BuildModelParams, ExperimentIdParams, ExperimentParams, LabModelIdParams, SpecParams
 from .service import DocumentApiService
 
@@ -79,6 +81,17 @@ METHODS: Dict[str, RpcMethod] = {
     "document.delete":      RpcMethod(DocIdParams, lambda s, u, p: (s.delete_document(u, p.doc_id), Ack())[1]),
     "document.delete_knowledge": RpcMethod(DocIdParams, lambda s, u, p: (s.delete_knowledge(u, p.doc_id), Ack())[1]),
     "learner.review":       RpcMethod(ReviewParams, lambda s, u, p: s.learning.review(u, p.doc_id, p.limit, p.time_zone)),
+    "library.chat":         RpcMethod(LibraryChatBody, lambda s, u, p: s.library.chat_once(u, p)),
+    "library.session.list": RpcMethod(LibraryScopeParams, lambda s, u, p: s.library.list_sessions(u, p.collection_id)),
+    "library.session.create": RpcMethod(LibrarySessionCreateBody, lambda s, u, p: s.library.create_session(u, p.title, p.collection_id)),
+    "library.session.get":  RpcMethod(LibrarySessionParams, lambda s, u, p: s.library.get_session(u, p.session_id)),
+    "library.session.rename": RpcMethod(LibrarySessionRenameParams, lambda s, u, p: s.library.rename_session(u, p.session_id, p.title)),
+    "library.session.delete": RpcMethod(LibrarySessionParams, lambda s, u, p: (s.library.delete_session(u, p.session_id), Ack())[1]),
+    "library.session.summarize": RpcMethod(LibrarySessionParams, lambda s, u, p: s.library.summarize_session(u, p.session_id)),
+    "library.session.export": RpcMethod(LibraryExportParams, lambda s, u, p: s.library.export_session(u, p.session_id, p.time_zone)),
+    "library.note.add":     RpcMethod(LibraryNoteParams, lambda s, u, p: s.library.add_note(u, p.session_id, p.text, p.kind)),
+    "library.note.edit":    RpcMethod(LibraryNoteEditParams, lambda s, u, p: (s.library.edit_note(u, p.session_id, p.note_id, p.text), Ack())[1]),
+    "library.note.delete":  RpcMethod(LibraryNoteIdParams, lambda s, u, p: (s.library.delete_note(u, p.session_id, p.note_id), Ack())[1]),
     "search.find":          RpcMethod(SearchBody, lambda s, u, p: s.search.search(u, p)),
     "review.get":           RpcMethod(TimeZoneParams, lambda s, u, p: s.learning.daily_review(u, p.time_zone)),
     "review.questions":     RpcMethod(ReviewQuestionsBody, lambda s, u, p: s.learning.review_questions(u, p)),

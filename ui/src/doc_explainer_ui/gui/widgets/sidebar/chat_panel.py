@@ -35,10 +35,36 @@ LEVELS = (("auto", "Match what I know", "The tutor judges from your quizzes, que
           ("advanced", "Advanced: I study or work in this field", "Technical terms; reasoning instead of basics"),
           ("expert", "Expert: I do research in this field", "Short and rigorous; subtleties and edge cases"))
 BACKGROUND_CHARS = 500              # what the server accepts
+SHORT_TITLE = 32                    # letters of a document's title in a link
 DIAGRAM_WIDTH = 330                 # the sidebar is narrow
 COPIED_MS = 1500                    # how long the copy button shows its tick
 REVEAL_MS = 50                      # how often the text catches up with the voice
 AUTOSEND_PAUSE_MS = 1500            # silence after the last spoken phrase before an auto-send
+
+
+def source_name(citation: dict) -> str:
+    """The words of the link: the page, and the document if there are several."""
+    page = f"p.&nbsp;{citation['page']}" if citation.get("page") else ""
+    title = " ".join(citation.get("title", "").split())
+    if not title:
+        return page or "source"
+    if len(title) > SHORT_TITLE:
+        title = title[:SHORT_TITLE].rsplit(" ", 1)[0].rstrip(" ,:;-") + "..."
+    return ", ".join(x for x in (html.escape(title), page) if x)
+
+
+def coverage_text(coverage: Sequence[dict]) -> str:
+    """One line: "Searched 3 of 9 documents. 6 are not opened yet."."""
+    def count(*states):
+        return sum(c["state"] in states for c in coverage)
+    done, all_ = count("used", "searched"), len(coverage)
+    lines = [f"Searched {done} of {all_} documents." if done < all_ else "Searched 1 document." if all_ == 1 else f"Searched all {all_} documents."]
+    partly = sum(c["state"] in ("used", "searched") and c["searched_pages"] < c["pages"] for c in coverage)
+    for n, one, more in ((partly, "is only partly processed", "are only partly processed"), (count("not_opened"), "is not opened yet", "are not opened yet"),
+                         (count("not_ready"), "is not processed yet", "are not processed yet"), (count("not_read"), "you have not begun", "you have not begun")):
+        if n:
+            lines.append(f"{n} {one if n == 1 else more}.")
+    return " ".join(lines)
 
 
 def split_sentences(text: str):
@@ -126,6 +152,7 @@ class MessageBubble(QFrame):
     follow_up_clicked = Signal(str)
     save_requested = Signal(str)
     citation_clicked = Signal(dict)
+    coverage_clicked = Signal(list)
 
     def __init__(self, role: str, text: str = "", created_at: Optional[float] = None):
         super().__init__()
@@ -230,7 +257,7 @@ class MessageBubble(QFrame):
             size = font.pointSizeF() if font.pointSizeF() > 0 else 10.0
             colour = self.body.palette().windowText().color().name()
             links = [f'&nbsp;<a href="cite:{i}" style="color: {colour}; font-size: {size * 0.85:.1f}pt;">'
-                     f'{"p.&nbsp;" + str(c["page"]) if c.get("page") else "source"}</a>' for i, c in enumerate(self._citations)]
+                     f'{source_name(c)}</a>' for i, c in enumerate(self._citations)]
             typeset = rich_text(shown, size, colour, links)
             self.body.setTextFormat(Qt.TextFormat.RichText if typeset else Qt.TextFormat.MarkdownText)
             shown = typeset or shown
@@ -253,9 +280,18 @@ class MessageBubble(QFrame):
             self._diagram_source = source
             self.diagram.show()
 
-    def finish(self, follow_ups: List[str], known: List[str], learning: List[str], saveable: bool = True) -> None:
+    def finish(self, follow_ups: List[str], known: List[str], learning: List[str], saveable: bool = True,
+               coverage: Sequence[dict] = ()) -> None:
         """Everything that comes after the text: what the reader knows/learns, follow-up questions, save-to-notes."""
         self._clear_extras()
+        if coverage:
+            seen = _label("", "font-size: 8pt;", muted=True)
+            seen.setObjectName("coverage")
+            seen.setTextFormat(Qt.TextFormat.RichText)
+            seen.setText(f'<a href="coverage" style="color: {seen.palette().windowText().color().name()};">{coverage_text(coverage)}</a>')
+            seen.setToolTip("Show the documents")
+            seen.linkActivated.connect(lambda _: self.coverage_clicked.emit(list(coverage)))
+            self.extras.addWidget(seen)
         notes = []
         if known:
             notes.append(f"Known: {', '.join(known)}")
@@ -310,9 +346,12 @@ class ChatPanel(QWidget):
     level_chosen = Signal(str)                 # auto | beginner | intermediate | advanced | expert
     background_changed = Signal(str)
     citation_clicked = Signal(dict)            # the passage a statement of an answer rests on
+    coverage_clicked = Signal(list)            # the documents an answer could rest on
 
-    def __init__(self, parent=None, speaker=None):
+    def __init__(self, parent=None, speaker=None, several: bool = False):
+        """``several``: the conversation is about several documents, so what belongs to one is not offered."""
         super().__init__(parent)
+        self._several = several
         self.speaker = speaker                     # SentenceSpeaker-like: enqueue/stop/speaking + sentence_started/idle signals
         self.session_id = ""
         self._sessions: List[dict] = []
@@ -474,6 +513,16 @@ class ChatPanel(QWidget):
         self.mic_button.toggled.connect(self.mic_toggled.emit)
         self.speaker_button.toggled.connect(self._on_speaker_toggled)
         self._refresh_enabled()
+        if self._several:
+            self.context_combo.hide()
+            self.session_combo.setToolTip("Conversations about these documents")
+            self.level_combo.setToolTip("Who the answers are written for")
+            self.input.setPlaceholderText("Ask these documents...  (Enter to send, Shift+Enter for a new line)")
+            self.note_input.setPlaceholderText("Write a note for this conversation...")
+
+    def _invitation(self) -> QLabel:
+        return _label("Ask how these documents differ, what they say about something, or which one to read first. Each answer names its sources."
+                      if self._several else "Ask a question below, or select text in the document and right-click.", "padding: 16px;", muted=True)
 
     def _conversation_page(self) -> QWidget:
         scroll = QScrollArea()
@@ -482,7 +531,7 @@ class ChatPanel(QWidget):
         holder = QWidget()
         self.thread = QVBoxLayout(holder)
         self.thread.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.empty_label = _label("Ask a question below, or select text in the document and right-click.", "padding: 16px;", muted=True)
+        self.empty_label = self._invitation()
         self.thread.addWidget(self.empty_label)
         scroll.setWidget(holder)
         self.scroll = scroll
@@ -585,7 +634,7 @@ class ChatPanel(QWidget):
                 meta = m.get("meta") or {}
                 bubble.set_text(m["text"], meta.get("citations") or [])
                 bubble.show_level(meta.get("level", ""))
-                bubble.finish(meta.get("follow_ups", []), [], [])
+                bubble.finish(meta.get("follow_ups", []), [], [], coverage=meta.get("coverage") or [])
         self.set_notes(notes)
         self._scroll_down()
 
@@ -627,7 +676,7 @@ class ChatPanel(QWidget):
 
     def _clear_thread(self) -> None:
         clear_layout(self.thread)
-        self.empty_label = _label("Ask a question below, or select text in the document and right-click.", "padding: 16px;", muted=True)
+        self.empty_label = self._invitation()
         self.thread.addWidget(self.empty_label)
         self._reply = None
 
@@ -640,6 +689,7 @@ class ChatPanel(QWidget):
         bubble.follow_up_clicked.connect(self._send_text)
         bubble.save_requested.connect(self.note_add_requested.emit)
         bubble.citation_clicked.connect(self.citation_clicked.emit)
+        bubble.coverage_clicked.connect(self.coverage_clicked.emit)
         self.thread.addWidget(bubble)
         self._scroll_down()
         return bubble
@@ -733,7 +783,8 @@ class ChatPanel(QWidget):
             reply.set_text(payload.get("text") or self._full, payload.get("citations") or [])   # the stored, complete text replaces the progressive one
             exp = payload.get("explanation") or {}
             reply.show_level((exp.get("style") or {}).get("level", ""))
-            reply.finish(exp.get("follow_up_questions", []), exp.get("known_concepts_used", []), exp.get("unknown_concepts_explained", []))
+            reply.finish(exp.get("follow_up_questions", []), exp.get("known_concepts_used", []), exp.get("unknown_concepts_explained", []),
+                         coverage=payload.get("coverage") or [])
             self._scroll_down()
         self.set_status("")
         self.set_busy(False)

@@ -1,4 +1,4 @@
-"""A full-text index of words (SQLite FTS5; docs/design/d17-search.md).
+"""A full-text index of words (SQLite FTS5; docs/design/d17-search-everything.md).
 
 It is a second copy of the reader's text, so whatever is deleted has to be gone from the file too: both ``secure_delete`` settings see to
 that. It holds nothing that is not elsewhere, so a damaged one is thrown away and made again."""

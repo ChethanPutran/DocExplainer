@@ -80,9 +80,9 @@ Asked for by the owner. Designs D11 to D16; the decisions at the end of each are
 B1 can be built at any time; D14 and D15 do not depend on the others; D16 needs D15.
 
 ### Ask across documents ([D11](docs/design/d11-ask-across-documents.md))
-- [ ] **A1** Search over several documents and `Sources` for several structures. Done when: time measured for 50 documents; each of up to 6 documents has a passage.
-- [ ] **A2** `LibraryTutor`, sessions of a scope, coverage, API and SDK. Done when: links name the right document over both protocols; other users' ids are "not found".
-- [ ] **A3** Window, "Ask this collection", links that open the document. Done when: tried in the running app.
+- [x] **A1** Search over several documents and `Sources` for several structures. Done when: time measured for 50 documents; each of up to 6 documents has a passage.
+- [x] **A2** `LibraryTutor`, sessions of a scope, coverage, API and SDK. Done when: links name the right document over both protocols; other users' ids are "not found".
+- [ ] **A3** Window, "Ask this collection", links that open the document. Done when: tried in the running app. (Built and tested off screen 2026-12-26; still to be tried in the running app.)
 
 ### Knowledge that carries over ([D12](docs/design/d12-carried-knowledge.md))
 - [x] **K0** Fix ISS-0058 and ISS-0060. Done when: deleting removes learner records; beliefs follow the names when a graph is built again.

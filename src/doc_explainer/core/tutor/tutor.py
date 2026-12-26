@@ -20,18 +20,17 @@ from ..common.learner import LEVEL_PRIORS
 from ..common.ports import Embedder, Hit, TextLLM, VectorIndex
 from ..common.structure import DocumentStructure, Node, NodeKind
 from . import prompts
-from .citations import Citation, MarkerFilter, Sources
+from .citations import Citation, Sources
 from .policy import AdaptationPlan, FocusConcept, plan_adaptation, with_level
 from .ports import KnowledgeReader, LearnerPort, StructureSource
 from .resources import in_document_resources
-from .splitter import FollowUpSplitter
 from .web_resources import web_resources
+from .written import SHORT_QUESTION, Written
 
 logger = logging.getLogger(__name__)
 
 PASSAGES = 4
 OPENING_CHARS, IN_FRONT_CHARS = 1500, 2500
-SHORT_QUESTION = 8              # words; "tell me more" says nothing about what to search for
 MAX_FOCUS = 8
 MAX_TITLE = 120                 # letters of another document's title in the prompt
 
@@ -127,25 +126,11 @@ class TutorService:
         if image:
             user += prompts.PICTURE
         yield ("status", "thinking")
-        started, splitter, markers, body = self.clock(), FollowUpSplitter(prompts.FOLLOW_UP_MARK), MarkerFilter(), ""
-
-        def written() -> Iterator[str]:
-            for piece in self.llm.stream_text(system, user, **({"image": image} if image else {})):
-                yield from map(markers.feed, splitter.feed(piece))
-            yield from map(markers.feed, splitter.finish_text())
-            yield markers.finish()
-
-        for out in filter(None, written()):
-            if not body:
-                yield ("status", "writing")
-            body += out
-            yield ("delta", out)
-        if not body.strip():
-            raise ValueError("The model's reply had no text.")
+        started, written = self.clock(), Written(self.llm, system, user, image)
+        yield from written.events()
         yield ("status", "finishing")
-        answer = self._answer(doc_id, structure, section, position, plan, focus, hits, body, splitter.result()[1], kind, started)
-        before = len(body) - len(body.lstrip())                 # the text of the answer starts after it
-        answer.citations = sources.cite(answer.text, [(max(0, at - before), n) for at, n in markers.found], self.embedder)
+        answer = self._answer(doc_id, structure, section, position, plan, focus, hits, written.text, written.follow_ups, kind, started)
+        answer.citations = sources.cite(answer.text, written.found, self.embedder)
         yield ("done", answer)
 
     def _collect(self, events: Iterable[Tuple[str, object]]) -> Answer:

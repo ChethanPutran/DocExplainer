@@ -76,6 +76,7 @@ _BY_CODE = {
     "note_not_found": NotFoundError,
     "job_not_active": InvalidRequestError,
     "nothing_to_summarize": InvalidRequestError,
+    "nothing_to_search": InvalidRequestError,
     "empty_summary": ProcessingError,
     "paper_not_found": NotFoundError,
     "collection_not_found": NotFoundError,
