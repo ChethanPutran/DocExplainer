@@ -234,6 +234,7 @@ def _squash(text: str) -> str:
 
 
 class WebViewer(Highlights, DocumentViewer):
+    can_note = False                     # notes on web pages: N4 of TODO.md
     left_page = Signal()                 # a link was followed (or Back): the page on screen is another one
     navigated = Signal(str)              # ... and the reader stayed on it: its address
     link_requested = Signal(str)         # a file, or a link meant for a new window

@@ -38,6 +38,7 @@ class HTMLViewer(TextHighlights, TextOutline, DocumentViewer):
         self.setLayout(layout)
         self._attach_context_menu(self.browser)
         self._attach_zoom(self.browser)
+        self._attach_notes()
         self.browser.verticalScrollBar().valueChanged.connect(lambda _: self.moved.emit())
     
     def _edit_actions(self, menu) -> None:
