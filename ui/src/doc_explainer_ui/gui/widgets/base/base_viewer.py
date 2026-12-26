@@ -226,7 +226,7 @@ class BaseDocumentViewer(BaseWidget):
             explain.setToolTip("Select some text first")
             summarize.setToolTip("Select some text first")
         menu.addSeparator()
-        save = menu.addAction(f"Save this {what} to notes")
+        save = menu.addAction(f"Save this {what} to conversation notes")
         save.setEnabled(ready and bool(text))
         save.triggered.connect(lambda: self.signals.note_requested.emit(
             self.doc_id, f"\u201c{' '.join(text.split())[: self.MAX_CONTEXT_CHARS]}\u201d  (page {page})"))
@@ -284,6 +284,13 @@ class BaseDocumentViewer(BaseWidget):
         from ..viewers.highlights import COLOURS, qcolour
 
         selected = bool(self.get_selected_text().strip())
+        at = self.highlight_at(pos)
+        noted = at >= 0 and bool(self.highlights()[at].get("note"))
+        if self.can_note:
+            note = menu.addAction(icon("note"), "Open this note" if noted and not selected else "Add note here", lambda: self.add_note(pos))
+            note.setShortcut("Ctrl+Shift+N")
+            note.setShortcutContext(Qt.ShortcutContext.WidgetShortcut)      # shown only: the window has the shortcut
+            note.setEnabled(selected or at >= 0 or self._new_place(pos) is not None)
         yellow = menu.addAction("Highlight selection")
         yellow.setEnabled(selected)
         yellow.triggered.connect(lambda: self.highlight_selection("yellow"))
@@ -293,9 +300,8 @@ class BaseDocumentViewer(BaseWidget):
             swatch = QPixmap(14, 14)
             swatch.fill(QColor(COLOURS[name]))
             colours.addAction(QIcon(swatch), name.capitalize(), lambda n=name: self.highlight_selection(n))
-        at = self.highlight_at(pos)
         if at >= 0:
-            menu.addAction("Remove this highlight", lambda: self.remove_highlight(at))
+            menu.addAction("Delete this note" if noted else "Remove this highlight", lambda: self.remove_highlight(at))
         notes = len(self.notes())
         clear = menu.addAction("Clear highlights...")
         clear.setEnabled(len(self.highlights()) > notes)

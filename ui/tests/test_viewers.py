@@ -133,8 +133,8 @@ def test_menu_when_ready_offers_the_ai_actions_on_the_selection(qapp, tmp_path):
     v = text_viewer(tmp_path, sig, doc_id="d1")
     menu = v._build_menu(QPoint(5, 5))                                   # nothing selected
     assert texts(menu) == ["Copy", "Select all", "Explain this selection", "Summarize this selection",
-                           "Ask a question about this selection...", "Save this selection to notes", "Bookmark this place",
-                           "Snip an area to ask about...", "Highlight selection", "Highlight in colour",
+                           "Ask a question about this selection...", "Save this selection to conversation notes", "Bookmark this place",
+                           "Snip an area to ask about...", "Add note here", "Highlight selection", "Highlight in colour",
                            "Clear highlights...",
                            "Save highlighted PDF..."]
     assert not enabled(menu)["Copy"] and not enabled(menu)["Explain this selection"] and enabled(menu)["Ask a question about this selection..."]
@@ -190,8 +190,8 @@ def test_pdf_menu_acts_on_the_page_that_was_clicked(qapp, tmp_path):
     point = v.scroll_area.viewport().mapFrom(v.pages_container, second.geometry().center())
     menu = v._build_menu(point)
     assert texts(menu) == ["Explain this page", "Summarize this page", "Ask a question about this page...",
-                           "Save this page to notes", "Bookmark this place",
-                           "Snip an area to ask about...", "Highlight selection", "Highlight in colour",
+                           "Save this page to conversation notes", "Bookmark this place",
+                           "Snip an area to ask about...", "Add note here", "Highlight selection", "Highlight in colour",
                            "Clear highlights...", "Save highlighted PDF..."]   # no Copy: nothing is selected
     menu.actions()[0].trigger()
     assert got[0][0] == "d1" and "Content of page 2" in got[0][1] and got[0][2] == 2

@@ -143,7 +143,8 @@ class MainWindow(QMainWindow):
 
         for name, keys, text, slot in (("find", "Ctrl+F", "Find", self._open_find),
                                        ("find_next", "F3", "Find next", lambda: self._find_step(True)),
-                                       ("find_prev", "Shift+F3", "Find previous", lambda: self._find_step(False))):
+                                       ("find_prev", "Shift+F3", "Find previous", lambda: self._find_step(False)),
+                                       ("add_note", "Ctrl+Shift+N", "Write a note here", self._add_note)):
             action = self.shortcut_manager.register_action(name, keys, text, lambda _=False, f=slot: f(), parent=self)
             self.addAction(action)
 
@@ -156,6 +157,11 @@ class MainWindow(QMainWindow):
     def _open_find(self):
         if isinstance(self.tabs.currentWidget(), BaseDocumentViewer):
             self.find_bar.open_bar()
+
+    def _add_note(self):
+        viewer = self.tabs.currentWidget()
+        if getattr(viewer, "can_note", False) and not viewer.add_note():
+            self.statusBar().showMessage("Select the words the note is about, or point at a place on the page, then press Ctrl+Shift+N.", 6000)
 
     def _find(self, text: str, forward: bool, case: bool):
         viewer = self.tabs.currentWidget()

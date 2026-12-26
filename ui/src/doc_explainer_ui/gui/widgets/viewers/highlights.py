@@ -15,13 +15,16 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
-from typing import List, Sequence
+from typing import List, Optional, Sequence
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QPageSize, QPdfWriter, QTextCharFormat, QTextCursor
-from PySide6.QtWidgets import QFileDialog, QMessageBox, QTextEdit
+from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer
+from PySide6.QtGui import QColor, QCursor, QPageSize, QPdfWriter, QTextCharFormat, QTextCursor
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QTextEdit, QToolTip
 
+from ...utils import clock
 from ..common.undo_bar import UndoBar
+from ..sidebar.math_render import note_text
+from .note_window import NoteWindow
 from .passage import find_passage
 
 logger = logging.getLogger(__name__)
@@ -30,6 +33,7 @@ COLOURS = {"yellow": "#ffeb3b", "green": "#8ee07a", "blue": "#7fc8ff", "pink": "
 ALPHA = 120
 CITED, CITED_ALPHA = "#7c4dff", (40, 85)         # the source of an answer: its paragraph and its sentence. Not a colour of the reader
 CITED_MS = 10_000                                # how long it is marked
+TIP_CHARS = 800                                  # of a note shown while the pointer rests on it
 
 
 def qcolour(name: str) -> QColor:
@@ -89,7 +93,11 @@ class HighlightStore:
 
 class Highlights:
     """What every viewer that can highlight shares. A viewer adds ``highlight_selection``, ``highlight_at``,
-    ``_repaint_highlights`` and ``export_highlighted``."""
+    ``_repaint_highlights`` and ``export_highlighted``; for notes also ``_replaced``, ``_new_place`` and ``_note_place``."""
+
+    can_note = True
+    last_colour = "yellow"       # of all documents: what the reader took last (kept on this class)
+    _note_window: Optional[NoteWindow] = None
 
     _highlights: list
     _store = None
@@ -112,6 +120,7 @@ class Highlights:
             self._repaint_highlights()
 
     def _load_highlights(self, path: str) -> None:
+        self.close_note()                                   # it belongs to the document that was shown before
         try:
             self._store = HighlightStore(path)
             self._highlights = self._store.load()
@@ -164,6 +173,115 @@ class Highlights:
         item = {k: v for k, v in self._highlights[index].items() if k != "note"}
         self._highlights[index] = {**item, **({"note": text} if text.strip() else {}), "changed_at": time.time()}
         return self._changed()
+
+    # ------------------------------------------------------------------ writing and reading notes
+    def _replaced(self, item: dict) -> list:
+        """The highlights that ``item`` takes the place of."""
+        raise NotImplementedError
+
+    def _new_place(self, pos: Optional[QPoint]) -> Optional[dict]:
+        """Where a new note goes: the selection, else what is under ``pos`` (in the viewport). None if there is no such place."""
+        raise NotImplementedError
+
+    def _note_place(self, item: dict) -> QRect:
+        """Where ``item`` is shown now, in this widget. The window opens next to it."""
+        raise NotImplementedError
+
+    def _add(self, item: dict) -> None:
+        replaced = self._replaced(item)
+        self._highlights = [h for h in self._highlights if h not in replaced] + [self._made(item, replaced)]
+
+    def _index_of(self, item: dict) -> int:
+        return next((i for i, h in enumerate(self._highlights) if h.get("id") and h["id"] == item.get("id")), -1)
+
+    def _note_surface(self):
+        """The widget whose coordinates ``highlight_at`` takes."""
+        raise NotImplementedError
+
+    def add_note(self, pos: Optional[QPoint] = None) -> bool:
+        """Open the window for a new note, or for the one that is there. False if there is no place for it."""
+        if pos is None and not self.get_selected_text():            # by the keys: where the pointer is
+            pos = self._note_surface().mapFromGlobal(QCursor.pos())
+            if not self._note_surface().rect().contains(pos):
+                return False
+        if not self.get_selected_text() and pos is not None:
+            at = self.highlight_at(pos)
+            if at >= 0:
+                return self.open_note(at)
+        place = self._new_place(pos)
+        if place is None:
+            return False
+        if "id" in place:                                           # a highlight that is there already
+            return self.open_note(self._index_of(place))
+        replaced = self._replaced(place)
+        colour = replaced[0].get("color") if replaced else Highlights.last_colour
+        self._show_note(self._made(place if place.get("point") else {**place, "color": colour}, replaced))
+        return True
+
+    def open_note(self, index: int) -> bool:
+        if not 0 <= index < len(self._highlights):
+            return False
+        self._highlights[index].setdefault("id", uuid.uuid4().hex)  # highlights from before notes have none
+        self._show_note(self._highlights[index])
+        return True
+
+    def _show_note(self, item: dict) -> None:
+        if self._note_window is not None and self._note_window.item.get("id") == item["id"]:
+            self._note_window.edit.setFocus()
+            return
+        if not self.close_note():
+            return
+        when = item.get("changed_at") or item.get("created_at")
+        moment = clock.at(when) if when and item.get("note") else None
+        title = " \u00b7 ".join(x for x in (f"Page {item['page'] + 1}" if "page" in item else "",
+                                            f"{moment.day} {moment:%b %Y, %H:%M}" if moment else "") if x)
+        window = NoteWindow(self, item, title or "Note", self._keep_note, self._delete_note)
+        self._note_window = window
+        window.closed.connect(self._note_closed)
+        window.open_at(self._note_place(item))
+
+    def _note_closed(self) -> None:
+        self._note_window = None
+
+    def close_note(self) -> bool:
+        """Save the note that is open and close its window. False if it could not be saved: then it stays open."""
+        window, self._note_window = self._note_window, None
+        if window is None or window.finish():
+            return True
+        self._note_window = window
+        return False
+
+    def closeEvent(self, event) -> None:
+        self.close_note()                                           # the tab or the app is closed, or the viewer is put away
+        super().closeEvent(event)
+
+    def _keep_note(self, item: dict, text: str) -> bool:
+        index = self._index_of(item)
+        if index >= 0:
+            if text.strip() or not item.get("point"):
+                return self.set_note(index, text)
+            self._highlights = [h for h in self._highlights if h.get("id") != item["id"]]       # nothing is left of it
+            return self._changed()
+        if not text.strip():                                        # a new note left empty is not kept
+            return True
+        gone = self._replaced(item)
+        self._highlights = [h for h in self._highlights if h not in gone] + [{**item, "note": text, "changed_at": time.time()}]
+        return self._changed()
+
+    def _delete_note(self, item: dict) -> None:
+        index = self._index_of(item)
+        if index >= 0:
+            if item.get("note", "").strip():
+                self._highlights[index] = {**self._highlights[index], "note": item["note"]}     # so that Undo brings back all of it
+            self.remove_highlight(index)
+
+    def _note_tip(self, index: int) -> str:
+        """What is shown while the pointer rests on a note."""
+        text = self._highlights[index].get("note", "") if 0 <= index < len(self._highlights) else ""
+        if not text:
+            return ""
+        colour = self.palette().windowText().color().name()          # of the theme, as the tip itself
+        return f"<div>{note_text(text if len(text) <= TIP_CHARS else text[:TIP_CHARS] + '...', 10.0, colour)}</div>"
 
     def remove_highlight(self, index: int) -> None:
         if not 0 <= index < len(self._highlights):
@@ -221,14 +339,67 @@ class TextHighlights(Highlights):
         raise NotImplementedError
 
     def highlight_selection(self, colour: str = "yellow") -> None:
+        place = self._selected_place()
+        if place is None:
+            return
+        Highlights.last_colour = colour
+        self._add({**place, "color": colour})
+        self._changed()
+
+    def _selected_place(self) -> Optional[dict]:
         cursor = self._text_widget().textCursor()
         if not cursor.hasSelection():
-            return
-        start, end = cursor.selectionStart(), cursor.selectionEnd()
-        keep = [h for h in self.highlights() if h["end"] <= start or h["start"] >= end]      # repainting replaces
-        replaced = [h for h in self.highlights() if h not in keep]
-        self._highlights = keep + [self._made({"start": start, "end": end, "color": colour, "text": cursor.selectedText()}, replaced)]
-        self._changed()
+            return None
+        return {"start": cursor.selectionStart(), "end": cursor.selectionEnd(), "text": cursor.selectedText()}
+
+    def _replaced(self, item: dict) -> list:
+        return [h for h in self.highlights() if h["start"] < item["end"] and h["end"] > item["start"]]
+
+    def _new_place(self, pos) -> Optional[dict]:
+        place = self._selected_place()
+        if place is None:
+            return None
+        for h in self._highlights:                          # words in a highlight: the note is for that highlight, which stays as it is
+            if h["start"] <= place["start"] and place["end"] <= h["end"]:
+                h.setdefault("id", uuid.uuid4().hex)
+                return h
+        return place
+
+    def _note_surface(self):
+        return self._text_widget().viewport()
+
+    def _note_place(self, item: dict) -> QRect:
+        widget = self._text_widget()
+        end = QTextCursor(widget.document())
+        end.setPosition(min(item["end"], max(0, widget.document().characterCount() - 1)))
+        there = widget.cursorRect(end)
+        return QRect(widget.viewport().mapTo(self, there.topLeft()), there.size())
+
+    def _note_at(self, pos) -> int:
+        """Index of the note whose words are under ``pos``, else -1. (Beside a line is not on it.)"""
+        widget = self._text_widget()
+        there = widget.cursorRect(widget.cursorForPosition(pos))
+        if not there.adjusted(-there.height(), 0, there.height(), 0).contains(pos):
+            return -1
+        at = widget.cursorForPosition(pos).position()
+        return next((i for i, h in enumerate(self._highlights) if h.get("note") and h["start"] <= at <= h["end"]), -1)
+
+    def _attach_notes(self) -> None:
+        self._text_widget().viewport().installEventFilter(self)
+
+    def eventFilter(self, obj, event) -> bool:
+        kind = event.type()
+        if kind == QEvent.Type.ToolTip:
+            at = self._note_at(event.pos())
+            if at >= 0:
+                QToolTip.showText(event.globalPos(), self._note_tip(at), obj)
+                return True
+        elif kind == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+            pos, widget = event.position().toPoint(), self._text_widget()
+            at = self._note_at(pos)
+            if at >= 0 and not widget.textCursor().hasSelection() and not widget.anchorAt(pos):
+                self.open_note(at)
+        return super().eventFilter(obj, event)
 
     def highlight_at(self, pos) -> int:
         """Index of the highlight under a point of the text widget's viewport, else -1."""
@@ -248,6 +419,8 @@ class TextHighlights(Highlights):
             extra = QTextEdit.ExtraSelection()
             extra.cursor = self._cursor_for(widget.document(), item)
             extra.format.setBackground(qcolour(item["color"]))
+            if item.get("note"):
+                extra.format.setUnderlineStyle(QTextCharFormat.UnderlineStyle.DotLine)
             extras.append(extra)
         for item in self._cited:
             extra = QTextEdit.ExtraSelection()

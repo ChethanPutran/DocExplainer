@@ -114,6 +114,21 @@ def rich_text(markdown: str, size: float = 10.0, colour: str = "#000000", links:
     return re.sub("\u2063(\\d+)\u2063", lambda m: _equation(*found[int(m.group(1))], size, colour), page)
 
 
+def note_text(text: str, size: float = 10.0, colour: str = "#000000") -> str:
+    """HTML for what the reader typed: shown as it is, with its line breaks. Only equations are typeset."""
+    def plain(part: str) -> str:
+        return html.escape(part).replace("\n", "<br>")
+
+    out, end = [], 0
+    for m in _MATH.finditer(text):
+        display = next((m.group(g) for g in ("d1", "d2", "d3") if m.group(g) is not None), None)
+        inline = m.group("i1") or m.group("i2")
+        out.append(plain(text[end:m.start()]))
+        out.append(plain(m.group()) if m.group("code") else _equation(display or inline, display is not None, size, colour))
+        end = m.end()
+    return "".join(out) + plain(text[end:])
+
+
 _WORDS = [(r"\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}", r" \1 over \2 "), (r"\\sqrt\{([^{}]*)\}", r" square root of \1 "),
           (r"\^\{?2\}?(?![\d])", " squared "), (r"\^\{([^{}]*)\}|\^(\w)", r" to the power \1\2 "),
           (r"_\{([^{}]*)\}|_(\w)", r" \1\2 "), (r"\\sum", " the sum of "), (r"\\int", " the integral of "),

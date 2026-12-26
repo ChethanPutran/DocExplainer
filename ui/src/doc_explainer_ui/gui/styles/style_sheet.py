@@ -86,6 +86,11 @@ class StyleSheet:
         /* What was just deleted, with Undo */
         QFrame#undoBar {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: {r}px; }}
 
+        /* A note on the page, being written */
+        QFrame#noteWindow {{ background: {t.background_secondary}; border: 1px solid {t.border_color};
+                            border-top: 3px solid {t.warning}; border-radius: {r}px; }}
+        QFrame#noteWindow QPlainTextEdit {{ padding: 4px 8px; }}
+
         /* Inputs */
         QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QTextEdit, QPlainTextEdit, QTextBrowser {{
             background-color: {t.background_secondary}; color: {t.text_primary}; border: 1px solid {t.border_color};

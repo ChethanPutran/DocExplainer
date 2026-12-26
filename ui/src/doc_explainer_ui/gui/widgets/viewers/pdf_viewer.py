@@ -3,8 +3,8 @@ import os
 from typing import Optional
 
 import pymupdf as fitz
-from PySide6.QtWidgets import QApplication, QVBoxLayout, QScrollArea, QLabel, QPushButton, QWidget
-from PySide6.QtCore import QEvent, Qt, QRect, QSizeF, QTimer, Signal
+from PySide6.QtWidgets import QApplication, QVBoxLayout, QScrollArea, QLabel, QPushButton, QToolTip, QWidget
+from PySide6.QtCore import QEvent, QPointF, Qt, QRect, QRectF, QSizeF, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QPixmap, QImage, QPainter, QPen, QColor, QShortcut
 
 from .document_viewer import DocumentViewer
@@ -12,12 +12,15 @@ from ..base.base_viewer import OutlineItem
 from .highlights import COLOURS, Highlights, cited_colour, qcolour
 from .passage import find_passage
 from ...base.exceptions import ViewerError
-from ...styles.icons import icon, inline
+from ...styles.icons import icon, inline, pixmap
 from ...utils.layouts import clear_layout
 
 
 class PDFViewer(Highlights, DocumentViewer):
     """PDF document viewer"""
+
+    NOTE_ICON = 18                       # pixels, at every zoom
+    POINT = 6                            # points around the place of a note that is on no words
 
     page_memory_mb = 0                   # for pages out of sight (documents.page_memory_mb)
     page_finished = Signal(int)          # the reader says they are done with the last unlocked page
@@ -131,6 +134,10 @@ class PDFViewer(Highlights, DocumentViewer):
         """page index -> what is marked on it: highlights, find matches and the selected text."""
         by_page = {}
         for item in self.highlights():
+            if item.get("note"):
+                by_page.setdefault(item["page"], [])                    # its icon is drawn, also without a colour
+            if item.get("point"):
+                continue
             for rect in item["rects"]:
                 by_page.setdefault(item["page"], []).append((fitz.Rect(rect), qcolour(item["color"])))
         for n, (i, r) in enumerate(self._hits):
@@ -154,13 +161,40 @@ class PDFViewer(Highlights, DocumentViewer):
 
     def _paint(self, i: int, marks) -> None:
         pix = QPixmap(self._clean[i])
-        if marks:
+        icons = self._note_icons(i)
+        if marks or icons:
             painter = QPainter(pix)
             for r, colour in marks:
                 painter.fillRect(int(r.x0 * self.zoom), int(r.y0 * self.zoom), int((r.x1 - r.x0) * self.zoom),
                                  int((r.y1 - r.y0) * self.zoom), colour)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            for at, box in icons:
+                painter.setBrush(QColor(COLOURS.get(self._highlights[at].get("color"), COLOURS["yellow"])))
+                painter.setPen(QPen(QColor("#5a6b8c"), 1))
+                painter.drawRoundedRect(box, 3, 3)
+                painter.drawPixmap(box.adjusted(2, 2, -2, -2), pixmap("note", 48, "#333333"), QRectF(0, 0, 48, 48))
             painter.end()
         self._label(i).setPixmap(pix)
+
+    def _note_icons(self, page: int) -> list:
+        """[(index of the highlight, where its icon is on the drawn page)]: at the right end of its first line."""
+        icons, sheet, side = [], self._size(page), self.NOTE_ICON
+        for at, item in enumerate(self.highlights()):
+            if item["page"] != page or not item.get("note"):
+                continue
+            x0, y0, x1, _ = item["rects"][0]
+            x, y = (x0 * self.zoom, y0 * self.zoom) if item.get("point") else (x1 * self.zoom + 2, y0 * self.zoom)
+            box = QRectF(max(0.0, min(x, sheet.width() - side)), max(0.0, min(y, sheet.height() - side)), side, side)
+            while any(box.intersects(other) for _, other in icons) and box.bottom() + side <= sheet.height():
+                box.translate(0, side)                                  # two notes at the same place: one below the other
+            icons.append((at, box))
+        return icons
+
+    def _note_at(self, page: int, pos) -> int:
+        """Index of the note whose icon is under a point of the page's label, else -1."""
+        label, sheet = self._label(page), self._size(page)
+        point = QPointF(pos) - QPointF((label.width() - sheet.width()) / 2, (label.height() - sheet.height()) / 2)
+        return next((at for at, box in self._note_icons(page) if box.contains(point)), -1)
 
     # ------------------------------------------------------------------ which pages are drawn
     def _size(self, index: int) -> QSizeF:
@@ -261,6 +295,7 @@ class PDFViewer(Highlights, DocumentViewer):
             else:
                 page_label.installEventFilter(self)
                 page_label.setCursor(Qt.CursorShape.IBeamCursor)
+                page_label.setMouseTracking(True)                       # the pointer changes over the icon of a note
 
             # Add page number label
             page_number = QLabel(f"Page {page_num + 1}")
@@ -397,13 +432,61 @@ class PDFViewer(Highlights, DocumentViewer):
     def highlight_selection(self, colour: str = "yellow") -> None:
         if not self._selection:
             return
-        page, first, last = self._selection
-        item = {"page": page, "color": colour, "rects": [[round(v, 2) for v in r] for r in self._line_rects(page, first, last)],
-                "text": self.get_selected_text()}
-        keep = [h for h in self.highlights() if h["page"] != page or h["rects"] != item["rects"]]
-        self._highlights = keep + [self._made(item, [h for h in self.highlights() if h not in keep])]
+        Highlights.last_colour = colour
+        self._add({**self._selected_place(), "color": colour})
         self._selection = None
         self._changed()
+
+    def _selected_place(self) -> dict:
+        page, first, last = self._selection
+        return {"page": page, "rects": [[round(v, 2) for v in r] for r in self._line_rects(page, first, last)],
+                "text": self.get_selected_text()}
+
+    def _replaced(self, item: dict) -> list:
+        """Only one of exactly the same words. Others lie on top of each other."""
+        return [h for h in self.highlights() if h["page"] == item["page"] and h["rects"] == item["rects"]]
+
+    def _note_surface(self):
+        return self.scroll_area.viewport()
+
+    def _new_place(self, pos) -> Optional[dict]:
+        """The selection, else the paragraph under ``pos``, else (on a figure or an empty spot) that point."""
+        if self._selection:
+            place, self._selection = self._selected_place(), None
+            self._paint_hits()
+            return place
+        page = self._page_at(pos) - 1
+        if not 0 <= page < self._shown_pages():
+            return None
+        at = self._to_page(page, pos)
+        if not self._rects[page].contains(at):
+            return None
+        words = self._page_words(page)
+        near = min(range(len(words)), key=lambda n: max(words[n][1] - at.y, 0, at.y - words[n][3]) * 4
+                   + max(words[n][0] - at.x, 0, at.x - words[n][2]), default=None)
+        if near is not None:
+            first = last = near                                         # its block, as far as it is one piece in reading order
+            while first > 0 and words[first - 1][5] == words[near][5]:
+                first -= 1
+            while last + 1 < len(words) and words[last + 1][5] == words[near][5]:
+                last += 1
+            lines = self._line_rects(page, first, last)
+            around = fitz.Rect(lines[0])
+            for line in lines[1:]:
+                around |= line
+            if around.contains(at):
+                self._selection = (page, first, last)
+                place, self._selection = self._selected_place(), None
+                return place
+        r = self.POINT
+        return {"page": page, "point": True, "text": "", "rects": [[round(v, 2) for v in (at.x - r, at.y - r, at.x + r, at.y + r)]]}
+
+    def _note_place(self, item: dict) -> QRect:
+        page = item["page"]
+        label, sheet = self._label(page), self._size(page)
+        x0, y0, x1, y1 = item["rects"][0]
+        corner = QPointF((label.width() - sheet.width()) / 2 + x0 * self.zoom, (label.height() - sheet.height()) / 2 + y0 * self.zoom)
+        return QRect(label.mapTo(self, corner.toPoint()), QSizeF((x1 - x0) * self.zoom, (y1 - y0) * self.zoom).toSize())
 
     def _line_rects(self, page: int, first: int, last: int) -> list:
         """One bar per line, not one box per word."""
@@ -487,11 +570,14 @@ class PDFViewer(Highlights, DocumentViewer):
         with fitz.open(self.current_path) as copy:
             for item in self.highlights():
                 page = copy[item["page"]]
+                if item.get("point"):                    # a note on no words
+                    page.add_text_annot(fitz.Point(item["rects"][0][:2]) * page.derotation_matrix, item.get("note", ""))
+                    continue
                 # (rects are in the page as displayed; annotations are stored in its unrotated coordinates)
                 annot = page.add_highlight_annot([fitz.Rect(r) * page.derotation_matrix for r in item["rects"]])
                 colour = COLOURS.get(item["color"], COLOURS["yellow"])
                 annot.set_colors(stroke=[int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)])
-                annot.set_info(content=item.get("text", ""))
+                annot.set_info(content=item.get("note") or item.get("text", ""))
                 annot.update()
             copy.save(path)
 
@@ -556,10 +642,24 @@ class PDFViewer(Highlights, DocumentViewer):
     def eventFilter(self, obj, event):
         kinds = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease,
                  QEvent.Type.MouseButtonDblClick)
+        if self.doc and event.type() == QEvent.Type.ToolTip:
+            index = next((i for i in range(self.pages_layout.count()) if self._label(i) is obj), None)
+            at = self._note_at(index, event.pos()) if index is not None else -1
+            if at >= 0:
+                QToolTip.showText(event.globalPos(), self._note_tip(at), obj)
+                return True
         if self.doc and event.type() in kinds:
             index = next((i for i in range(self.pages_layout.count()) if self._label(i) is obj), None)
             if index is not None:
                 left = Qt.MouseButton.LeftButton
+                note = self._note_at(index, event.position())
+                if event.type() == QEvent.Type.MouseMove and not event.buttons():
+                    obj.setCursor(Qt.CursorShape.PointingHandCursor if note >= 0 else Qt.CursorShape.IBeamCursor)
+                    return True
+                if event.type() == QEvent.Type.MouseButtonPress and event.button() == left and note >= 0:
+                    self._anchor = None
+                    self.open_note(note)
+                    return True
                 if event.type() == QEvent.Type.MouseButtonPress and event.button() == left:
                     self.setFocus()
                     self.clear_selection()
@@ -592,6 +692,7 @@ class PDFViewer(Highlights, DocumentViewer):
     
     def clear(self) -> bool:
         """Clear document and free resources"""
+        self.close_note()
         self._draw_timer.stop()
         if self.doc:
             self.doc.close()

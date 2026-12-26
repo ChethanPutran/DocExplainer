@@ -118,7 +118,7 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 
 ### Notes on the page ([D20](docs/design/d20-notes-on-the-page.md))
 - [x] **N1** Highlights that cannot lose a note (ISS-0062): `note` field, safe saving, highlighting over, clearing. Done when: no action drops a text without asking or undo.
-- [ ] **N2** Writing, showing and opening notes in the PDF and text viewers. Done when: tried in the running app; a click beside the icon still selects text.
+- [ ] **N2** Writing, showing and opening notes in the PDF and text viewers. Built 2026-12-26 and tested without a screen. Done when: tried in the running app; a click beside the icon still selects text (tested).
 - [ ] **N3** The list in the left panel, Markdown export, comments in the saved PDF. Done when: another PDF program shows the notes; the original is unchanged.
 - [ ] **N4** Web pages, and bookmarks as notes. Done when: a note on a page that changed is still in the list.
 
