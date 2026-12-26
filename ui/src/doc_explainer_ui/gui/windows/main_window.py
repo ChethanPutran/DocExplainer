@@ -20,6 +20,7 @@ from ..managers.viewer_lifecycle import ViewerLifecycle
 from ..styles.icons import ALERT, COLOUR, icon
 from ..widgets.base.base_viewer import ViewerState
 from ..widgets.viewers.notes_text import question
+from ..widgets.viewers.term_hover import ShowTermsKey
 from ..widgets.viewers.sleeping_tab import SleepingTab
 
 if TYPE_CHECKING:
@@ -208,6 +209,7 @@ class MainWindow(QMainWindow):
         self._reading_timer = QTimer(self)
         self._reading_timer.timeout.connect(self._note_reading)
         self._reading_timer.start(3000)
+        ShowTermsKey(self, self.tabs.currentWidget)
         self.toolbar.toggle_sidebar_action.toggled.connect(self.dock.setVisible)
         # closed with its own button, or opened to show an answer: the toolbar button follows. (isHidden: a minimised
         # window also reports its docks as not visible.)
@@ -301,6 +303,9 @@ class MainWindow(QMainWindow):
         reading = getattr(self.window_manager, "reading", None)
         if reading and isinstance(viewer, BaseDocumentViewer) and viewer.doc_id:
             reading(viewer.doc_id, viewer.get_current_page())
+        keep_terms = getattr(self.window_manager, "keep_terms", None)
+        if keep_terms and isinstance(viewer, BaseDocumentViewer) and viewer.doc_id:
+            keep_terms(viewer.doc_id)
         track = getattr(self.window_manager, "track_reading", None)
         if track:
             in_front = QApplication.applicationState() == Qt.ApplicationState.ApplicationActive
@@ -726,6 +731,9 @@ class MainWindow(QMainWindow):
         viewer = ViewerFactory.create_viewer(path, signals=self.signals)
         if hasattr(viewer, "page_memory_mb"):
             viewer.page_memory_mb = self.config.documents.page_memory_mb
+        if hasattr(viewer, "passage_requested"):
+            viewer.passage_requested.connect(lambda where: self._show_citation(where))
+            viewer.hint.connect(lambda text: self.statusBar().showMessage(text, 8000))
         if hasattr(viewer, "page_finished"):
             viewer.page_finished.connect(lambda n, v=viewer: self.window_manager.finish_page(v.doc_id, n))
         if hasattr(viewer, "left_page"):                     # a web page: its links open in the same tab

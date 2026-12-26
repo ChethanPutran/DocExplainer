@@ -137,6 +137,11 @@ class IndexingConfig:
 
 
 @dataclass
+class ReadingConfig:
+    hover_definitions: bool = _D["reading"]["hover_definitions"]
+
+
+@dataclass
 class ExplanationConfig:
     level: str = _D["explanation"]["level"]                    # auto | beginner | intermediate | advanced | expert
     background: str = _D["explanation"]["background"]
@@ -187,7 +192,7 @@ class ServerConfig:
 
 
 _SECTIONS = {"window": WindowConfig, "theme": ThemeConfig, "sidebar": SidebarConfig, "time": TimeConfig, "voice": VoiceConfig,
-             "documents": DocumentConfig, "indexing": IndexingConfig, "explanation": ExplanationConfig, "cache": CacheConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "lab": LabConfig, "system": SystemConfig,
+             "documents": DocumentConfig, "indexing": IndexingConfig, "reading": ReadingConfig, "explanation": ExplanationConfig, "cache": CacheConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "lab": LabConfig, "system": SystemConfig,
              "server": ServerConfig}
 
 
@@ -202,6 +207,7 @@ class UIConfig:
     indexing: IndexingConfig = field(default_factory=IndexingConfig)
     explanation: ExplanationConfig = field(default_factory=ExplanationConfig)
     cache: CacheConfig = field(default_factory=CacheConfig)
+    reading: ReadingConfig = field(default_factory=ReadingConfig)
     startup: StartupConfig = field(default_factory=StartupConfig)
     knowledge: KnowledgeConfig = field(default_factory=KnowledgeConfig)
     lab: LabConfig = field(default_factory=LabConfig)

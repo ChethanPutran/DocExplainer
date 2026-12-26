@@ -56,6 +56,10 @@ indexing:
                        # interactive = PDFs open with page 1 only, the next unlocks when you say you finished
   pages_step: 10       # pages processed at a time in as_read mode
 
+# Reading
+reading:
+  hover_definitions: true      # rest the pointer on a term to see its definition; for documents with a knowledge graph, without a model call
+
 # How answers are pitched (chosen in the chat)
 explanation:
   level: auto          # for documents without a choice of their own: auto = match what I know; beginner | intermediate | advanced | expert

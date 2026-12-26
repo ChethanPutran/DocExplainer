@@ -92,6 +92,7 @@ class StyleSheet:
         QFrame#undoBar {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: {r}px; }}
 
         /* A note on the page, being written */
+        QFrame#termWindow {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; }}
         QFrame#noteWindow {{ background: {t.background_secondary}; border: 1px solid {t.border_color};
                             border-top: 3px solid {t.warning}; border-radius: {r}px; }}
         QFrame#noteWindow QPlainTextEdit {{ padding: 4px 8px; }}

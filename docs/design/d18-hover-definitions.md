@@ -2,7 +2,10 @@
 
 Purpose: rest the pointer on a term and see what it means in this document and where it was introduced.
 
-Status: proposed 2026-12-26, asked for by the owner. Not built. Decisions for the owner are in section 7.
+Status: built 2026-12-26 on `feat/hover-definitions` (D1 to D3), with the proposals of section 7. Not yet tried by hand in the running app (section 6, last line).
+- A term is not looked for across two blocks of a PDF page, nor across the end of a sentence.
+- "As far as the reader has seen" ends before the first section that starts after the page (or the last heading) on screen; going back does not take terms away.
+- Alt is asked for by a timer. A Python filter for all events of the application crashed when a web page was opened.
 
 ## 1. What exists, what is missing
 - The knowledge graph has concepts with aliases, a definition from the text, and the place of both. `KnowledgeView.glossary(doc, ordinal)` gives the latest

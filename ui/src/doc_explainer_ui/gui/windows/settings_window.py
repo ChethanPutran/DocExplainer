@@ -223,6 +223,9 @@ class SettingsWindow(QDialog):
         self.max_recent = _spin(0, 100, c.documents.max_recent_files)
         self.live_viewers = _spin(1, 20, c.documents.live_viewers)
         self.live_viewers.setToolTip("Other open documents are put away to save memory, and open again where you were")
+        self.hover = QCheckBox("Show definitions when the pointer rests on a term")
+        self.hover.setToolTip("For documents with a knowledge graph. Hold Alt to see which terms on the page have one.")
+        self.hover.setChecked(c.reading.hover_definitions)
         self.open_last = QCheckBox("Reopen the documents that were open")
         self.open_last.setChecked(c.startup.open_last_docs)
 
@@ -338,6 +341,7 @@ class SettingsWindow(QDialog):
         c.documents.default_zoom, c.documents.max_recent_files = self.default_zoom.value(), self.max_recent.value()
         c.documents.live_viewers = self.live_viewers.value()
         c.time.zone = self.time_zone.currentData()
+        c.reading.hover_definitions = self.hover.isChecked()
         c.startup.open_last_docs = self.open_last.isChecked()
         c.voice.enabled, c.voice.whisper_model = self.voice_enabled.isChecked(), self.whisper.currentText()
         c.voice.preload_model, c.voice.model_idle_unload_s = self.preload.isChecked(), float(self.idle_unload.value())

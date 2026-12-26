@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import tempfile
 import time
 import uuid
@@ -26,6 +27,8 @@ from ..sidebar.math_render import note_text
 from .note_window import NoteWindow
 from .notes_text import marked, when
 from .passage import find_passage
+from .section_locator import section_at_position
+from ...utils.terms import AROUND
 
 logger = logging.getLogger(__name__)
 
@@ -385,6 +388,11 @@ class Highlights:
             QMessageBox.warning(self, "Save highlighted PDF", f"Could not save: {e}")
 
 
+def _units(text: str, at: int) -> int:
+    """Qt counts UTF-16 units: a letter like \U0001d465 is two."""
+    return len(text[:at].encode("utf-16-le")) // 2
+
+
 class TextHighlights(Highlights):
     """For viewers that show their text in a ``QTextEdit``/``QTextBrowser`` (``_text_widget``)."""
 
@@ -452,6 +460,52 @@ class TextHighlights(Highlights):
 
     def _attach_notes(self) -> None:
         self._text_widget().viewport().installEventFilter(self)
+        self.hover.watch(self._text_widget().viewport())
+
+    # ------------------------------------------------------------------ definitions of terms
+    _shown_terms: list = []
+
+    def words_at(self, pos, then) -> None:
+        widget = self._text_widget()
+        view = widget.viewport()
+        at = view.mapFromGlobal(pos)
+        if not view.rect().contains(at) or self._note_at(at) >= 0:                      # a note comes first
+            then(None)
+            return
+        cursor = widget.cursorForPosition(at)
+        text, start = cursor.block().text(), cursor.block().position()
+        for word in re.finditer(r"\S+", text):
+            first, last = (start + _units(text, n) for n in word.span())
+            if not first <= cursor.position() <= last:
+                continue
+            ends = []
+            for n in (first, last):
+                cursor.setPosition(n)
+                ends.append(widget.cursorRect(cursor))
+            rect = ends[0].united(ends[1])                              # (a word is on one line, unless it is wider than the window)
+            if rect.contains(at):
+                before, after = text[:word.start()].split()[-AROUND:], text[word.end():].split()[:AROUND]
+                then([*before, word.group(), *after], len(before), QRect(view.mapToGlobal(rect.topLeft()), rect.size()))
+                return
+        then(None)
+
+    def show_terms(self, on: bool) -> None:
+        self._shown_terms = []
+        widget = self._text_widget()
+        if on and self.terms:
+            block = widget.cursorForPosition(QPoint(0, 0)).block()
+            last = widget.cursorForPosition(widget.viewport().rect().bottomRight()).position()
+            while block.isValid() and block.position() <= last:
+                text = block.text()
+                words = list(re.finditer(r"\S+", text))
+                self._shown_terms += [{"start": block.position() + _units(text, words[m.first].start()), "end": block.position() + _units(text, words[m.last].end())}
+                                      for m in self.terms.all_in([w.group() for w in words])]
+                block = block.next()
+        self._repaint_highlights()
+
+    def last_section_in_sight(self, sections):
+        widget = self._text_widget()
+        return section_at_position(widget.document(), widget.cursorForPosition(widget.viewport().rect().bottomRight()).position(), sections)
 
     def eventFilter(self, obj, event) -> bool:
         kind = event.type()
@@ -489,6 +543,11 @@ class TextHighlights(Highlights):
             if item.get("note") or item.get("bookmark"):
                 extra.format.setUnderlineStyle(QTextCharFormat.UnderlineStyle.DotLine)
             extras.append(extra)
+        for item in self._shown_terms:
+            extra = QTextEdit.ExtraSelection()
+            extra.cursor = self._cursor_for(widget.document(), item)
+            extra.format.setBackground(QColor(66, 133, 244, 45))
+            extras.append(extra)
         for item in self._cited:
             extra = QTextEdit.ExtraSelection()
             extra.cursor = self._cursor_for(widget.document(), item)
@@ -504,11 +563,7 @@ class TextHighlights(Highlights):
             found(False)
             return
 
-        def units(at: int) -> int:
-            """Qt counts UTF-16 units: a letter like \U0001d465 is two."""
-            return len(text[:at].encode("utf-16-le")) // 2
-
-        self._show_marks([{"start": units(r[0]), "end": units(r[1]), "strong": bool(strong)}
+        self._show_marks([{"start": _units(text, r[0]), "end": _units(text, r[1]), "strong": bool(strong)}
                           for strong, r in enumerate(there[:2]) if r is not None])
         found(True)
 

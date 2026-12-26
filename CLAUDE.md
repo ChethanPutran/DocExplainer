@@ -74,6 +74,9 @@ Key ideas
 - **Search** (D17): `core/search` (FTS5, `search.db`) is a second copy of texts, notes and messages. The content store and the chat store tell `orchestrator/search.py`
   (`SearchFeeder`) of each change; deletions go to the index first; `catch_up` at each start adds and removes what was missed. App: `windows/search_window.py` (Ctrl+K);
   highlights are searched on this computer only (`utils/highlight_search.py`, same rules for words: change both).
+- **Definitions on hover** (D18): `GET .../terms?upto=`; the app keeps the terms (`WindowManager.keep_terms`, further when the reader comes further), finds them with
+  `gui/utils/terms.py` and shows them with `viewers/term_hover.py`. A viewer supplies `words_at(pos, then)`. Hovering makes no request and is no evidence.
+  Never install a Python event filter on the `QApplication`: it crashes when a web page is opened.
 - **Tutor** streams plain text + a `===FOLLOW-UPS===` block (`core/tutor/splitter.py` hides the marker). `explain/summarize/ask`
   just read the stream to the end. Events: status(understanding|searching|thinking|writing|finishing), delta, done.
 - **What a question is sent with** (`ask_prompt`): title, how the document begins, what is in front of the reader, similar passages, the last
