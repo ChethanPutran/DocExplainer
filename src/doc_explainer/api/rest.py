@@ -12,7 +12,7 @@ from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
 from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, UsageReport,
-    Ack, ChatBody, ChatResult, ExportOut, HistoryOut, DailyReviewOut, ReviewExportOut, ReviewOut, ReviewQuestionsBody, SearchBody, SearchOut, TermsOut, CardBody, CardChanges, CardOut, ComparisonBody, ComparisonChanges, ComparisonFile, ComparisonList, ComparisonOut, RegionExplainBody, RegionExplanationOut, RegionsOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
+    Ack, ChatBody, ChatResult, ExportOut, HistoryOut, DailyReviewOut, ReviewExportOut, ReviewOut, ReviewQuestionsBody, SearchBody, SearchOut, TermsOut, LiteratureReviewBody, LiteratureReviewChanges, LiteratureReviewFile, LiteratureReviewList, LiteratureReviewOut, OutlineBody, SectionText, WriteBody, CardBody, CardChanges, CardOut, ComparisonBody, ComparisonChanges, ComparisonFile, ComparisonList, ComparisonOut, RegionExplainBody, RegionExplanationOut, RegionsOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
     AnswerBody, AnswerOut, AskBody, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentInfo, DocumentList,
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, KnownBody, LearnerOut, NotSameBody, ProgressBody,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody,
@@ -383,6 +383,44 @@ def build_rest_router() -> APIRouter:
     def export_comparison(comparison_id: str, format: Literal["md", "csv"] = "md", user: str = Depends(current_user),
                           svc: DocumentApiService = Depends(get_service)):
         return svc.synthesis.export(user, comparison_id, format)
+
+    @router.get("/reviews", response_model=LiteratureReviewList, tags=["literature reviews"])
+    def literature_reviews(user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.drafts.reviews(user)
+
+    @router.post("/reviews", response_model=LiteratureReviewOut, tags=["literature reviews"], status_code=201)
+    def create_literature_review(body: LiteratureReviewBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.drafts.create(user, body)
+
+    @router.get("/reviews/{review_id}", response_model=LiteratureReviewOut, tags=["literature reviews"])
+    def literature_review(review_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.drafts.review(user, review_id)
+
+    @router.patch("/reviews/{review_id}", response_model=LiteratureReviewOut, tags=["literature reviews"])
+    def update_literature_review(review_id: str, body: LiteratureReviewChanges, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.drafts.update(user, review_id, body)
+
+    @router.delete("/reviews/{review_id}", tags=["literature reviews"], status_code=204)
+    def delete_literature_review(review_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        svc.drafts.delete(user, review_id)
+        return Response(status_code=204)
+
+    @router.post("/reviews/{review_id}/outline", response_model=LiteratureReviewOut, tags=["literature reviews"], summary="One request to the model")
+    def outline_literature_review(review_id: str, body: OutlineBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.drafts.outline(user, review_id, body)
+
+    @router.post("/reviews/{review_id}/sections/{section_id}/write", response_model=LiteratureReviewOut, tags=["literature reviews"],
+                 summary="One request to the model; a text that is there stays until the reader chooses")
+    def write_review_section(review_id: str, section_id: str, body: WriteBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.drafts.write(user, review_id, section_id, body)
+
+    @router.patch("/reviews/{review_id}/sections/{section_id}", response_model=LiteratureReviewOut, tags=["literature reviews"])
+    def change_review_section(review_id: str, section_id: str, body: SectionText, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.drafts.change_section(user, review_id, section_id, body)
+
+    @router.get("/reviews/{review_id}/export", response_model=LiteratureReviewFile, tags=["literature reviews"], summary="With its references")
+    def export_literature_review(review_id: str, format: Literal["md", "tex"] = "md", name: str = Query("", max_length=200), user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.drafts.export(user, review_id, format, name)
 
     @router.get("/documents/{doc_id}/regions", response_model=RegionsOut, tags=["regions"],
                 summary="The equations, figures and tables on a page of a PDF; none for other formats")

@@ -47,6 +47,7 @@ from .lab import LabApi
 from .library import LibraryApi
 from .regions import RegionsApi
 from .research import ResearchApi
+from .reviews import ReviewsApi
 from .search import SearchApi
 from .synthesis import SynthesisApi
 from .usage import UsageApi
@@ -158,6 +159,7 @@ class DocumentApiService:
         self.library = LibraryApi(system, self._owned, self._registry.list, self._guard, self._translate)
         self.search = SearchApi(system, self._owned, self._registry.list, self._guard, self.library.scope_names)
         self.synthesis = SynthesisApi(system, self._owned, self._registry.list, self._guard)
+        self.drafts = ReviewsApi(system, self._registry.list, self._guard)
         self.research = ResearchApi(system, self._owned, self._guard, self.library.delete_collection)
         self.regions = RegionsApi(system, self._owned, self._guard)
         self.lab = LabApi(system, self._owned, self._guard)

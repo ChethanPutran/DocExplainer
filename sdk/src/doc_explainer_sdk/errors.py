@@ -81,6 +81,8 @@ _BY_CODE = {
     "file_missing": InvalidRequestError,
     "not_processed": InvalidRequestError,
     "comparison_not_found": NotFoundError,
+    "review_not_found": NotFoundError,
+    "review_has_text": InvalidRequestError,
     "empty_summary": ProcessingError,
     "paper_not_found": NotFoundError,
     "collection_not_found": NotFoundError,

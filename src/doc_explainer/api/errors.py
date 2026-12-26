@@ -44,6 +44,8 @@ ERRORS = {
     "file_missing":           ErrorSpec(409, -32030),
     "not_processed":          ErrorSpec(409, -32031),
     "comparison_not_found":   ErrorSpec(404, -32032),
+    "review_not_found":       ErrorSpec(404, -32033),
+    "review_has_text":        ErrorSpec(409, -32034),
 }
 
 

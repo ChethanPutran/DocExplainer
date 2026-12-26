@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from doc_explainer.core.common.enums import ExplanationDepth, ExplanationLevel
 from doc_explainer.core.research.models import Depth, Priority, State, Status, Strength
+from doc_explainer.core.synthesis.review import MAX_SECTIONS, WORDS
 
 
 class _Request(BaseModel):
@@ -1429,3 +1430,158 @@ class ComparisonOut(ComparisonInfo):
 class ComparisonFile(_Response):
     filename: str
     text: str
+
+
+# ----------------------------------------------------------------------------- drafts of a literature review (D16)
+class SectionFrame(_Request):
+    id: str = Field(default="", max_length=64)          # of a section that is there; it keeps its text
+    title: str = Field(min_length=1, max_length=200)
+    point: str = Field(default="", max_length=1000)
+    papers: List[_Id] = Field(default_factory=list, max_length=100)
+
+
+_Language = Annotated[str, Field(max_length=40, pattern=r"^[^\W\d_]*(?:[ \-][^\W\d_]+)*$")]     # goes into the prompt: letters, spaces and hyphens
+
+
+class LiteratureReviewBody(_Request):
+    name: str = Field(min_length=1, max_length=200)
+    paper_ids: List[_Id] = Field(min_length=1, max_length=100)
+    collection_id: Optional[_Id] = None
+    question: str = Field(default="", max_length=1000)
+    language: _Language = ""                             # "" = that of the question
+    words: int = Field(default=WORDS, ge=200, le=10_000)
+
+
+class LiteratureReviewChanges(_Request):
+    name: Optional[str] = Field(default=None, max_length=200)
+    paper_ids: Optional[List[_Id]] = Field(default=None, max_length=100)
+    question: Optional[str] = Field(default=None, max_length=1000)
+    language: Optional[_Language] = None
+    words: Optional[int] = Field(default=None, ge=200, le=10_000)
+    sections: Optional[List[SectionFrame]] = Field(default=None, max_length=MAX_SECTIONS)       # replaces the outline and its order
+
+
+class LiteratureReviewIdParams(_Request):
+    review_id: str = Field(max_length=64)
+
+
+class LiteratureReviewChangesParams(LiteratureReviewIdParams, LiteratureReviewChanges):
+    pass
+
+
+class OutlineBody(_Request):
+    replace: bool = False                # also if sections have a text, which is lost then
+
+
+class OutlineParams(LiteratureReviewIdParams, OutlineBody):
+    pass
+
+
+class OwnWords(_Request):
+    """A highlight, or a note on the page. Used for the one request and not stored."""
+    doc_id: _Id
+    text: str = Field(default="", max_length=5000)
+    note: str = Field(default="", max_length=5000)
+    page: int = Field(default=0, ge=0)
+
+
+class WriteBody(_Request):
+    use_notes: bool = False              # the notes in the conversations about these papers
+    own: List[OwnWords] = Field(default_factory=list, max_length=500)
+
+
+class WriteParams(LiteratureReviewIdParams, WriteBody):
+    section_id: str = Field(max_length=64)
+
+
+class SectionText(_Request):
+    text: Optional[str] = Field(default=None, max_length=40_000)        # with [[1]] for the first source
+    take_new: Optional[bool] = None      # of two texts: the new one, or the one that was there
+    seen: List[Annotated[str, Field(max_length=32)]] = Field(default_factory=list, max_length=200)
+
+
+class SectionTextParams(LiteratureReviewIdParams, SectionText):
+    section_id: str = Field(max_length=64)
+
+
+class LiteratureReviewExportParams(LiteratureReviewIdParams):
+    format: Literal["md", "tex"] = "md"
+    name: str = Field(default="", max_length=200)
+
+
+class ReviewSource(_Response):
+    paper_id: str
+    doc_id: str = ""
+    label: str                           # "Vaswani et al. 2017"
+    kind: str                            # paper | note | highlight (these two are the reader's own; their words are not kept)
+    quote: str = ""
+    page: int = 0
+    section: str = ""
+    passage: str = ""
+
+
+class ReviewMark(_Response):
+    id: str
+    start: int
+    end: int
+    kind: str                            # no_source | number (not in the sources of the sentence)
+    detail: str = ""
+    seen: bool = False
+
+
+class ReviewSection(_Response):
+    id: str
+    title: str
+    point: str = ""
+    papers: List[str] = Field(default_factory=list)
+    text: str = ""                       # with [[1]] for the first of ``sources``
+    sources: List[ReviewSource] = Field(default_factory=list)
+    marks: List[ReviewMark] = Field(default_factory=list)
+    edited: bool = False
+    new_text: str = ""                   # written again; waits for a choice
+    new_sources: List[ReviewSource] = Field(default_factory=list)
+
+
+class ReviewPaper(_Response):
+    paper_id: str
+    title: str
+    label: str
+    doc_id: str = ""
+    state: str                           # read | unread | not_opened | deleted
+    notes: int = 0                       # in the conversations about it
+
+
+class NotUsed(_Response):
+    paper_id: str
+    reason: str = ""
+
+
+class LiteratureReviewInfo(_Response):
+    id: str
+    name: str
+    collection_id: str = ""
+    created_at: float
+    updated_at: float
+
+
+class LiteratureReviewList(_Response):
+    reviews: List[LiteratureReviewInfo]
+
+
+class LiteratureReviewOut(LiteratureReviewInfo):
+    question: str = ""
+    language: str = ""
+    words: int
+    papers: List[ReviewPaper]
+    sections: List[ReviewSection]
+    not_used: List[NotUsed]
+    request_cost: Optional[float] = None
+
+
+class LiteratureReviewFile(_Response):
+    filename: str
+    text: str
+    bib_filename: str
+    bib: str
+    open_marks: int                      # sentences the reader has not looked at; they carry a remark in the file
+    incomplete: List[IncompleteReference] = Field(default_factory=list)

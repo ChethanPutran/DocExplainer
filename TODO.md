@@ -109,9 +109,9 @@ B1 can be built at any time; D14 and D15 do not depend on the others; D16 needs 
 
 ### Literature review ([D16](docs/design/d16-literature-review.md))
 - [x] **B1** BibTeX in and out. Done when: a Zotero export goes in and out without loss; keys never change. (Tested with entries written like those of Zotero and Google Scholar, 2026-12-27; not yet with a file of your own.)
-- [ ] **B2** Outline. Done when: every chosen paper is placed or named as not used.
-- [ ] **B3** Sections with sources and marks, `MarkerFilter` in `core/common`. Done when: a statement without a source is marked; edited text is never overwritten.
-- [ ] **B4** Window and export. Done when: tried on 5 real papers with a live model and the owner's permission, each statement checked.
+- [x] **B2** Outline. Done when: every chosen paper is placed or named as not used.
+- [x] **B3** Sections with sources and marks, `MarkerFilter` in `core/common`. Done when: a statement without a source is marked; edited text is never overwritten.
+- [ ] **B4** Window and export. Done when: tried on 5 real papers with a live model and the owner's permission, each statement checked. (Built and tested off screen 2026-12-27; the live model is still to be tried.)
 
 ## Smaller additions (proposed 2026-12-26)
 Asked for by the owner. The decisions at the end of each design are the owner's and come before the code. They do not depend on each other.

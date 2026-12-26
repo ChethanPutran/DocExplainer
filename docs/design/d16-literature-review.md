@@ -3,8 +3,8 @@
 Purpose: a first draft of a literature review from a collection, the reader's notes and highlights, in which each statement leads to its paper; and
 references in and out as BibTeX, for Zotero and LaTeX.
 
-Status: section 5 (references) built 2026-12-27, first and on its own as proposed; what differs is in section 10. The draft itself is not built yet. It needs the cards of
-[D15](d15-compare-papers.md). Decisions for the owner are in section 8.
+Status: built 2026-12-27 with the proposals of section 8: the references first and on their own, then the draft. Not yet tried with a live model (B4). What differs from
+the plan is in sections 10 and 11.
 
 ## 1. What it is, and is not
 A draft to rewrite, not a finished text. The app helps with order, coverage and references; the argument is the reader's. So there are steps with the
@@ -96,3 +96,18 @@ There is no direct connection to Zotero: files are enough for a first version an
 - An entry with the arXiv id of one paper and the DOI of another changes neither id.
 - Only `http` and `https` addresses reach a paper. Zotero's `file` field is written out again, never opened.
 - "Export references..." takes the selected collection if the Collections tab is in front, else all papers.
+
+## 11. As built: the draft
+- `core/synthesis/review.py` (prompts, checks), `review_service.py`, `review_store.py`; `MarkerFilter` is in `core/common/markers.py`.
+- A stored text holds `[[1]]` for the first source of its section, so the reader can change the words around it. Marks are worked out on reading, never stored; what is
+  stored is which ones the reader has looked at. A changed sentence is a new one to look at.
+- "Write again" keeps the text that is there whether it was edited or not. The reader chooses between the two.
+- A value whose quote was not found in the paper is no source. What a paper does not state is told to the model as such.
+- Of a note or highlight that a text cites, only the page and its numbers are stored, not the words. The box counts the notes on the page and in conversations, and is
+  unticked again for each review.
+- A note is never exported as a citation of the paper.
+- Sentences the reader has not looked at get a comment in the exported file (`<!-- check: ... -->`, `% check: ...`), and the app says so before.
+- LaTeX comes as a document that compiles, with its `.bib`; the app asks before it replaces a `.bib` in the folder.
+- An outline leaves out papers that could not be read and names them, instead of stopping.
+
+Limits: a name or number that is in the source does not prove the statement. The checks compare words; they do not judge.
