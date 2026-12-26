@@ -15,6 +15,13 @@ core/indexing      chunk + embed → vector index; structure store; content stor
 core/knowledge     temporal knowledge graph, built section by section
 core/learner       learner model: BKT, evidence, diagnostic planner
 core/tutor         adaptation policy, prompts, resources, quizzes
+core/chat          sessions, messages, notes, summaries (of a document, a collection or the library)
+core/research      papers, prerequisites, queue, collections, reading time, places on the map, references
+core/synthesis     cards of papers, comparisons, drafts of a literature review
+core/news          what happened in the reader's field, one issue for each period
+core/search        full-text index over texts, notes and conversations
+core/lab           from a paper to a model in Modelwright
+core/usage         one line for each model request: ids, tokens, cost
 core/llm           provider wrappers + shared-client factory
 orchestrator       composition root: adapters, IngestionPipeline, System
 api                FastAPI service: jobs, REST, JSON-RPC (one service layer)
@@ -39,6 +46,23 @@ Each declares what it needs as a Protocol; `orchestrator/adapters.py` supplies t
 - **Adaptation** — `tutor/policy.py` turns the beliefs around the current section into a level plus rules: assume concepts
   ≥ 0.70, define concepts < 0.40, cap new terms per level. Recommended resources are earlier sections of the same document
   (`doc://{doc}#{section}`).
+
+## Research
+
+What the reader does with many papers; the parts share the papers of `core/research` and nothing else.
+
+| Step | Part | Model requests |
+|---|---|---|
+| What is new? | News, the bell ([D22](design/d22-news.md)) | One for each issue |
+| Is it worth my time? | Quick pass ([D23](design/d23-quick-pass.md)) | None; one for the main points, on request |
+| Where does it belong? | Placing and the map ([D21](design/d21-place-papers.md)): the reader guesses first, then sees what was found | One for each paper |
+| What do I read next? | Queue, prerequisites, readiness ([D03](design/d03-research-design.md)) | None |
+| How do they differ? | Comparison ([D15](design/d15-compare-papers.md)) | One for each paper |
+| What do they say together? | Questions to several documents ([D11](design/d11-ask-across-documents.md)), draft of a review ([D16](design/d16-literature-review.md)) | One for each question or section |
+
+- **Quotes are checked by the program.** What a model says about a paper carries a quote that is looked for in its text; without a match it is marked or dropped.
+- **What the reader wrote wins.** A later request never overwrites it.
+- **Internet:** the app, not the service, asks arXiv, Hugging Face, Semantic Scholar and OpenAlex. Only the news asks by itself, and it can be switched off.
 
 ## Service
 

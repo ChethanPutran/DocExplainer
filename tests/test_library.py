@@ -13,6 +13,8 @@ from doc_explainer.api.schemas import SearchBody
 from doc_explainer.api.service import DocumentApiService
 from doc_explainer.core.common.ports import Chunk, Hit
 from doc_explainer.core.tutor.across import MAX_CHARS, PASSAGES, PER_DOCUMENT, InScope, find_passages
+from doc_explainer.core.tutor.policy import plan_adaptation
+from doc_explainer.core.tutor.prompts import library_prompt
 from doc_explainer.orchestrator import System, SystemConfig
 
 from fakes import Brain, HashingEmbedder
@@ -198,6 +200,7 @@ def test_only_what_was_read_stops_at_the_position_in_each_document(desk):
     desk.rest.mark_progress(long, first)
     r = desk.rest.ask_library("otters and badgers?", only_read=True)
     assert "Early words" in desk.prompt() and "Late words" not in desk.prompt() and "Otters again" not in desk.prompt()
+    assert 'FROM "Long" [SEARCHED ONLY IN PART: as far as the reader has read]' in desk.prompt()
     assert {x.doc_id: x.state for x in r.coverage} == {long: "used", unread: "not_read"}
     desk.rest.ask_library("otters and badgers?")
     assert "Late words" in desk.prompt() and "Otters again" in desk.prompt()
@@ -208,6 +211,17 @@ def test_pages_that_are_not_processed_are_reported(desk, three):
     desk.service._registry.add(three["Whales"], {**rec, "pages": 9, "indexed_pages": 2})
     r = desk.rest.ask_library("whales", doc_ids=[three["Whales"]])
     assert [(x.searched_pages, x.pages) for x in r.coverage] == [(2, 9)]
+    assert 'FROM "Whales" [SEARCHED ONLY IN PART: pages 1 to 2 of 9]' in desk.prompt() and "Do not say that the document" in desk.prompt()
+    other = next(t for t in three if t != "Whales")
+    desk.rest.ask_library("whales", doc_ids=[three["Whales"], three[other]])
+    assert desk.prompt().count("pages 1 to") == 1
+    desk.rest.ask_library("whales", doc_ids=[three[other]])
+    assert "SEARCHED ONLY IN PART:" not in desk.prompt() and "Do not say that the document" not in desk.prompt()
+
+
+def test_a_document_without_a_passage_also_says_which_part_was_searched():
+    _, user = library_prompt(plan_adaptation([], "ask", .5), "Why?", ["FROM A"], ["B"], partly=[("B", "pages 1 to 2 of 9")], in_part=True)
+    assert 'no passage was chosen from: "B"' in user and 'SEARCHED ONLY IN PART: "B" (pages 1 to 2 of 9)\n' in user
 
 
 @pytest.mark.parametrize("protocol", ["rest", "rpc"])

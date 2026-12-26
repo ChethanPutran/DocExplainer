@@ -38,6 +38,7 @@ class InScope:
     title: str
     byline: str = ""                    # authors, year
     upto: Optional[int] = None          # nothing after this reading position; None = all that is processed
+    part: str = ""                      # which part can be searched, in words; "" = all of it
 
 
 @dataclass
@@ -100,12 +101,13 @@ class LibraryTutor:
         for doc_id, hits in by_document.items():
             d = named[doc_id]
             about = " ".join(self.about(doc_id).split()) if len(documents) <= FEW else ""
-            blocks.append(f'FROM "{d.title}"{f" ({d.byline})" if d.byline else ""}:\n' + (f"What it is about: {about}\n" if about else "")
+            blocks.append(f'FROM "{d.title}"{f" ({d.byline})" if d.byline else ""}{f" [SEARCHED ONLY IN PART: {d.part}]" if d.part else ""}:\n' + (f"What it is about: {about}\n" if about else "")
                           + "\n" + sources.number_hits(hits, 2 * MAX_CHARS, self.structures.load(doc_id), doc_id, d.title))
         silent = [d.title for d in documents if d.doc_id not in by_document]
         plan = self._plan(user_id, search or question, [named[d] for d in by_document], level)
         plan.background = " ".join(background.split())
-        system, user = prompts.library_prompt(plan, question, blocks, silent[:MAX_NAMED], list(missing)[:MAX_NAMED], history)
+        system, user = prompts.library_prompt(plan, question, blocks, silent[:MAX_NAMED], list(missing)[:MAX_NAMED], history,
+                                              [(d.title, d.part) for d in documents if d.part and d.doc_id not in by_document][:MAX_NAMED], any(d.part for d in documents))
         yield ("status", "thinking")
         started, written = self.clock(), Written(self.llm, system, user + (prompts.VISUAL if visualize else "") + prompts.in_language(language))
         yield from written.events()

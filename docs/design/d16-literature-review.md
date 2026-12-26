@@ -3,7 +3,7 @@
 Purpose: a first draft of a literature review from a collection, the reader's notes and highlights, in which each statement leads to its paper; and
 references in and out as BibTeX, for Zotero and LaTeX.
 
-Status: built 2026-12-27 with the proposals of section 8: the references first and on their own, then the draft. Not yet tried with a live model (B4). What differs from
+Status: built 2026-12-27 with the proposals of section 8: the references first and on their own, then the draft. Tried with a live model on five papers 2026-12-27 (B4). What differs from
 the plan is in sections 10 and 11.
 
 ## 1. What it is, and is not

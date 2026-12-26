@@ -78,6 +78,7 @@ Key ideas
 - **Ask across documents** (D11): `core/tutor/across.py` (`LibraryTutor`, one model call), `api/library.py` (what is searched and what is not: `coverage`).
   A session's `doc_id` is then `library` or `collection:<id>`. App: `managers/library_chat.py` + `windows/ask_window.py` (Ctrl+Shift+K), with a second `ChatPanel`
   (`several=True`). What a conversation needs on both sides is in `api/conversation.py`; the reading of a model's reply in `core/tutor/written.py`.
+  Papers opened page by page are searched only that far: the prompt says so (`InScope.part`), and `CoverageDialog` makes the rest searchable (`LibraryChat.process_all`, no model).
 - **Compare papers** (D15): `core/synthesis` keeps cells (`synthesis.db`: document, column, entries with checked quotes); a comparison names papers and columns only.
   One request reads one paper (`POST /documents/{id}/card`), for the missing columns; what the reader wrote is never overwritten. Unread and `not_stated` are two states.
   App: `managers/comparisons.py` (the queue of papers) + `windows/compare_window.py`. Change the prompt: raise `PROMPT_VERSION`.

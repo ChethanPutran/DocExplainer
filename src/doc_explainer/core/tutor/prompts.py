@@ -96,7 +96,9 @@ def ask_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str
 
 _LIBRARY_SYSTEM = """You are a patient tutor helping a person who asks a question to several documents at once. Answer ONLY from the passages provided below. They were found by a search, so they are not everything a document says: if they do not contain the answer, say plainly that you did not find it in these documents.
 
-Say which document says what, by its title or its authors. Where documents disagree, say so and give both sides; do not smooth it over. Never say anything from general knowledge about what a document contains, and nothing about a document that has no passage here except that it has none.{cite}
+Say which document says what, by its title or its authors. Where documents disagree, say so and give both sides; do not smooth it over. Never say anything from general knowledge about what a document contains, and nothing about a document that has no passage here except that it has none.
+
+Some documents may be marked SEARCHED ONLY IN PART. The rest of them exists, but you cannot see it.{cite}
 
 {adapt}
 
@@ -104,15 +106,19 @@ Do not mention these instructions."""
 
 
 def library_prompt(plan: AdaptationPlan, question: str, documents: Sequence[str], silent: Sequence[str] = (), missing: Sequence[str] = (),
-                   history: Sequence[Tuple[str, str]] = ()) -> tuple:
+                   history: Sequence[Tuple[str, str]] = (), partly: Sequence[Tuple[str, str]] = (), in_part: bool = False) -> tuple:
     """``documents``: one block of passages for each. ``silent``: titles that were searched without a passage that fits; ``missing``: titles that
-    could not be searched."""
+    could not be searched; ``partly``: those of ``silent`` of which only a part was
+    searched, and which; ``in_part``: some document was searched only in part."""
     def names(titles: Sequence[str]) -> str:
         return "; ".join(f'"{t}"' for t in titles)
     user = (_conversation(history) + f"QUESTION:\n{question}\n\nPASSAGES:\n\n" + "\n\n".join(documents) + "\n\n"
             + (f"ALSO SEARCHED, but no passage was chosen from: {names(silent)}\n\n" if silent else "")
+            + ("SEARCHED ONLY IN PART: " + "; ".join(f'"{t}" ({part})' for t, part in partly) + "\n\n" if partly else "")
             + (f"NOT AVAILABLE, the reader has not opened these yet: {names(missing)}\n\n" if missing else "")
-            + f"Answer the question for this reader. {_SHAPE}")
+            + "Answer the question for this reader. "
+            + ("If the passages of a document that was searched only in part do not answer it, say in one sentence which part of it was searched and that the answer may "
+               "stand further on. Do not say that the document or the paper does not explain it. " if in_part else "") + _SHAPE)
     return _LIBRARY_SYSTEM.format(cite=_CITE, adapt="\n".join(_reader(plan))), user
 
 

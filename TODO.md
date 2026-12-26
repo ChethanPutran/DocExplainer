@@ -46,7 +46,7 @@ T4 to T6 have **low priority** (owner, 2026-12-26): adding prerequisites by hand
 - [x] **T11** Graph tab with editing (R5, R6). Designed as the "Read first" view of the map in [D21](docs/design/d21-place-papers.md) (J4). Done when: states visible without relying on colour; cycle attempt explained.
 - [x] **T12** Progress tab (R11). Done when: matches backend figures.
 - **T13** Collection roadmap (R14). **Dropped** by the owner 2026-12-26: the recommended order with its warnings (T15) is enough. Not built.
-- [ ] **T14** CLAUDE.md, ARCHITECTURE.md, full test run (R15). Done when: all three suites pass.
+- [x] **T14** CLAUDE.md, ARCHITECTURE.md, full test run (R15). Done when: all three suites pass.
 
 ## Usage and citations
 - [x] **U1** What the model cost: total, by document, conversation, activity, model and day; what is left of a balance (D07). Done when: the
@@ -82,7 +82,7 @@ B1 can be built at any time; D14 and D15 do not depend on the others; D16 needs 
 ### Ask across documents ([D11](docs/design/d11-ask-across-documents.md))
 - [x] **A1** Search over several documents and `Sources` for several structures. Done when: time measured for 50 documents; each of up to 6 documents has a passage.
 - [x] **A2** `LibraryTutor`, sessions of a scope, coverage, API and SDK. Done when: links name the right document over both protocols; other users' ids are "not found".
-- [ ] **A3** Window, "Ask this collection", links that open the document. Done when: tried in the running app. (Built and tested off screen 2026-12-26; still to be tried in the running app.)
+- [x] **A3** Window, "Ask this collection", links that open the document. Done when: tried in the running app. (Tried 2026-12-27 with a live model: a source opened page 10 of the paper with its sentence marked. Found ISS-0072.)
 
 ### Knowledge that carries over ([D12](docs/design/d12-carried-knowledge.md))
 - [x] **K0** Fix ISS-0058 and ISS-0060. Done when: deleting removes learner records; beliefs follow the names when a graph is built again.
@@ -100,19 +100,19 @@ B1 can be built at any time; D14 and D15 do not depend on the others; D16 needs 
 - [x] **E1** `regions.py`. Done when: 18 of 20 equations and 8 of 10 figures in 3 real papers are framed correctly; ordinals are unchanged.
 - [x] **E2** `core/common/quotes.py`, moved out of `core/lab`. Done when: the lab's tests pass unchanged.
 - [x] **E3** Explanation with checked quotes, stored, API and SDK. Done when: an invented quote has no link; a second request makes no call.
-- [ ] **E4** Frames and card in the app. Done when: tried in the running app, with a live model and the owner's permission. Built 2026-12-26; not yet tried in the running app, nor with a live model.
+- [x] **E4** Frames and card in the app. Done when: tried in the running app, with a live model and the owner's permission. Tried 2026-12-27 on two equations of two papers; figures and the pointer on a real screen were not tried.
 
 ### Compare papers ([D15](docs/design/d15-compare-papers.md))
 - [x] **C1** Cards with checked entries (needs E2), store, API and SDK. Done when: "not stated" and "not read yet" are told apart; the reader's changes survive.
 - [x] **C2** Comparisons, own columns, export. Done when: a new column costs one call for each paper; formulas in CSV are harmless.
 - [ ] **C3** Table in the Research window. Done when: tried on 5 real papers with a live model and the owner's permission, each cell checked. (Built and tested off screen 2026-12-26. Five
-  real papers read with a live model 2026-12-27: 5 requests, 14 to 18 s each; one entry of all had a quote that is not in the paper and was marked. The window itself is still to be tried.)
+  real papers read with a live model 2026-12-27: 5 requests, 14 to 18 s each; one entry of all had a quote that is not in the paper and was marked. The window was tried the same day with these five; not every cell was checked by a person.)
 
 ### Literature review ([D16](docs/design/d16-literature-review.md))
 - [x] **B1** BibTeX in and out. Done when: a Zotero export goes in and out without loss; keys never change. (Tested with entries written like those of Zotero and Google Scholar, 2026-12-27; not yet with a file of your own.)
 - [x] **B2** Outline. Done when: every chosen paper is placed or named as not used.
 - [x] **B3** Sections with sources and marks, `MarkerFilter` in `core/common`. Done when: a statement without a source is marked; edited text is never overwritten.
-- [ ] **B4** Window and export. Done when: tried on 5 real papers with a live model and the owner's permission, each statement checked. (Built and tested off screen 2026-12-27; the live model is still to be tried.)
+- [ ] **B4** Window and export. Done when: tried on 5 real papers with a live model and the owner's permission, each statement checked. (Built and tested off screen 2026-12-27; tried in the app with a live model the same day: outline and two sections about 5 papers in 51 s, each with sources, three sentences marked to look at. Sixteen numbers were found in the papers; the other statements were not checked one by one.)
 
 ### Place a paper, and the map ([D21](docs/design/d21-place-papers.md))
 Approved by the owner 2026-12-27, with the proposals of the design.
@@ -137,7 +137,7 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 
 ### Search everything ([D17](docs/design/d17-search-everything.md))
 - [x] **S1** `core/search` with FTS5, fed and cleared with documents, notes and messages; API and SDK. Done when: nothing of a deleted document is left; users isolated.
-- [ ] **S2** The box (Ctrl+K), with highlights searched by the app. Done when: tried in the running app; every hit leads to its place. (Built and tested off screen 2026-12-26; still to be tried in the running app.)
+- [ ] **S2** The box (Ctrl+K), with highlights searched by the app. Done when: tried in the running app; every hit leads to its place. (Built 2026-12-26. Tried in the running app 2026-12-27: finds texts and conversations; opening every kind of hit is still to be tried.)
 
 ### Definitions on hover ([D18](docs/design/d18-hover-definitions.md))
 - [x] **D1** `GET /documents/{id}/terms`, and ISS-0061 fixed. Done when: no definition from after the reader's position is returned.
