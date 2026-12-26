@@ -1,5 +1,7 @@
 """Text and background in the chat come from the same theme, so nothing is white on white."""
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QListWidget, QListWidgetItem
 
 from doc_explainer_ui.gui.managers import ThemeManager
 from doc_explainer_ui.gui.styles.theme import SepiaTheme
@@ -72,3 +74,14 @@ def test_a_long_follow_up_question_is_broken_into_lines(themes):
     bubble.follow_up_clicked.connect(asked.append)
     long.click()
     assert asked == [question]
+
+
+@pytest.mark.parametrize("theme", ["light", "dark", "high_contrast", "sepia"])
+def test_an_empty_tick_box_in_a_list_can_be_seen_in_every_theme(themes, theme):
+    themes.set_theme(theme)
+    shown = QListWidget()
+    item = QListWidgetItem("")                                          # (no text: only the box differs from the background)
+    item.setCheckState(Qt.CheckState.Unchecked)
+    shown.addItem(item)
+    shown.resize(200, 60)
+    assert contrast(shown.viewport()) >= 3, theme
