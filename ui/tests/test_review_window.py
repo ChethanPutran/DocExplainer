@@ -30,8 +30,11 @@ def window(qapp):
     w.answered.connect(lambda *a: w.sent.append(a))
     w.set_review({"due": 42, "today": 7, "next_due_at": None})
     w.show()
-    w.activateWindow()
-    assert QTest.qWaitForWindowActive(w)                                # shortcuts work in the active window only
+    for _ in range(5):                                                  # one request can get lost on a busy computer (ISS-0068)
+        w.activateWindow()
+        if QTest.qWaitForWindowActive(w, 2000):
+            break
+    assert w.isActiveWindow()                                           # shortcuts work in the active window only
     yield w
     w.close()
 

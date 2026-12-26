@@ -137,8 +137,8 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [ ] **H3** Opening, Recent, deleting. Done when: tried in the running app with a book of more than 800 pages. (Built, tested off screen with 1618 pages 2026-12-27; still to be tried in the running app.)
 
 ### Answers in another language ([D04](docs/design/d04-explanation-levels.md#language-of-the-answers-proposed-2026-12-26-not-built))
-- [ ] **G1** `language` in requests, prompts, quiz and summary; translated search text; citations without a sentence. Done when: `document` leaves every prompt unchanged.
-- [ ] **G2** Setting, box in the chat, a voice for each language. Done when: tried in the running app with a live model and the owner's permission.
+- [x] **G1** `language` in requests, prompts, quiz and summary; translated search text; citations without a sentence. Done when: `document` leaves every prompt unchanged.
+- [ ] **G2** Setting, box in the chat, a voice for each language. Done when: tried in the running app with a live model and the owner's permission. (Built and tested off screen 2026-12-27; still to be tried.)
 
 ## Later: learn the explanation level from feedback
 Asked for by the owner; to be done after the research journey. Write a design first.

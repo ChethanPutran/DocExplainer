@@ -7,15 +7,16 @@ import logging
 import threading
 from functools import lru_cache
 from pathlib import Path
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Tuple
 
+from ..common.language_box import LANGUAGES
 from .audio_devices import speaker_index
 
 logger = logging.getLogger(__name__)
 BASE_WORDS_PER_MINUTE = 150          # the configured ``output_rate`` is in words/minute; this one is Piper's natural pace
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=2)                 # (the language of the answers can change back and forth)
 def _load(model_path: str):
     """Kept in memory: loading takes seconds, and a new engine is made after every pause."""
     from piper import PiperVoice
@@ -24,6 +25,22 @@ def _load(model_path: str):
 
 def installed_voices(folder: str) -> List[str]:
     return sorted(f.stem for f in Path(folder).expanduser().glob("*.onnx"))
+
+
+def voice_for(voice, language: str) -> Tuple[str, str]:
+    """(the Piper voice for answers in ``language``, "") or ("", why there is none). ``voice`` is the UI's VoiceConfig."""
+    if voice.output_engine.lower() == "system":
+        return ("", "") if language == "English" else ("", f"The system voice does not read {language}. Choose a Piper voice in Settings > Voice.")
+    installed, code = installed_voices(voice.piper_voices_dir), LANGUAGES.get(language, "")
+    wanted = {k.casefold(): v for k, v in voice.piper_voices.items()}.get(language.casefold(), "")
+    if not wanted and code and voice.piper_voice.startswith(f"{code}_"):
+        wanted = voice.piper_voice
+    if not wanted:
+        wanted = next((v for v in installed if code and v.startswith(f"{code}_")), "")
+    if wanted in installed:
+        return wanted, ""
+    need = f"{wanted}.onnx and {wanted}.onnx.json" if wanted else f"the .onnx and .onnx.json files of one ({f'their names begin with {code}_' if code else 'and name it in voice.piper_voices'})"
+    return "", f"There is no voice for {language}, so the answer is not read aloud. Put {need} into {voice.piper_voices_dir}."
 
 
 class PiperEngine:
@@ -98,20 +115,21 @@ def _system_engine():
 
 def engine_factory(voice) -> Callable:
     """``voice`` is the UI's VoiceConfig. It is read each time an engine is made, so a changed setting applies."""
-    def make():
+    def make(name: str = ""):
+        """``name``: of a Piper voice for another language; "" = the voice of the settings."""
         choice = voice.output_engine.lower()
         if choice == "system":
             return _system_engine()
-        model = Path(voice.piper_voices_dir).expanduser() / f"{voice.piper_voice}.onnx"
+        model = Path(voice.piper_voices_dir).expanduser() / f"{name or voice.piper_voice}.onnx"
         try:
             if not model.exists():
-                raise FileNotFoundError(f"The Piper voice {voice.piper_voice} is not in {model.parent}. Put its .onnx and "
+                raise FileNotFoundError(f"The Piper voice {name or voice.piper_voice} is not in {model.parent}. Put its .onnx and "
                                         ".onnx.json files there, or choose another voice in Settings > Voice.")
             engine = PiperEngine(model)
-            logger.info("Speaking with the Piper voice %s", voice.piper_voice)
+            logger.info("Speaking with the Piper voice %s", name or voice.piper_voice)
             return engine
         except Exception as e:  # noqa: BLE001
-            if choice != "auto":
+            if choice != "auto" or name:                                 # (the system voice would read it as English)
                 raise
             logger.warning("Piper is not available (%s); using the system voice", e)
         return _system_engine()

@@ -116,6 +116,7 @@ class VoiceConfig:
     output_volume: float = _D["voice"]["output_volume"]
     output_engine: str = _D["voice"]["output_engine"]
     piper_voice: str = _D["voice"]["piper_voice"]
+    piper_voices: dict = field(default_factory=lambda: dict(_D["voice"]["piper_voices"]))      # language -> voice
     piper_voices_dir: str = _D["voice"]["piper_voices_dir"]
 
 
@@ -145,6 +146,7 @@ class ReadingConfig:
 class ExplanationConfig:
     level: str = _D["explanation"]["level"]                    # auto | beginner | intermediate | advanced | expert
     background: str = _D["explanation"]["background"]
+    language: str = _D["explanation"]["language"]              # document | Hindi | ...
 
 
 @dataclass

@@ -31,6 +31,7 @@ from ..utils.reading_clock import ReadingClock
 from ..utils.recent_files import RecentFiles
 from ..utils.url_download import download
 from ..windows.settings_window import SettingsWindow
+from ..widgets.common.language_box import DOCUMENT
 from doc_explainer_ui.config import UIConfig
 from ..managers.theme_manager import ThemeManager
 from ..managers.shortcut_manager import ShortcutManager
@@ -425,8 +426,8 @@ class WindowManager:
         self._bg.run(lambda emit, cancel: self.client.daily_review(clock.zone_name() or None), on_done=done, on_error=failed)
 
     def _review_questions(self, have: list, anyway: bool) -> None:
-        window = self.review_window
-        self._bg.run(lambda emit, cancel: self.client.review_questions(have=have, anyway=anyway, time_zone=clock.zone_name() or None),
+        window, how = self.review_window, self._in_language()
+        self._bg.run(lambda emit, cancel: self.client.review_questions(have=have, anyway=anyway, time_zone=clock.zone_name() or None, **how),
                      on_done=lambda questions: window.add_questions([q.model_dump() for q in questions]),
                      on_error=lambda e: window.fetch_failed(getattr(e, "message", None) or str(e)))
 
@@ -1031,6 +1032,7 @@ class WindowManager:
             extra["level"] = panel.level()
         if panel.background():
             extra["background"] = panel.background()
+        extra.update(self._in_language())
         if image:
             extra["image"] = base64.b64encode(image).decode()
 
@@ -1131,11 +1133,28 @@ class WindowManager:
         self.config.explanation.background = text
         self.config.save()
 
+    def save_language(self, setting: str) -> None:
+        """One setting for the whole app: the language a person thinks in does not depend on the document."""
+        self.config.explanation.language = setting
+        self.config.save()
+        self._show_language()
+
+    def _show_language(self) -> None:
+        for panel in (self._chat_panel(), self.library_chat.panel if self.library_chat is not None else None):
+            if panel is not None:
+                panel.set_language(self.config.explanation.language)
+
+    def _in_language(self) -> dict:
+        """For the requests whose answer is read by the reader; nothing for the language of the document."""
+        language = self.config.explanation.language
+        return {} if language in ("", DOCUMENT) else {"language": language}
+
     def _show_pitch(self, d: str) -> None:
         """The level chosen for this document, and what the reader said about themselves."""
         panel = self._chat_panel()
         panel.set_level(self.recents.level_for(d) or self.config.explanation.level)
         panel.set_background(self.config.explanation.background or "")
+        panel.set_language(self.config.explanation.language)
 
     # ------------------------------------------------------------------ sessions and notes
     def load_sessions(self, doc_id: str, select: Optional[str] = None, show: bool = True) -> None:
@@ -1254,7 +1273,7 @@ class WindowManager:
             return
         sid = self._sessions[d]
         self._status("Writing a summary of this session...")
-        self._session_action(d, "Summarizing the session", lambda: self.client.summarize_session(d, sid),
+        self._session_action(d, "Summarizing the session", lambda: self.client.summarize_session(d, sid, **self._in_language()),
                              lambda _: (self._status("Summary added to your notes", 5000), self._refresh_notes(d)))
 
     def finish_section(self, doc_id: str, page: int, position: int) -> None:
@@ -1474,15 +1493,16 @@ class WindowManager:
             self.logger.warning(f"Explaining a region failed: {e}")
             if shiboken6.isValid(card):
                 card.fail(getattr(e, "message", None) or str(e))
-        self._bg.run(lambda emit, cancel: self.client.explain_region(str(doc_id), card.region["id"], again), on_done=done, on_error=failed)
+        how = self._in_language()
+        self._bg.run(lambda emit, cancel: self.client.explain_region(str(doc_id), card.region["id"], again, **how), on_done=done, on_error=failed)
 
     def start_diagnostic(self, doc_id: str, level: str, topics: list) -> None:
         d = str(doc_id)
-        self._quiz_call(d, "diagnostic", lambda: self.client.start_diagnostic(d, level, known_topics=topics).questions)
+        self._quiz_call(d, "diagnostic", lambda: self.client.start_diagnostic(d, level, known_topics=topics, **self._in_language()).questions)
 
     def practice_quiz(self, doc_id: str, section_id: Optional[int] = None) -> None:
         d = str(doc_id)
-        self._quiz_call(d, "practice", lambda: self.client.practice_quiz(d, section_id=section_id, count=5))
+        self._quiz_call(d, "practice", lambda: self.client.practice_quiz(d, section_id=section_id, count=5, **self._in_language()))
 
     def _quiz_call(self, d: str, kind: str, call) -> None:
         if not self._ready(d):
@@ -1629,6 +1649,7 @@ class WindowManager:
                                               client=self.client)
         self.settings_window.setModal(True)
         self.settings_window.accepted.connect(self._apply_time_zone)
+        self.settings_window.accepted.connect(self._show_language)
         
         self.settings_window.show()
         self.settings_window.raise_()

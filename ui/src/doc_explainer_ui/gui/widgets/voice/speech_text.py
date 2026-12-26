@@ -24,15 +24,18 @@ _RULES = [
     (re.compile(r"\.\s*([,;:])"), r"\1"),
     (re.compile(r"[ \t]{2,}"), " "),
 ]
+_ENGLISH = (" code omitted. ", " link ")
+_EQUATION = re.compile(r"\$\$.*?\$\$|\\\[.*?\\\]|\\\(.*?\\\)|\$[^$\n]+\$", re.S)
 _SPOKEN = {"&": " and ", "%": " percent", "=": " equals ", "+": " plus ", "->": " to ", "→": " to ", "≈": " approximately ",
            "≤": " at most ", "≥": " at least ", "×": " times ", "e.g.": "for example", "i.e.": "that is", "etc.": "and so on"}
 
 
-def speakable(text: str) -> str:
-    text = spoken_math(text)
+def speakable(text: str, english: bool = True) -> str:
+    """Not ``english``: nothing is replaced by English words. Equations and code are then left out."""
+    text = spoken_math(text) if english else _EQUATION.sub(" ", text)
     for pattern, repl in _RULES[:9]:
-        text = pattern.sub(repl, text)
-    for symbol, words in _SPOKEN.items():
+        text = pattern.sub(repl if english or repl not in _ENGLISH else " ", text)
+    for symbol, words in _SPOKEN.items() if english else ():
         text = text.replace(symbol, words)
     for pattern, repl in _RULES[9:]:
         text = pattern.sub(repl, text)

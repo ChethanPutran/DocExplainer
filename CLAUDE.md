@@ -119,6 +119,9 @@ Key ideas
 - Level of the answers (D04): the chat's level box (`auto` = the tutor's guess), kept for each document in `recent.json`; "My background" is
   `explanation.background`. Both go with each question (`ChatBody.level`, `.background`). Feedback moves the level one step from the
   answer's own (`Sidebar._on_verdict`); a click is weak evidence of knowledge, "Check what I know" starts a quiz.
+- Language of the answers (D04): `explanation.language` (`document` = nothing is added to a prompt), one for the whole app: `WindowManager.save_language`, `_in_language()` for each request
+  that writes for the reader. Service: `core/common/language.py` (`is_foreign` compares words with the document), `core/tutor/translate.py` (the question for the search, one short
+  call); an answer in another language gets citations without a sentence. Voices: `piper_engine.voice_for`; no voice means silence, never another language's voice.
 - Tabs come back at the next start (`startup.open_last_docs`): `MainWindow.remember_tabs` notes them and each viewer's `place()` in `recent.json`
   every few seconds and on closing; `WindowManager.open_at_start` reopens them (`resume_at`, `go_to_place`), without dialogs.
 - Memory (D06): `managers/viewer_lifecycle.py` keeps `documents.live_viewers` viewers (LRU); other tabs are a `SleepingTab` with a `ViewerState`, built again

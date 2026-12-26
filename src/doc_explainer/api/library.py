@@ -80,7 +80,7 @@ class LibraryApi:
         def events() -> Iterator[dict]:
             try:
                 for kind, payload in self._sys.library_tutor.stream(user_id, body.text, documents, body.level.value if body.level else None,
-                                                                    body.background, body.visualize, history, missing):
+                                                                    body.background, body.visualize, history, missing, body.language):
                     if kind == "status":
                         yield {"event": "status", "data": {"stage": payload, "text": "Looking through your documents" if payload == "searching"
                                                            else STAGE_TEXT.get(str(payload), str(payload))}}
@@ -147,10 +147,10 @@ class LibraryApi:
         s = self._session(user_id, session_id)
         self._guard(lambda: self._sys.chat.delete_note(user_id, s.doc_id, session_id, note_id))
 
-    def summarize_session(self, user_id: str, session_id: str) -> NoteOut:
+    def summarize_session(self, user_id: str, session_id: str, language: str = "") -> NoteOut:
         s = self._session(user_id, session_id)
         with charged_to(user_id, "summary", "", session_id):
-            return note_out(self._guard(lambda: self._sys.chat.summarize(user_id, s.doc_id, session_id)))
+            return note_out(self._guard(lambda: self._sys.chat.summarize(user_id, s.doc_id, session_id, language)))
 
     def export_session(self, user_id: str, session_id: str, time_zone: Optional[str] = None) -> ExportOut:
         detail = self.get_session(user_id, session_id)

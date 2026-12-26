@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QWidget
 
 from ..utils import clock
 from ..utils.background import Cancelled
+from ..widgets.voice.piper_engine import voice_for
 from ..windows.ask_window import AskWindow, CoverageDialog, PassageDialog
 
 
@@ -29,6 +30,9 @@ class LibraryChat:
         panel.send_requested.connect(self.ask)
         panel.stop_requested.connect(self.stop)
         panel.background_changed.connect(wm.save_background)
+        panel.set_language(wm.config.explanation.language)
+        panel.language_chosen.connect(wm.save_language)
+        panel.voice_for = lambda language: voice_for(wm.config.voice, language)
         panel.citation_clicked.connect(self.show_passage)
         panel.coverage_clicked.connect(self._show_coverage)
         panel.session_selected.connect(self._select)
@@ -50,6 +54,7 @@ class LibraryChat:
         """``collection_id``: "" = the library, None = as it was. ``session_id`` and ``item_id``: go there. ``words``: put into the question box."""
         window = self.window
         self.panel.set_background(self._wm.config.explanation.background or "")
+        self.panel.set_language(self._wm.config.explanation.language)
         window.show()
         window.raise_()
         window.activateWindow()
@@ -94,7 +99,7 @@ class LibraryChat:
         panel.set_status("Looking through your documents")
         self.window.set_busy(True)
         how = dict(collection_id=scope or None, doc_ids=self.window.doc_ids(), only_read=self.window.only_read.isChecked(),
-                   session_id=self._sessions.get(scope) or None, level=panel.level(), background=panel.background(), visualize=panel.visualize_enabled())
+                   session_id=self._sessions.get(scope) or None, level=panel.level(), background=panel.background(), visualize=panel.visualize_enabled(), language=panel.language())
 
         def work(emit, cancel):
             events = self.client.ask_library_stream(text, **how)
@@ -251,7 +256,7 @@ class LibraryChat:
             self.panel.set_status("Ask something first: there is no conversation to summarize yet.")
             return
         self.panel.set_status("Writing a summary of this session...")
-        self._do("Summarizing the session", lambda: self.client.summarize_library_session(sid),
+        self._do("Summarizing the session", lambda: self.client.summarize_library_session(sid, **self._wm._in_language()),
                  lambda _: (self.panel.set_status(""), self._refresh_notes(sid)))
 
     def _export(self) -> None:

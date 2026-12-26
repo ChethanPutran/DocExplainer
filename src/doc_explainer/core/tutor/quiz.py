@@ -62,17 +62,17 @@ class QuizService:
         self.learner, self.store, self.clock, self._seed = learner, store, clock, seed
 
     # ------------------------------------------------------------------ practice quiz
-    def practice(self, user_id: str, doc_id: str, position: int, n: int = 5) -> List[QuizQuestion]:
+    def practice(self, user_id: str, doc_id: str, position: int, n: int = 5, language: str = "") -> List[QuizQuestion]:
         """Questions on concepts the reader has met, preferring those they are least sure about."""
         concepts = [c for c in self.knowledge.concepts_upto(doc_id, position) if c.id]
         beliefs = self.learner.beliefs(user_id, doc_id, [c.id for c in concepts])
         # the sweet spot is where a question is informative AND answerable: belief in the middle of the range
         ranked = sorted(concepts, key=lambda c: (abs(beliefs[c.id].p_known - 0.5), -c.importance, c.id))
-        return self._make(user_id, doc_id, ranked[:n], position, "practice")
+        return self._make(user_id, doc_id, ranked[:n], position, "practice", language)
 
     # ------------------------------------------------------------------ diagnostic
     def start_diagnostic(self, user_id: str, doc_id: str, level: str, known_topics: Sequence[str] = (),
-                         questions: int = 6, last_ordinal: int = 10 ** 9) -> tuple:
+                         questions: int = 6, last_ordinal: int = 10 ** 9, language: str = "") -> tuple:
         """Record the reader's own account of where they stand, then ask a few well-chosen questions."""
         known_ids = [c.id for name in known_topics for c in self.knowledge.concepts_in_text(doc_id, name, last_ordinal)]
         profile = self.learner.start(user_id, doc_id, level, known_ids, {"known_topics": list(known_topics)})
@@ -80,7 +80,7 @@ class QuizService:
         chosen = self.learner.plan_diagnostic(user_id, doc_id, [(c.id, c.importance) for c in candidates], questions,
                                               self.store.asked_concepts(user_id, doc_id, "diagnostic"))
         by_id = {c.id: c for c in candidates}
-        return profile, self._make(user_id, doc_id, [by_id[i] for i in chosen if i in by_id], last_ordinal, "diagnostic")
+        return profile, self._make(user_id, doc_id, [by_id[i] for i in chosen if i in by_id], last_ordinal, "diagnostic", language)
 
     def finish_diagnostic(self, user_id: str, doc_id: str) -> LearnerProfile:
         """Turn the answers so far into the reader's starting point."""
@@ -105,20 +105,21 @@ class QuizService:
         return QuizResult(correct, payload["answer_index"], payload["explanation"], changes=changes, **about)
 
     # ------------------------------------------------------------------ the daily review: concepts of several documents
-    def kept(self, user_id: str, pick: Pick) -> Optional[QuizQuestion]:
+    def kept(self, user_id: str, pick: Pick, language: str = "") -> Optional[QuizQuestion]:
         """A question that is there already, so that no new one has to be written: one the reader did not get to, or the one they answered
         wrongly last time, as it was, since that is what needs repeating.
         (The questions of a diagnostic can be about later parts of the document.)"""
         last = self.store.latest(user_id, pick.doc_id, pick.concept.id)
-        if last is None or last["kind"] == "diagnostic" or (last["correct"] if last["answered"] else last["kind"] != REVIEW):
+        if last is None or last["payload"].get("language", "") != language or last["kind"] == "diagnostic" or (last["correct"] if last["answered"] else last["kind"] != REVIEW):
             return None
         return self._question(last["id"] if not last["answered"] else self._add(user_id, pick, REVIEW, last["payload"]), pick, REVIEW, last["payload"])
 
     # ------------------------------------------------------------------ writing the questions
-    def _make(self, user_id: str, doc_id: str, concepts: Sequence[Concept], position: int, kind: str) -> List[QuizQuestion]:
-        return self.write(user_id, [Pick(doc_id, c, position) for c in concepts], kind) if concepts else []
+    def _make(self, user_id: str, doc_id: str, concepts: Sequence[Concept], position: int, kind: str,
+              language: str = "") -> List[QuizQuestion]:
+        return self.write(user_id, [Pick(doc_id, c, position) for c in concepts], kind, language) if concepts else []
 
-    def write(self, user_id: str, picks: Sequence[Pick], kind: str = REVIEW) -> List[QuizQuestion]:
+    def write(self, user_id: str, picks: Sequence[Pick], kind: str = REVIEW, language: str = "") -> List[QuizQuestion]:
         """New questions about these concepts, all in one model call."""
         items, one_document = {}, len({p.doc_id for p in picks}) == 1
         for number, p in enumerate(picks, 1):
@@ -129,7 +130,7 @@ class QuizService:
             items[label] = {"concept_id": label, "name": c.name, "definition": self.knowledge.glossary(p.doc_id, p.position, [c.id]).get(c.id),
                                    "passage": hits[0].chunk.text if hits else "", "page": hits[0].chunk.page if hits else None,
                                    "difficulty": round(min(max(0.5 + (known - 0.5) * 0.7, 0.1), 0.9), 2), "pick": p}
-        system, user = prompts.quiz_prompt(list(items.values()))
+        system, user = prompts.quiz_prompt(list(items.values()), language)
         raw = self.llm.ask_json(system, user)
         out: List[QuizQuestion] = []
         for q in (raw.get("questions") if isinstance(raw, dict) else None) or []:
@@ -140,7 +141,7 @@ class QuizService:
             pick = asked["pick"]
             options, answer_index = self._shuffled(item["options"], item["answer_index"], f"{pick.doc_id}:{pick.concept.id}:{item['question']}")
             payload = {"question": item["question"], "options": options, "answer_index": answer_index, "explanation": item["explanation"],
-                       "difficulty": asked["difficulty"], "page": asked["page"], "passage": asked["passage"]}
+                       "difficulty": asked["difficulty"], "page": asked["page"], "passage": asked["passage"], **({"language": language} if language else {})}
             out.append(self._question(self._add(user_id, pick, kind, payload), pick, kind, payload))
         if not out:
             raise ValueError("The model did not return any usable quiz questions.")

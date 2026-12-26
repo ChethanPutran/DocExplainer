@@ -41,7 +41,7 @@ The level of an answer is stored with it, so feedback also works on a conversati
 - Levels with names of the reader's own: the background text says the same with less to set up.
 - Feedback only moving the hidden estimate: too weak to notice, and nothing to undo.
 
-## Language of the answers (proposed 2026-12-26, not built)
+## Language of the answers (proposed 2026-12-26, built 2026-12-27)
 Purpose: read in one language and get the explanations in another. The document is not translated.
 
 ### Setting
@@ -102,3 +102,22 @@ nothing is recorded, as today for unclear questions.
 - An embedding model for many languages: solves both problems without extra calls, but all documents must be indexed again, it is larger, and the limits measured for grouping papers
   ([D03](d03-research-design.md)) must be measured again. The better way if most questions turn out to be in another language.
 - Translating the document: another product, costly for a book, and the text could no longer be compared with the original.
+
+### As built (2026-12-27)
+Not yet tried with a live model, and no voice but the English one was tried. The list has 29 languages; which ones the owner tries first is still open.
+
+- `core/common/language.py` tells whether a text is in the language of the document; `core/tutor/translate.py` has a question translated for the search. The names of the
+  setting and the box: `document`, shown as "As the document".
+- **A question is translated only when a language is set.** With `document` nothing changes and nothing costs more, also when the question is in another language.
+- A short question ("why exactly?") is translated together with the one before it, as one question that can be understood alone.
+- **Two limits instead of one**, measured with 11 real documents. A question counts as another language below half of its longer words, as planned; an English question
+  about a short paper can fall below that, which costs one call. For an answer the limit is a fifth: an English explanation in plain words shared only 28% with a short
+  paper, and answers in other languages at most 6%.
+- Scripts without spaces are compared in pairs of signs, and vowel signs count as letters; otherwise a Chinese or Hindi document would look foreign to itself.
+- A quiz question that waits in another language is not used for the daily review; a new one is written.
+- Explanations of equations and figures (D14) are written in the language too, and kept for each language.
+- Voices: an installed Piper voice is found by the code at the beginning of its name; `voice.piper_voices` is needed only to choose between several or for a language that is
+  not in the list. In other languages equations are not read aloud.
+- The endpoints `explain`, `summarize` and `ask` outside the chat, which the app does not use, take no language.
+
+Limit: with a language set, a question in the language of the document whose words are mostly new to it is sent for translation without need.

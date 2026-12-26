@@ -95,14 +95,15 @@ class Sources:
         return row or [first]
 
     # ------------------------------------------------------------------ after the answer
-    def cite(self, text: str, found: Sequence[Tuple[int, int]], embedder: Embedder) -> List[Citation]:
-        """``found`` as noted by the filter, for an answer ``text``."""
+    def cite(self, text: str, found: Sequence[Tuple[int, int]], embedder: Embedder, sentences: bool = True) -> List[Citation]:
+        """``found`` as noted by the filter, for an answer ``text``. Without ``sentences`` only the paragraphs are given: the answer is in
+        another language, and the closest sentence would often be the wrong one."""
         wanted = [(min(at, len(text)), n) for at, n in dict.fromkeys(found) if n in self._nodes]
         if not wanted:
             return []
         choices = {n: self._sentences(self._nodes[n], self._from[n].structure) for _, n in wanted}
         try:
-            best = self._closest([(self._statement(text, at), choices[n]) for at, n in wanted], embedder)
+            best = self._closest([(self._statement(text, at), choices[n]) for at, n in wanted], embedder) if sentences else [None] * len(wanted)
         except Exception as e:  # noqa: BLE001 - the answer is already written: do not lose it over its sources
             logger.warning("Could not choose the sentences for the sources of an answer: %s", e)
             best = [None] * len(wanted)

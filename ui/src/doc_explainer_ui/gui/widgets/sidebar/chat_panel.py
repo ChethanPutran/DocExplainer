@@ -14,7 +14,7 @@ import html
 import re
 import time
 from datetime import datetime
-from typing import Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QKeyEvent, QPixmap
@@ -23,11 +23,12 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QInput
 
 from .math_render import mark_links, rich_text
 from .visual import render, split_visual
+from ..common.language_box import LanguageBox
 from ...styles.icons import ALERT, icon
 from ...utils import clock
 from ...utils.layouts import clear_layout
 
-_SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n{1,}")
+_SENTENCE_END = re.compile(r"(?<=[.!?।۔؟])\s+|(?<=[。！？])\s*|\n{1,}")         # also of Hindi, Urdu and Arabic; Chinese has no spaces
 LEVEL_NAMES = {"beginner": "Beginner", "intermediate": "Intermediate", "advanced": "Advanced", "expert": "Expert"}
 LEVELS = (("auto", "Match what I know", "The tutor judges from your quizzes, questions and feedback"),
           ("beginner", "Beginner: new to this topic", "Everyday words, an analogy, and every term explained"),
@@ -345,6 +346,7 @@ class ChatPanel(QWidget):
     speaker_toggled = Signal(bool)
     level_chosen = Signal(str)                 # auto | beginner | intermediate | advanced | expert
     background_changed = Signal(str)
+    language_chosen = Signal(str)              # "document" or the name of a language
     citation_clicked = Signal(dict)            # the passage a statement of an answer rests on
     coverage_clicked = Signal(list)            # the documents an answer could rest on
 
@@ -368,6 +370,8 @@ class ChatPanel(QWidget):
         self._done_payload: Optional[dict] = None
         self._speaking_reply = False
         self._background = ""
+        self.voice_for: Callable[[str], tuple] = lambda language: ("", "")      # (voice, why there is none) for a language
+        self._unspoken = ""                        # why the answer is not read aloud
         self._image: Optional[bytes] = None        # a picture cut out of the document, asked about
         self._autosend_timer = QTimer(self)
         self._autosend_timer.setSingleShot(True)
@@ -396,6 +400,13 @@ class ChatPanel(QWidget):
     def choose_level(self, level: str) -> None:
         self.set_level(level)
         self.level_chosen.emit(self.level_combo.currentData())
+
+    def language(self) -> str:
+        """Of the answers; "" = that of the document."""
+        return self.language_box.language()
+
+    def set_language(self, setting: str) -> None:
+        self.language_box.set_language(setting)
 
     def background(self) -> str:
         return self._background
@@ -460,7 +471,12 @@ class ChatPanel(QWidget):
         self.visualize_check = QCheckBox("Visualize answers")
         self.visualize_check.setIcon(icon("chart"))
         self.visualize_check.setToolTip("Ask for a diagram or chart with each answer (uses a few more tokens)")
-        root.addWidget(self.visualize_check)
+        self.language_box = LanguageBox()
+        self.language_box.chosen.connect(self.language_chosen.emit)
+        form = QHBoxLayout()
+        form.addWidget(self.visualize_check)
+        form.addWidget(self.language_box, 1)
+        root.addLayout(form)
 
         self.pages = QStackedWidget()
         root.addWidget(self.pages, 1)
@@ -728,8 +744,17 @@ class ChatPanel(QWidget):
         self._reply = self._add_bubble("assistant", "")
         self._full = ""
         self._done_payload = None
-        self._speaking_reply = self.speaking_enabled
+        self._unspoken = ""
+        self._speaking_reply = self.speaking_enabled and self._choose_voice()
         self.set_busy(True)
+
+    def _choose_voice(self) -> bool:
+        """False: there is no voice for the language of the answer. It is never read with the voice of another one."""
+        language = self.language()
+        voice, self._unspoken = self.voice_for(language) if language else ("", "")
+        if not self._unspoken and hasattr(self.speaker, "use"):
+            self.speaker.use(voice, language in ("", "English"))
+        return not self._unspoken
 
     def set_status(self, text: str) -> None:
         self.status_label.setText(text)
@@ -795,7 +820,7 @@ class ChatPanel(QWidget):
             reply.finish(exp.get("follow_up_questions", []), exp.get("known_concepts_used", []), exp.get("unknown_concepts_explained", []),
                          coverage=payload.get("coverage") or [])
             self._scroll_down()
-        self.set_status("")
+        self.set_status(self._unspoken)
         self.set_busy(False)
 
     def stop_reply(self) -> None:

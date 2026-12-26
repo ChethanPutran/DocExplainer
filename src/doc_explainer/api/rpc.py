@@ -30,6 +30,7 @@ from .schemas import BuildModelParams, ExperimentIdParams, ExperimentParams, Lab
 from .schemas import (CardChangesParams, CardParams, ComparisonBody, ComparisonChangesParams, ComparisonExportParams, ComparisonIdParams)
 from .schemas import (LiteratureReviewBody, LiteratureReviewChangesParams, LiteratureReviewExportParams, LiteratureReviewIdParams, OutlineParams, SectionTextParams,
                       WriteParams)
+from .schemas import LibrarySessionSummaryParams, SessionSummaryParams
 from .schemas import RegionExplainParams, RegionsParams
 from .service import DocumentApiService
 
@@ -70,7 +71,7 @@ METHODS: Dict[str, RpcMethod] = {
     "session.get":          RpcMethod(SessionIdParams, lambda s, u, p: s.get_session(u, p.doc_id, p.session_id)),
     "session.rename":       RpcMethod(SessionRenameParams, lambda s, u, p: s.rename_session(u, p.doc_id, p.session_id, p.title)),
     "session.delete":       RpcMethod(SessionIdParams, lambda s, u, p: (s.delete_session(u, p.doc_id, p.session_id), Ack())[1]),
-    "session.summarize":    RpcMethod(SessionIdParams, lambda s, u, p: s.summarize_session(u, p.doc_id, p.session_id)),
+    "session.summarize":    RpcMethod(SessionSummaryParams, lambda s, u, p: s.summarize_session(u, p.doc_id, p.session_id, p.language)),
     "note.add":             RpcMethod(NoteParams, lambda s, u, p: s.add_note(u, p.doc_id, p.session_id, p.text, p.kind)),
     "note.edit":            RpcMethod(NoteEditParams, lambda s, u, p: (s.edit_note(u, p.doc_id, p.session_id, p.note_id, p.text), Ack())[1]),
     "note.delete":          RpcMethod(NoteIdParams, lambda s, u, p: (s.delete_note(u, p.doc_id, p.session_id, p.note_id), Ack())[1]),
@@ -91,7 +92,7 @@ METHODS: Dict[str, RpcMethod] = {
     "library.session.get":  RpcMethod(LibrarySessionParams, lambda s, u, p: s.library.get_session(u, p.session_id)),
     "library.session.rename": RpcMethod(LibrarySessionRenameParams, lambda s, u, p: s.library.rename_session(u, p.session_id, p.title)),
     "library.session.delete": RpcMethod(LibrarySessionParams, lambda s, u, p: (s.library.delete_session(u, p.session_id), Ack())[1]),
-    "library.session.summarize": RpcMethod(LibrarySessionParams, lambda s, u, p: s.library.summarize_session(u, p.session_id)),
+    "library.session.summarize": RpcMethod(LibrarySessionSummaryParams, lambda s, u, p: s.library.summarize_session(u, p.session_id, p.language)),
     "library.session.export": RpcMethod(LibraryExportParams, lambda s, u, p: s.library.export_session(u, p.session_id, p.time_zone)),
     "library.note.add":     RpcMethod(LibraryNoteParams, lambda s, u, p: s.library.add_note(u, p.session_id, p.text, p.kind)),
     "library.note.edit":    RpcMethod(LibraryNoteEditParams, lambda s, u, p: (s.library.edit_note(u, p.session_id, p.note_id, p.text), Ack())[1]),
@@ -106,7 +107,7 @@ METHODS: Dict[str, RpcMethod] = {
     "document.knowledge":   RpcMethod(KnowledgeParams, lambda s, u, p: s.learning.knowledge(u, p.doc_id, p.upto)),
     "document.terms":       RpcMethod(KnowledgeParams, lambda s, u, p: s.learning.terms(u, p.doc_id, p.upto)),
     "document.regions":     RpcMethod(RegionsParams, lambda s, u, p: s.regions.list(u, p.doc_id, p.page)),
-    "document.region.explain": RpcMethod(RegionExplainParams, lambda s, u, p: s.regions.explain(u, p.doc_id, p.region_id, p.again)),
+    "document.region.explain": RpcMethod(RegionExplainParams, lambda s, u, p: s.regions.explain(u, p.doc_id, p.region_id, p.again, p.language)),
     "card.get":             RpcMethod(DocIdParams, lambda s, u, p: s.synthesis.card(u, p.doc_id)),
     "card.read":            RpcMethod(CardParams, lambda s, u, p: s.synthesis.read_card(u, p.doc_id, p)),
     "card.change":          RpcMethod(CardChangesParams, lambda s, u, p: s.synthesis.change_card(u, p.doc_id, p.changes)),
@@ -138,7 +139,7 @@ METHODS: Dict[str, RpcMethod] = {
     "learner.diagnostic_finish": RpcMethod(DocIdParams, lambda s, u, p: s.learning.finish_diagnostic(u, p.doc_id)),
     "learner.feedback":     RpcMethod(FeedbackParams, lambda s, u, p: s.learning.feedback(u, p.doc_id, p)),
     "learner.progress":     RpcMethod(ProgressParams, lambda s, u, p: s.learning.progress(u, p.doc_id, p.section_id)),
-    "quiz.new":             RpcMethod(QuizParams, lambda s, u, p: s.learning.quiz(u, p.doc_id, p.section_id, p.count)),
+    "quiz.new":             RpcMethod(QuizParams, lambda s, u, p: s.learning.quiz(u, p.doc_id, p.section_id, p.count, p.language)),
     "quiz.answer":          RpcMethod(AnswerParams, lambda s, u, p: s.learning.answer(u, p.doc_id, p.question_id, p.choice)),
     "research.papers":      RpcMethod(PaperFilterParams, lambda s, u, p: s.research.papers(u, p.collection_id, p.status)),
     "research.add_paper":   RpcMethod(PaperBody, lambda s, u, p: s.research.add_paper(u, p)),

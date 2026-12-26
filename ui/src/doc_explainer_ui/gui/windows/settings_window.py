@@ -12,6 +12,7 @@ from ..utils import clock
 from ..utils.background import Background
 from ..widgets.common.model_table import ModelTable, price
 from ..widgets.voice.audio_devices import microphones
+from ..widgets.common.language_box import LanguageBox
 from ..widgets.voice.piper_engine import installed_voices
 from .usage_page import UsagePage
 from doc_explainer_ui.config import UIConfig
@@ -229,6 +230,9 @@ class SettingsWindow(QDialog):
         self.open_last = QCheckBox("Reopen the documents that were open")
         self.open_last.setChecked(c.startup.open_last_docs)
 
+        self.language = LanguageBox()
+        self.language.set_language(c.explanation.language)
+
         self.time_zone = QComboBox()
         self.time_zone.addItem(f"The computer's ({clock.computer_zone()})", clock.AUTO)
         for name in clock.zones():
@@ -303,7 +307,7 @@ class SettingsWindow(QDialog):
         self.user_id.setPlaceholderText("empty = the server's default user")
 
         tabs = QTabWidget()
-        tabs.addTab(_page(("Theme", self.theme), ("Font size", self.font_size), ("Time zone", self.time_zone), ("", self.sidebar_visible),
+        tabs.addTab(_page(("Theme", self.theme), ("Font size", self.font_size), ("Language of the answers", self.language), ("Time zone", self.time_zone), ("", self.sidebar_visible),
                           ("Default zoom", self.default_zoom), ("Recent files", self.max_recent), ("Documents kept in memory", self.live_viewers), ("", self.open_last)), "General")
         tabs.addTab(_page(("", self.voice_enabled), ("Microphone", self.microphone), ("Speech model", self.whisper), ("", self.preload),
                           ("Unload when idle", self.idle_unload), ("", self.tts_enabled),
@@ -341,6 +345,7 @@ class SettingsWindow(QDialog):
         c.documents.default_zoom, c.documents.max_recent_files = self.default_zoom.value(), self.max_recent.value()
         c.documents.live_viewers = self.live_viewers.value()
         c.time.zone = self.time_zone.currentData()
+        c.explanation.language = self.language.setting()
         c.reading.hover_definitions = self.hover.isChecked()
         c.startup.open_last_docs = self.open_last.isChecked()
         c.voice.enabled, c.voice.whisper_model = self.voice_enabled.isChecked(), self.whisper.currentText()

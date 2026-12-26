@@ -119,23 +119,23 @@ class _Base:
     def _chat_params(self, doc_id: str, text: str, kind: str, section_id: int, session_id: Optional[str],
                      level: Optional[str], context: str = "earlier",
                      visualize: bool = False, image: Optional[str] = None,
-             background: str = "") -> Dict[str, Any]:
+             background: str = "", language: str = "") -> Dict[str, Any]:
         if kind not in ("ask", "explain", "summarize"):
             raise ValueError("kind must be 'ask', 'explain' or 'summarize'")
         level = getattr(level, "value", level)
         if context not in ("earlier", "selection"):
             raise ValueError("context must be 'earlier' or 'selection'")
         return dict(doc_id=doc_id, kind=kind, text=text, section_id=section_id, session_id=session_id, level=level,
-                    context=None if context == "earlier" else context, visualize=visualize or None, image=image, background=background or None)
+                    context=None if context == "earlier" else context, visualize=visualize or None, image=image, background=background or None, language=language or None)
 
     def _stream_spec(self, params: Dict[str, Any], operation: str = "chat_stream"):
         return self._proto.build(OPERATIONS[operation], params)
 
     @staticmethod
     def _library_params(text: str, collection_id: Optional[str], doc_ids: Sequence[str], only_read: bool, session_id: Optional[str],
-                        level: Optional[str], background: str, visualize: bool) -> Dict[str, Any]:
+                        level: Optional[str], background: str, visualize: bool, language: str) -> Dict[str, Any]:
         return dict(text=text, collection_id=collection_id or None, doc_ids=list(doc_ids) or None, only_read=only_read or None, session_id=session_id,
-                    level=getattr(level, "value", level), background=background or None, visualize=visualize or None)
+                    level=getattr(level, "value", level), background=background or None, visualize=visualize or None, language=language or None)
 
     @staticmethod
     def _events_of(result: "m.ChatResult") -> List["m.StreamEvent"]:
@@ -304,19 +304,20 @@ class DocExplainerClient(_Base):
     def chat(self, doc_id: str, text: str, *, kind: str = "ask", section_id: int = 0, session_id: Optional[str] = None,
              level: Optional[str] = None,
              context: str = "earlier", visualize: bool = False, image: Optional[str] = None,
-             background: str = "") -> m.ChatResult:
-        """One turn, answered in one piece and recorded in a session (the one used last unless ``session_id`` is given)."""
-        return m.ChatResult.model_validate(self._call("chat", **self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background)))
+             background: str = "", language: str = "") -> m.ChatResult:
+        """One turn, answered in one piece and recorded in a session (the one used last unless ``session_id`` is given).
+        ``language``: of the answer, by its name; "" = that of the document."""
+        return m.ChatResult.model_validate(self._call("chat", **self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background, language)))
 
     def chat_stream(self, doc_id: str, text: str, *, kind: str = "ask", section_id: int = 0,
                     session_id: Optional[str] = None, level: Optional[str] = None,
              context: str = "earlier", visualize: bool = False, image: Optional[str] = None,
-             background: str = "") -> Iterator[m.StreamEvent]:
+             background: str = "", language: str = "") -> Iterator[m.StreamEvent]:
         """One turn as it happens: ``session``, ``status`` (what the tutor is doing), ``delta`` (text as it is written),
         then ``done`` (the complete ``ChatResult``). Over JSON-RPC, which cannot stream, the same events arrive at once."""
-        params = self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background)
+        params = self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background, language)
         if self.protocol != "rest":
-            yield from self._events_of(self.chat(doc_id, text, kind=kind, section_id=section_id, session_id=session_id, level=level, context=context, visualize=visualize, image=image, background=background))
+            yield from self._events_of(self.chat(doc_id, text, kind=kind, section_id=section_id, session_id=session_id, level=level, context=context, visualize=visualize, image=image, background=background, language=language))
             return
         yield from self._events(self._stream_spec(params))
 
@@ -360,23 +361,24 @@ class DocExplainerClient(_Base):
     def delete_note(self, doc_id: str, session_id: str, note_id: str) -> None:
         self._call("delete_note", doc_id=doc_id, session_id=session_id, note_id=note_id)
 
-    def summarize_session(self, doc_id: str, session_id: str) -> m.Note:
+    def summarize_session(self, doc_id: str, session_id: str, language: str = "") -> m.Note:
         """Have the tutor write a summary of the conversation; it is kept as a note of the session."""
-        return m.Note.model_validate(self._call("summarize_session", doc_id=doc_id, session_id=session_id))
+        return m.Note.model_validate(self._call("summarize_session", doc_id=doc_id, session_id=session_id, language=language or None))
 
     # ---- several documents at once: a collection or the whole library
     def ask_library(self, text: str, *, collection_id: Optional[str] = None, doc_ids: Sequence[str] = (), only_read: bool = False,
-                    session_id: Optional[str] = None, level: Optional[str] = None, background: str = "", visualize: bool = False) -> m.ChatResult:
+                    session_id: Optional[str] = None, level: Optional[str] = None, background: str = "", visualize: bool = False,
+                    language: str = "") -> m.ChatResult:
         """One question to the documents ``doc_ids``, else to a collection, else to all. ``only_read``: nothing after the reader's position in each.
         ``coverage`` of the result says which ones could be searched; each citation names its document."""
         return m.ChatResult.model_validate(self._call("ask_library", **self._library_params(
-            text, collection_id, doc_ids, only_read, session_id, level, background, visualize)))
+            text, collection_id, doc_ids, only_read, session_id, level, background, visualize, language)))
 
     def ask_library_stream(self, text: str, *, collection_id: Optional[str] = None, doc_ids: Sequence[str] = (), only_read: bool = False,
                            session_id: Optional[str] = None, level: Optional[str] = None, background: str = "",
-                           visualize: bool = False) -> Iterator[m.StreamEvent]:
+                           visualize: bool = False, language: str = "") -> Iterator[m.StreamEvent]:
         """``ask_library`` as it happens; the events are those of ``chat_stream``."""
-        params = self._library_params(text, collection_id, doc_ids, only_read, session_id, level, background, visualize)
+        params = self._library_params(text, collection_id, doc_ids, only_read, session_id, level, background, visualize, language)
         if self.protocol != "rest":
             for ev in self._events_of(m.ChatResult.model_validate(self._call("ask_library", **params))):
                 yield ev
@@ -400,8 +402,8 @@ class DocExplainerClient(_Base):
     def delete_library_session(self, session_id: str) -> None:
         self._call("delete_library_session", session_id=session_id)
 
-    def summarize_library_session(self, session_id: str) -> m.Note:
-        return m.Note.model_validate(self._call("summarize_library_session", session_id=session_id))
+    def summarize_library_session(self, session_id: str, language: str = "") -> m.Note:
+        return m.Note.model_validate(self._call("summarize_library_session", session_id=session_id, language=language or None))
 
     def export_library_session(self, session_id: str, time_zone: Optional[str] = None) -> m.Export:
         return m.Export.model_validate(self._call("export_library_session", session_id=session_id, time_zone=time_zone))
@@ -431,10 +433,12 @@ class DocExplainerClient(_Base):
         """The equations, figures and tables on a page (from 1) of a PDF; none for other formats."""
         return m.Regions.model_validate(self._call("regions", doc_id=doc_id, page=page)).regions
 
-    def explain_region(self, doc_id: str, region_id: str, again: bool = False, *, timeout: float = REGION_TIMEOUT) -> m.RegionExplanation:
+    def explain_region(self, doc_id: str, region_id: str, again: bool = False, *, language: str = "",
+                       timeout: float = REGION_TIMEOUT) -> m.RegionExplanation:
         """What the parts of an equation, figure or table mean, and where the document says so. The first request asks the model; the
         answer is kept. ``again`` asks it once more."""
-        return m.RegionExplanation.model_validate(self._call("explain_region", _timeout=timeout, doc_id=doc_id, region_id=region_id, again=again))
+        return m.RegionExplanation.model_validate(self._call("explain_region", _timeout=timeout, doc_id=doc_id, region_id=region_id, again=again,
+                                                              language=language or None))
 
     def get_card(self, doc_id: str) -> m.Card:
         """What has been read from a paper so far. A column that is not there has not been read."""
@@ -710,10 +714,10 @@ class DocExplainerClient(_Base):
         return m.DailyReview.model_validate(self._call("daily_review", time_zone=time_zone))
 
     def review_questions(self, count: int = 5, have: Sequence[str] = (), anyway: bool = False,
-                         time_zone: Optional[str] = None) -> List[m.QuizQuestion]:
+                         time_zone: Optional[str] = None, language: str = "") -> List[m.QuizQuestion]:
         """The next questions of today's review (at most five; one model call). ``have``: ids of questions you still have to answer.
         ``anyway``: also when nothing is due. Answer them with ``answer_quiz(question.doc_id, question.id, choice)``."""
-        found = self._call("review_questions", count=count, have=list(have), anyway=anyway, time_zone=time_zone)
+        found = self._call("review_questions", count=count, have=list(have), anyway=anyway, time_zone=time_zone, language=language or None)
         return [m.QuizQuestion.model_validate(q) for q in found["questions"]]
 
     def export_review(self, doc_id: Optional[str] = None) -> m.ReviewExport:
@@ -753,16 +757,16 @@ class DocExplainerClient(_Base):
         return m.Learner.model_validate(self._call("learner", doc_id=doc_id))
 
     def start_diagnostic(self, doc_id: str, level: str = "intermediate", known_topics: Sequence[str] = (),
-                         questions: int = 6) -> m.Diagnostic:
+                         questions: int = 6, language: str = "") -> m.Diagnostic:
         """Say where you stand (``level``, topics you know) and get a few questions that pin it down."""
         return m.Diagnostic.model_validate(self._call("diagnostic_start", doc_id=doc_id, level=level,
-                                                      known_topics=list(known_topics), questions=questions))
+                                                      known_topics=list(known_topics), questions=questions, language=language or None))
 
     def finish_diagnostic(self, doc_id: str) -> m.Diagnostic:
         return m.Diagnostic.model_validate(self._call("diagnostic_finish", doc_id=doc_id))
 
-    def practice_quiz(self, doc_id: str, section_id: Optional[int] = None, count: int = 5) -> List[m.QuizQuestion]:
-        return [m.QuizQuestion.model_validate(q) for q in self._call("quiz_new", doc_id=doc_id, section_id=section_id, count=count)["questions"]]
+    def practice_quiz(self, doc_id: str, section_id: Optional[int] = None, count: int = 5, language: str = "") -> List[m.QuizQuestion]:
+        return [m.QuizQuestion.model_validate(q) for q in self._call("quiz_new", doc_id=doc_id, section_id=section_id, count=count, language=language or None)["questions"]]
 
     def answer_quiz(self, doc_id: str, question_id: str, choice: int) -> m.AnswerResult:
         return m.AnswerResult.model_validate(self._call("quiz_answer", doc_id=doc_id, question_id=question_id, choice=choice))
@@ -913,18 +917,19 @@ class AsyncDocExplainerClient(_Base):
     async def chat(self, doc_id: str, text: str, *, kind: str = "ask", section_id: int = 0, session_id: Optional[str] = None,
              level: Optional[str] = None,
              context: str = "earlier", visualize: bool = False, image: Optional[str] = None,
-             background: str = "") -> m.ChatResult:
-        """One turn, answered in one piece and recorded in a session (the one used last unless ``session_id`` is given)."""
-        return m.ChatResult.model_validate(await self._call("chat", **self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background)))
+             background: str = "", language: str = "") -> m.ChatResult:
+        """One turn, answered in one piece and recorded in a session (the one used last unless ``session_id`` is given).
+        ``language``: of the answer, by its name; "" = that of the document."""
+        return m.ChatResult.model_validate(await self._call("chat", **self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background, language)))
 
     async def chat_stream(self, doc_id: str, text: str, *, kind: str = "ask", section_id: int = 0,
                           session_id: Optional[str] = None, level: Optional[str] = None,
              context: str = "earlier", visualize: bool = False, image: Optional[str] = None,
-             background: str = "") -> AsyncIterator[m.StreamEvent]:
+             background: str = "", language: str = "") -> AsyncIterator[m.StreamEvent]:
         """See ``DocExplainerClient.chat_stream``."""
-        params = self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background)
+        params = self._chat_params(doc_id, text, kind, section_id, session_id, level, context, visualize, image, background, language)
         if self.protocol != "rest":
-            for ev in self._events_of(await self.chat(doc_id, text, kind=kind, section_id=section_id, session_id=session_id, level=level, context=context, visualize=visualize, image=image, background=background)):
+            for ev in self._events_of(await self.chat(doc_id, text, kind=kind, section_id=section_id, session_id=session_id, level=level, context=context, visualize=visualize, image=image, background=background, language=language)):
                 yield ev
             return
         async for ev in self._events(self._stream_spec(params)):
@@ -970,23 +975,24 @@ class AsyncDocExplainerClient(_Base):
     async def delete_note(self, doc_id: str, session_id: str, note_id: str) -> None:
         await self._call("delete_note", doc_id=doc_id, session_id=session_id, note_id=note_id)
 
-    async def summarize_session(self, doc_id: str, session_id: str) -> m.Note:
+    async def summarize_session(self, doc_id: str, session_id: str, language: str = "") -> m.Note:
         """Have the tutor write a summary of the conversation; it is kept as a note of the session."""
-        return m.Note.model_validate(await self._call("summarize_session", doc_id=doc_id, session_id=session_id))
+        return m.Note.model_validate(await self._call("summarize_session", doc_id=doc_id, session_id=session_id, language=language or None))
 
     # ---- several documents at once: a collection or the whole library
     async def ask_library(self, text: str, *, collection_id: Optional[str] = None, doc_ids: Sequence[str] = (), only_read: bool = False,
-                    session_id: Optional[str] = None, level: Optional[str] = None, background: str = "", visualize: bool = False) -> m.ChatResult:
+                    session_id: Optional[str] = None, level: Optional[str] = None, background: str = "", visualize: bool = False,
+                    language: str = "") -> m.ChatResult:
         """One question to the documents ``doc_ids``, else to a collection, else to all. ``only_read``: nothing after the reader's position in each.
         ``coverage`` of the result says which ones could be searched; each citation names its document."""
         return m.ChatResult.model_validate(await self._call("ask_library", **self._library_params(
-            text, collection_id, doc_ids, only_read, session_id, level, background, visualize)))
+            text, collection_id, doc_ids, only_read, session_id, level, background, visualize, language)))
 
     async def ask_library_stream(self, text: str, *, collection_id: Optional[str] = None, doc_ids: Sequence[str] = (), only_read: bool = False,
                            session_id: Optional[str] = None, level: Optional[str] = None, background: str = "",
-                           visualize: bool = False) -> AsyncIterator[m.StreamEvent]:
+                           visualize: bool = False, language: str = "") -> AsyncIterator[m.StreamEvent]:
         """``ask_library`` as it happens; the events are those of ``chat_stream``."""
-        params = self._library_params(text, collection_id, doc_ids, only_read, session_id, level, background, visualize)
+        params = self._library_params(text, collection_id, doc_ids, only_read, session_id, level, background, visualize, language)
         if self.protocol != "rest":
             for ev in self._events_of(m.ChatResult.model_validate(await self._call("ask_library", **params))):
                 yield ev
@@ -1010,8 +1016,8 @@ class AsyncDocExplainerClient(_Base):
     async def delete_library_session(self, session_id: str) -> None:
         await self._call("delete_library_session", session_id=session_id)
 
-    async def summarize_library_session(self, session_id: str) -> m.Note:
-        return m.Note.model_validate(await self._call("summarize_library_session", session_id=session_id))
+    async def summarize_library_session(self, session_id: str, language: str = "") -> m.Note:
+        return m.Note.model_validate(await self._call("summarize_library_session", session_id=session_id, language=language or None))
 
     async def export_library_session(self, session_id: str, time_zone: Optional[str] = None) -> m.Export:
         return m.Export.model_validate(await self._call("export_library_session", session_id=session_id, time_zone=time_zone))
@@ -1041,10 +1047,12 @@ class AsyncDocExplainerClient(_Base):
         """The equations, figures and tables on a page (from 1) of a PDF; none for other formats."""
         return m.Regions.model_validate(await self._call("regions", doc_id=doc_id, page=page)).regions
 
-    async def explain_region(self, doc_id: str, region_id: str, again: bool = False, *, timeout: float = REGION_TIMEOUT) -> m.RegionExplanation:
+    async def explain_region(self, doc_id: str, region_id: str, again: bool = False, *, language: str = "",
+                       timeout: float = REGION_TIMEOUT) -> m.RegionExplanation:
         """What the parts of an equation, figure or table mean, and where the document says so. The first request asks the model; the
         answer is kept. ``again`` asks it once more."""
-        return m.RegionExplanation.model_validate(await self._call("explain_region", _timeout=timeout, doc_id=doc_id, region_id=region_id, again=again))
+        return m.RegionExplanation.model_validate(await self._call("explain_region", _timeout=timeout, doc_id=doc_id, region_id=region_id, again=again,
+                                                              language=language or None))
 
     async def get_card(self, doc_id: str) -> m.Card:
         """What has been read from a paper so far. A column that is not there has not been read."""
@@ -1321,10 +1329,10 @@ class AsyncDocExplainerClient(_Base):
         return m.DailyReview.model_validate(await self._call("daily_review", time_zone=time_zone))
 
     async def review_questions(self, count: int = 5, have: Sequence[str] = (), anyway: bool = False,
-                               time_zone: Optional[str] = None) -> List[m.QuizQuestion]:
+                               time_zone: Optional[str] = None, language: str = "") -> List[m.QuizQuestion]:
         """The next questions of today's review (at most five; one model call). ``have``: ids of questions you still have to answer.
         ``anyway``: also when nothing is due. Answer them with ``answer_quiz(question.doc_id, question.id, choice)``."""
-        found = await self._call("review_questions", count=count, have=list(have), anyway=anyway, time_zone=time_zone)
+        found = await self._call("review_questions", count=count, have=list(have), anyway=anyway, time_zone=time_zone, language=language or None)
         return [m.QuizQuestion.model_validate(q) for q in found["questions"]]
 
     async def export_review(self, doc_id: Optional[str] = None) -> m.ReviewExport:
@@ -1364,16 +1372,16 @@ class AsyncDocExplainerClient(_Base):
         return m.Learner.model_validate(await self._call("learner", doc_id=doc_id))
 
     async def start_diagnostic(self, doc_id: str, level: str = "intermediate", known_topics: Sequence[str] = (),
-                         questions: int = 6) -> m.Diagnostic:
+                         questions: int = 6, language: str = "") -> m.Diagnostic:
         """Say where you stand (``level``, topics you know) and get a few questions that pin it down."""
         return m.Diagnostic.model_validate(await self._call("diagnostic_start", doc_id=doc_id, level=level,
-                                                      known_topics=list(known_topics), questions=questions))
+                                                      known_topics=list(known_topics), questions=questions, language=language or None))
 
     async def finish_diagnostic(self, doc_id: str) -> m.Diagnostic:
         return m.Diagnostic.model_validate(await self._call("diagnostic_finish", doc_id=doc_id))
 
-    async def practice_quiz(self, doc_id: str, section_id: Optional[int] = None, count: int = 5) -> List[m.QuizQuestion]:
-        return [m.QuizQuestion.model_validate(q) for q in (await self._call("quiz_new", doc_id=doc_id, section_id=section_id, count=count))["questions"]]
+    async def practice_quiz(self, doc_id: str, section_id: Optional[int] = None, count: int = 5, language: str = "") -> List[m.QuizQuestion]:
+        return [m.QuizQuestion.model_validate(q) for q in (await self._call("quiz_new", doc_id=doc_id, section_id=section_id, count=count, language=language or None))["questions"]]
 
     async def answer_quiz(self, doc_id: str, question_id: str, choice: int) -> m.AnswerResult:
         return m.AnswerResult.model_validate(await self._call("quiz_answer", doc_id=doc_id, question_id=question_id, choice=choice))

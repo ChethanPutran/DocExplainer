@@ -195,11 +195,11 @@ class LearningApi:
         if body.anyway:
             items = [i for i in (*t.due, *t.later) if i.key not in asked and i.key not in t.answered]
         picks = [Pick(i.doc_id, i.concept, i.position) for i in items[:body.count]]
-        ready = {(p.doc_id, p.concept.id): q for p in picks if (q := self._sys.quiz.kept(user_id, p))}
+        ready = {(p.doc_id, p.concept.id): q for p in picks if (q := self._sys.quiz.kept(user_id, p, body.language))}
         missing = [p for p in picks if (p.doc_id, p.concept.id) not in ready]
         if missing:
             with charged_to(user_id, "quiz", Counter(p.doc_id for p in missing).most_common(1)[0][0]):
-                ready.update({(q.doc_id, q.concept_id): q for q in self._sys.quiz.write(user_id, missing)})
+                ready.update({(q.doc_id, q.concept_id): q for q in self._sys.quiz.write(user_id, missing, language=body.language)})
         found = [ready[k] for p in picks if (k := (p.doc_id, p.concept.id)) in ready]
         return QuizOut(questions=[self._q(q, titles[q.doc_id]) for q in found])
 
@@ -258,7 +258,7 @@ class LearningApi:
     def start_diagnostic(self, user_id: str, doc_id: str, body: DiagnosticBody) -> DiagnosticOut:
         self._owned(user_id, doc_id)
         with charged_to(user_id, "quiz", doc_id):
-            profile, questions = self._sys.quiz.start_diagnostic(user_id, doc_id, body.level, body.known_topics, body.questions)
+            profile, questions = self._sys.quiz.start_diagnostic(user_id, doc_id, body.level, body.known_topics, body.questions, language=body.language)
         return DiagnosticOut(level=profile.level, prior=round(profile.prior, 3), questions=[self._q(q) for q in questions])
 
     def finish_diagnostic(self, user_id: str, doc_id: str) -> DiagnosticOut:
@@ -266,12 +266,12 @@ class LearningApi:
         profile = self._sys.quiz.finish_diagnostic(user_id, doc_id)
         return DiagnosticOut(level=profile.level, prior=round(profile.prior, 3), questions=[])
 
-    def quiz(self, user_id: str, doc_id: str, section_ordinal: Optional[int], count: int) -> QuizOut:
+    def quiz(self, user_id: str, doc_id: str, section_ordinal: Optional[int], count: int, language: str = "") -> QuizOut:
         self._owned(user_id, doc_id)
         s = self._sys.structure(doc_id)
         _, position = self._sys.tutor.locate(s, section_ordinal, user_id)
         with charged_to(user_id, "quiz", doc_id):
-            return QuizOut(questions=[self._q(q) for q in self._sys.quiz.practice(user_id, doc_id, position, count)])
+            return QuizOut(questions=[self._q(q) for q in self._sys.quiz.practice(user_id, doc_id, position, count, language)])
 
     def answer(self, user_id: str, doc_id: str, question_id: str, choice: int) -> AnswerOut:
         self._owned(user_id, doc_id)

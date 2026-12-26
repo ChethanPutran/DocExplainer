@@ -42,6 +42,11 @@ class SentenceSpeaker(QObject):
         self._pending = 0               # sentences queued or being spoken
         self._epoch = 0                 # bumped by stop(): sentences from before it are dropped
         self._failed = False
+        self._voice, self._english = "", True
+
+    def use(self, voice: str = "", english: bool = True) -> None:
+        """For the sentences from now on: a Piper voice ("" = that of the settings), and whether signs may be read as English words."""
+        self._voice, self._english = voice, english
 
     @property
     def speaking(self) -> bool:
@@ -54,11 +59,11 @@ class SentenceSpeaker(QObject):
             return
         with self._lock:
             self._pending += 1
-            epoch = self._epoch
+            epoch, how = self._epoch, (self._voice, self._english)
             if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(target=self._run, name="doc-explainer-speaker", daemon=True)
                 self._thread.start()
-        self._queue.put((epoch, sentence))
+        self._queue.put((epoch, sentence, how))
 
     def stop(self) -> None:
         """Drop what is queued and interrupt the sentence being spoken."""
@@ -79,14 +84,19 @@ class SentenceSpeaker(QObject):
         self.idle.emit()
 
     # ------------------------------------------------------------------ worker
+    def _start(self, voice: str):
+        engine = self._factory(voice) if voice else self._factory()
+        if self._rate:
+            engine.setProperty("rate", self._rate)
+        if self._volume is not None:
+            engine.setProperty("volume", self._volume)
+        self._engine = engine
+        return engine
+
     def _run(self) -> None:
+        loaded = self._voice
         try:
-            engine = self._factory()
-            if self._rate:
-                engine.setProperty("rate", self._rate)
-            if self._volume is not None:
-                engine.setProperty("volume", self._volume)
-            self._engine = engine
+            engine = self._start(loaded)
         except Exception as e:  # noqa: BLE001
             logger.warning("No speech engine available: %s", e)
             self._failed = True
@@ -97,7 +107,7 @@ class SentenceSpeaker(QObject):
             return
         while True:
             try:
-                epoch, sentence = self._queue.get(timeout=2.0)
+                epoch, sentence, (voice, english) = self._queue.get(timeout=2.0)
             except queue.Empty:
                 with self._lock:
                     if self._pending == 0:        # nothing more to say: let this thread end (a new one starts on demand)
@@ -114,8 +124,10 @@ class SentenceSpeaker(QObject):
                     self.sentence_started.emit(sentence, seconds, delay)
 
             try:
-                spoken = speakable(sentence)
+                spoken = speakable(sentence, english)
                 if spoken:
+                    if voice != loaded:
+                        engine, loaded = self._start(voice), voice
                     if hasattr(engine, "on_audio"):
                         engine.on_audio = announce
                     else:

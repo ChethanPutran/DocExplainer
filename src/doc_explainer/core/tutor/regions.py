@@ -99,17 +99,20 @@ class RegionExplainer:
                  clock: Callable[[], float] = time.time):
         self.llm, self.embedder, self.vectors, self.structures, self.store, self.clock = llm, embedder, vectors, structures, store, clock
 
-    def explain(self, doc_id: str, region: RegionLike, picture: Callable[[], bytes], version: int, again: bool = False) -> Dict[str, Any]:
-        """``picture`` is only made when the model is asked. ``version``: of the rules that found the region."""
-        if not again and (known := self.store.get(doc_id, region.id, version)):
+    def explain(self, doc_id: str, region: RegionLike, picture: Callable[[], bytes], version: int, again: bool = False,
+                language: str = "") -> Dict[str, Any]:
+        """``picture`` is only made when the model is asked. ``version``: of the rules that found the region.
+        ``language``: of the explanation; "" = that of the document. Each language is kept."""
+        key = f"{region.id} {language.casefold()}" if language else region.id
+        if not again and (known := self.store.get(doc_id, key, version)):
             return known
         structure = self.structures.load(doc_id)
         passages = self.passages(doc_id, structure, region)
-        raw = self.llm.ask_json(SYSTEM, _prompt(structure, region, passages), image=base64.b64encode(picture()).decode("ascii"))
+        raw = self.llm.ask_json(SYSTEM, _prompt(structure, region, passages) + _in_language(language), image=base64.b64encode(picture()).decode("ascii"))
         answer = _checked(raw, region, passages, structure)
         name = getattr(self.llm, "seeing_model", None)
-        self.store.put(doc_id, region.id, version, name() if name else "", answer, self.clock())
-        return self.store.get(doc_id, region.id, version)
+        self.store.put(doc_id, key, version, name() if name else "", answer, self.clock())
+        return self.store.get(doc_id, key, version)
 
     # ------------------------------------------------------------------ what the model is shown
     def passages(self, doc_id: str, structure: DocumentStructure, region: RegionLike) -> List[_Passage]:
@@ -167,6 +170,11 @@ def _mentions(seen: Sequence[Node], region: RegionLike) -> List[Node]:
     word = r"tab(?:le|\.)?s?" if region.kind == "table" else r"fig(?:ure|\.)?s?"
     named = re.compile(rf"\b{word}\s*(?:\d+\w?\s*(?:,|and|&|-|–)\s*)*{re.escape(region.label)}(?![\d.]*\d)", re.I)
     return [n for n in seen if named.search(n.text)]
+
+
+def _in_language(language: str) -> str:
+    return (f"\n\nWrite the values in {language}, not in the language of the document. Quotes, equations, symbols and the keys of the JSON are not translated."
+            if language else "")
 
 
 def _prompt(structure: DocumentStructure, region: RegionLike, passages: Sequence[_Passage]) -> str:
