@@ -2,7 +2,7 @@
 
 Purpose: what the reader showed to know in one document counts in the next one, so that it is not explained from scratch again.
 
-Status: proposed 2026-12-26, asked for by the owner. Not built. Needs ISS-0058 and ISS-0060 fixed first. Decisions for the owner are in section 9.
+Status: proposed 2026-12-26, asked for by the owner. Built: section 6 (ISS-0058, ISS-0060; `LearnerFollowsNames` in `adapters.py`). Decisions for the owner are in section 9.
 
 ## 1. What exists, what is missing
 - Beliefs are kept for (user, document, concept). A concept without evidence starts from the document's prior, whatever was learned elsewhere.

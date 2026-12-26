@@ -18,7 +18,7 @@ import hashlib
 import logging
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Set, Tuple
+from typing import Callable, Dict, List, Optional, Protocol, Sequence, Set, Tuple
 
 from ..common.knowledge import (Concept, KnowledgeDelta, Mention, MentionRole, Relation, RelationType, StepRecord)
 from ..common.structure import DocumentStructure
@@ -34,6 +34,20 @@ class KnowledgeBuildError(RuntimeError):
     """The knowledge graph could not be built (the model keeps failing)."""
 
 
+class ConceptWatcher(Protocol):
+    """Told when a graph is built again. Its concepts are then numbered anew, so whoever keeps something by concept id has to follow
+    the names (supplied by the orchestrator)."""
+
+    def dropped(self, doc_id: str, concepts: Sequence[Concept]) -> None:
+        """These are about to go. Called again if the build was interrupted, so it must bear a second time."""
+
+    def found(self, doc_id: str, concepts: Sequence[Concept]) -> None:
+        """New ones, or known ones with new aliases."""
+
+    def finished(self, doc_id: str) -> None:
+        """Every section has been read: what was dropped and not found again is not in the document any more."""
+
+
 @dataclass
 class BuildReport:
     steps_total: int = 0
@@ -47,8 +61,8 @@ class BuildReport:
 
 class TemporalKnowledgeBuilder:
     def __init__(self, extractor: ConceptExtractor, canonicalizer: Canonicalizer, store: SqliteKnowledgeStore,
-                 max_consecutive_failures: int = 3, max_failure_ratio: float = 0.3):
-        self.extractor, self.canon, self.store = extractor, canonicalizer, store
+                 max_consecutive_failures: int = 3, max_failure_ratio: float = 0.3, watcher: Optional[ConceptWatcher] = None):
+        self.extractor, self.canon, self.store, self.watcher = extractor, canonicalizer, store, watcher
         self.max_consecutive_failures, self.max_failure_ratio = max_consecutive_failures, max_failure_ratio
 
     # ------------------------------------------------------------------ whole document
@@ -61,6 +75,7 @@ class TemporalKnowledgeBuilder:
         steps = plan_steps(structure, by_page=by_page)
         signature = hashlib.sha256("\x1f".join(f"{s.index}|{s.section_id}|{t}" for s in steps for _, _, t in s.paragraphs).encode()).hexdigest()
         if self.store.get_meta(doc_id, "plan") != signature:     # the document changed: start over
+            self._drop(doc_id, self.store.concepts(doc_id))
             self.store.reset(doc_id)
             self.store.set_meta(doc_id, "plan", signature)
         if by_page:
@@ -70,6 +85,7 @@ class TemporalKnowledgeBuilder:
         unfinished = [s.index for s in wanted if s.index not in done]
         if unfinished and any(d > unfinished[0] for d in done):
             # a middle step is being redone: forget everything after it so the graph stays in reading order
+            self._drop(doc_id, [c for c in self.store.concepts(doc_id) if c.introduced_step >= unfinished[0]])
             self.store.rewind(doc_id, unfinished[0])
             done = {r.step for r in self.store.steps(doc_id) if r.status == "done"}
         self.canon.load(self.store.concepts(doc_id))
@@ -99,12 +115,18 @@ class TemporalKnowledgeBuilder:
                         f"The model failed {consecutive} steps in a row; stopping. Last error: {message}") from e
         if progress:
             progress("knowledge built", 1.0)
+        if self.watcher and {r.step for r in self.store.steps(doc_id) if r.status == "done"} >= {s.index for s in steps}:
+            self.watcher.finished(doc_id)
         report.concepts = len(self.store.concepts(doc_id))
         report.relations = len(self.store.relations(doc_id))
         attempted = report.steps_done + report.steps_failed
         if attempted and report.steps_failed / attempted > self.max_failure_ratio:
             raise KnowledgeBuildError(f"{report.steps_failed} of {attempted} steps failed. Last error: {report.errors[-1]}")
         return report
+
+    def _drop(self, doc_id: str, concepts: List[Concept]) -> None:
+        if self.watcher and concepts:
+            self.watcher.dropped(doc_id, concepts)
 
     # ------------------------------------------------------------------ one step
     def advance(self, doc_id: str, step: Step) -> KnowledgeDelta:
@@ -164,6 +186,8 @@ class TemporalKnowledgeBuilder:
             words=step.words, status="done", new_concepts=len(delta.new_concepts), new_relations=len(delta.new_relations),
             mentions=len(delta.mentions), known_mentions=sum(1 for m in delta.mentions if by_id[m.concept_id].introduced_step < step.index))
         self.store.apply(doc_id, delta, record)
+        if self.watcher:
+            self.watcher.found(doc_id, [by_id[i] for i in dict.fromkeys([*(c.id for c in delta.new_concepts), *(i for i, _ in delta.updated_aliases)])])
         return delta
 
     def _relations(self, doc_id, step, extraction, delta, by_id, resolved, where) -> None:

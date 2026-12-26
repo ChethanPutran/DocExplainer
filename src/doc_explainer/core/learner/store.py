@@ -5,7 +5,7 @@ import json
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence
+from typing import Dict, Iterable, List, Optional, Sequence, Set
 
 from ..common.learner import Belief, LearnerProfile
 
@@ -78,7 +78,44 @@ class SqliteLearnerStore:
         with self._lock, self._db:
             self._db.execute("INSERT OR REPLACE INTO positions VALUES (?,?,?,?)", (user_id, doc_id, ordinal, at))
 
+    # ------------------------------------------------------------------ concepts that got another id
+    def concept_ids(self, doc_id: str) -> Set[str]:
+        """All that something is kept about, for any learner."""
+        with self._lock:
+            return {r[0] for r in self._db.execute("SELECT concept_id FROM beliefs WHERE doc_id=? UNION "
+                                                   "SELECT concept_id FROM events WHERE doc_id=? AND concept_id IS NOT NULL", (doc_id, doc_id))}
+
+    def rename_concepts(self, doc_id: str, ids: Dict[str, str]) -> None:
+        """Move everything kept about these concepts to their new ids. Two that become one keep the belief with more evidence."""
+        with self._lock, self._db:
+            for user_id, old, p, evidence, at in self._db.execute(
+                    "SELECT user_id, concept_id, p_known, evidence, updated_at FROM beliefs WHERE doc_id=?", (doc_id,)).fetchall():
+                if old not in ids:
+                    continue
+                self._db.execute("DELETE FROM beliefs WHERE user_id=? AND doc_id=? AND concept_id=?", (user_id, doc_id, old))
+                self._db.execute("INSERT INTO beliefs VALUES (?,?,?,?,?,?) ON CONFLICT (user_id, doc_id, concept_id) DO UPDATE SET "
+                                 "p_known=excluded.p_known, evidence=excluded.evidence, updated_at=excluded.updated_at "
+                                 "WHERE excluded.evidence > beliefs.evidence", (user_id, doc_id, ids[old], p, evidence, at))
+            for row, concept_id, payload in self._db.execute("SELECT id, concept_id, payload FROM events WHERE doc_id=?", (doc_id,)).fetchall():
+                data = json.loads(payload)
+                named = data.get("concepts") if isinstance(data, dict) else None
+                if concept_id in ids or any(c in ids for c in named or ()):
+                    if named:
+                        data["concepts"] = [ids.get(c, c) for c in named]
+                    self._db.execute("UPDATE events SET concept_id=?, payload=? WHERE id=?", (ids.get(concept_id, concept_id), json.dumps(data), row))
+
+    def drop_concepts(self, doc_id: str, ids: Iterable[str]) -> None:
+        with self._lock, self._db:
+            for table in ("beliefs", "events"):
+                self._db.executemany(f"DELETE FROM {table} WHERE doc_id=? AND concept_id=?", [(doc_id, i) for i in ids])
+
     # ------------------------------------------------------------------ privacy
+    def delete_document(self, doc_id: str) -> None:
+        """Everything any learner showed to know in it."""
+        with self._lock, self._db:
+            for table in ("profiles", "beliefs", "events", "positions"):
+                self._db.execute(f"DELETE FROM {table} WHERE doc_id=?", (doc_id,))
+
     def delete(self, user_id: str, doc_id: Optional[str] = None) -> None:
         """Forget a learner (for one document, or entirely)."""
         with self._lock, self._db:

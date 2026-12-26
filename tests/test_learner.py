@@ -366,3 +366,16 @@ def test_the_diagnostic_adapts_as_answers_arrive(tracker):
 ])
 def test_questions_are_classified_by_what_they_reveal(text, expected):
     assert classify_question(text) == expected
+
+
+# ----------------------------------------------------------------------------- concepts that got another id
+def test_records_move_to_new_ids_also_when_a_new_id_was_an_old_one(tracker):
+    from doc_explainer.core.common.learner import Belief
+    store = tracker.store
+    store.set_beliefs("u", "d", {"A": Belief(0.9, 3, 1.0), "name:a": Belief(0.2, 1, 1.0), "B": Belief(0.5, 1, 1.0)})
+    store.set_beliefs("u", "other", {"A": Belief(0.4, 1, 1.0)})
+    store.rename_concepts("d", {"name:a": "A", "B": "name:b"})
+    assert store.get_beliefs("u", "d") == {"A": Belief(0.9, 3, 1.0), "name:b": Belief(0.5, 1, 1.0)}         # the one with more evidence stays
+    assert store.get_beliefs("u", "other") == {"A": Belief(0.4, 1, 1.0)}
+    store.drop_concepts("d", ["name:b"])
+    assert set(store.get_beliefs("u", "d")) == {"A"}

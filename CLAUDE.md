@@ -63,7 +63,8 @@ Key ideas
 - **Time axis = reading-order `ordinal`.** Retrieval is filtered `ordinal <= position`; the knowledge graph is stamped with
   where each concept was introduced; nothing later than the reader's position can leak into an answer.
 - **Knowledge graph** (`core/knowledge`): one LLM call per section; resumable (finished steps are skipped, failed ones retried
-  in order); fails loudly (3 in a row or >30 %); document status `ready | partial | failed | none`.
+  in order); fails loudly (3 in a row or >30 %); built again, its concepts get new ids and the
+  learner's records follow the names (`LearnerFollowsNames`); document status `ready | partial | failed | none`.
 - **Tutor** streams plain text + a `===FOLLOW-UPS===` block (`core/tutor/splitter.py` hides the marker). `explain/summarize/ask`
   just read the stream to the end. Events: status(understanding|searching|thinking|writing|finishing), delta, done.
 - **What a question is sent with** (`ask_prompt`): title, how the document begins, what is in front of the reader, similar passages, the last

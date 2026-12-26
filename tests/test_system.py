@@ -10,7 +10,9 @@ from doc_explainer.core.common.structure import EdgeKind
 from doc_explainer.core.document import UnsupportedFormat
 from doc_explainer.orchestrator import EmptyDocumentError, System, SystemConfig
 
-from fakes import BOOK, SCRIPT, Brain, HashingEmbedder
+from doc_explainer.core.common.ports import LLMError
+
+from fakes import BOOK, SCRIPT, Brain, HashingEmbedder, c
 
 
 @pytest.fixture
@@ -98,9 +100,88 @@ def test_a_failing_model_does_not_destroy_an_otherwise_good_document(make, book)
 
 
 def test_removing_a_document_removes_everything_about_it(system):
+    for user in ("u", "v"):
+        q = system.quiz.practice(user, "book", 10 ** 6, n=1)[0]
+        system.quiz.answer(user, "book", q.id, 0)
+        system.tracker.advance_position(user, "book", 3)
+    system.tracker.start("u", "other", "expert")
     system.remove("book")
+    for user in ("u", "v"):                                     # what its readers showed to know goes too (ISS-0058)
+        assert system.learner_store.events(user, "book") == [] and system.learner_store.get_beliefs(user, "book") == {}
+        assert system.learner_store.get_position(user, "book") is None and system.learner_store.get_profile(user, "book") is None
+    assert system.quiz_store.concept_ids("book") == set() and system.tracker.profile("u", "other").level == "expert"
     assert system.vectors.count("book") == 0 and not system.structure_store.has("book") \
         and not system.content_store.exists("book") and system.knowledge_store.concepts("book") == []
+
+
+# ----------------------------------------------------------------------------- a graph that is built again (ISS-0060)
+def named(system, user="u"):
+    """What is kept about the reader, by the name of the concept."""
+    names = {c.id: c.name for c in system.knowledge_store.concepts("book")}
+    return {names.get(i, i): round(b.p_known, 4) for i, b in system.learner_store.get_beliefs(user, "book").items()}
+
+
+def know(system, *names, user="u"):
+    from doc_explainer.core.common.learner import Evidence, EvidenceKind
+    ids = {c.name: c.id for c in system.knowledge_store.concepts("book")}
+    for name in names:
+        system.tracker.record(user, "book", Evidence(EvidenceKind.QUIZ_ANSWER, [ids[name]], correct=True))
+        system.quiz_store.add(f"{user}-{name}", user, "book", ids[name], "practice", {}, 0.0)
+
+
+SHIFTED = {**SCRIPT, "Photosynthesis": {"concepts": [c("pigment"), c("photosyntheses", aliases=["photosynthesis"]), c("chlorophyll")], "relations": []},
+           "Light reactions": {"concepts": [c("light reactions"), c("water"), c("ATP")], "relations": []}}
+
+
+def test_what_the_reader_knows_follows_the_names_when_the_graph_is_built_again(system, book):
+    know(system, "photosynthesis", "ATP")
+    know(system, "sugar", user="v")
+    before, others = named(system), named(system, "v")
+    ids = {c.name: c.id for c in system.knowledge_store.concepts("book")}
+    system.llm.script = SHIFTED
+    book.write_text(BOOK.replace("green pigment", "green dye"), encoding="utf-8")
+    system.ingest(book, "book")
+    now = {c.name: c.id for c in system.knowledge_store.concepts("book")}
+    assert now["ATP"] != ids["ATP"] and now["photosyntheses"] == "c2" and ids["photosynthesis"] == "c1"      # numbered differently
+
+    after = named(system)
+    assert after["photosyntheses"] == before["photosynthesis"] and after["ATP"] == before["ATP"] and "pigment" not in after
+    assert named(system, "v") == others
+    assert system.quiz_store.get("u-ATP", "u", "book")["concept_id"] == now["ATP"]
+    graded = [e for e in system.learner_store.events("u", "book") if e["kind"] == "quiz_answer"]
+    assert {e["concept_id"] for e in graded if e["concept_id"] in e["payload"]["concepts"]} == {now["ATP"], now["photosyntheses"]}
+    assert not any(i.startswith("name:") for i in system.learner_store.concept_ids("book") | system.quiz_store.concept_ids("book"))
+
+
+def test_what_is_not_in_the_document_any_more_is_dropped_at_the_end_only(system, book):
+    know(system, "sugar", "ATP")
+    system.llm.script = {**SCRIPT, "Calvin cycle": LLMError("quota"), "Cellular respiration": {"concepts": [c("energy")], "relations": []}}
+    book.write_text(BOOK.replace("green pigment", "green dye"), encoding="utf-8")
+    broken = system.llm.script.pop("Calvin cycle")
+
+    def ask(system_prompt, user, ask=system.llm.ask_json):
+        if "SECTION: " in user and "Calvin cycle" in next(l for l in user.splitlines() if l.startswith("SECTION: ")) and broken:
+            raise broken
+        return ask(system_prompt, user)
+    system.llm.ask_json = ask
+    system.ingest(book, "book")                                # one section failed: "sugar" may still come
+    assert "name:sugar" in named(system) and named(system)["ATP"] > 0.35
+    broken = None
+    system.llm.script["Calvin cycle"] = {"concepts": [c("Calvin cycle")], "relations": []}
+    system.ingest(book, "book")
+    assert "ATP" in named(system) and not any("sugar" in n for n in named(system))
+    assert system.quiz_store.get("u-sugar", "u", "book") is None
+
+
+def test_redoing_a_middle_section_moves_only_what_came_after_it(system, book):
+    know(system, "chlorophyll", "sugar")
+    before = named(system)
+    record = system.knowledge_store.steps("book")[1]
+    record.status = "failed"
+    system.knowledge_store.record_failure("book", record)       # as after a run in which that section failed
+    system.llm.script = {**SCRIPT, "Light reactions": {"concepts": [c("ATP"), c("water"), c("oxygen"), c("light reactions")], "relations": []}}
+    system.ingest(book, "book")
+    assert named(system) == before
 
 
 # ----------------------------------------------------------------------------- where things are
