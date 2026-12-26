@@ -126,3 +126,11 @@ def test_a_picture_goes_with_a_request_for_json(gateway):
     assert content[0]["text"] == "say {this}\n\nuser" and content[1]["image_url"]["url"] == "data:image/png;base64,QUJD"
     llm.ask_json("s", "u")
     assert "image_url" not in str(gw.bodies[-1])                          # the next one has none
+
+
+def test_a_formula_with_single_backslashes_is_read_without_asking_again():
+    gw = Gateway(need=10, reply='{"latex": "\\\\sum_i x_i"}'.replace("\\\\", "\\"))
+    try:
+        assert client(gw).ask_json("s", "u") == {"latex": "\\sum_i x_i"} and len(gw.requests) == 1
+    finally:
+        gw.close()

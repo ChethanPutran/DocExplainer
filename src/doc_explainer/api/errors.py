@@ -46,6 +46,8 @@ ERRORS = {
     "comparison_not_found":   ErrorSpec(404, -32032),
     "review_not_found":       ErrorSpec(404, -32033),
     "review_has_text":        ErrorSpec(409, -32034),
+    "guess_first":            ErrorSpec(409, -32035),
+    "paper_not_opened":       ErrorSpec(409, -32036),
 }
 
 

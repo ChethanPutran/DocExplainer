@@ -116,8 +116,8 @@ B1 can be built at any time; D14 and D15 do not depend on the others; D16 needs 
 
 ### Place a paper, and the map ([D21](docs/design/d21-place-papers.md))
 Approved by the owner 2026-12-27, with the proposals of the design.
-- [ ] **J1** Areas, placements and relations: store, API and SDK, without a model. Done when: relations change neither readiness nor order; deletions do what D21 says.
-- [ ] **J2** Reading a paper for its placement (after C3 was tried). Done when: the guess is never in the request; invented works and quotes are caught.
+- [x] **J1** Areas, placements and relations: store, API and SDK, without a model. Done when: relations change neither readiness nor order; deletions do what D21 says.
+- [x] **J2** Reading a paper for its placement (after C3 was tried; seven real papers 2026-12-27). Done when: the guess is never in the request; invented works and quotes are caught.
 - [ ] **J3** Form with guess, comparison and saving. Done when: tried in the running app on 5 real papers with a live model and the owner's permission.
 - [ ] **J4** Map with both views, which also finishes T11. Done when: states are visible without colour; 200 papers stay usable; tried in the running app.
 

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Protocol, Sequence
 
+from ..common.latex import formula
 from ..common.ports import Embedder, JsonLLM, LLMFormatError, VectorIndex
 from ..common.quotes import Finder, normalize
 from ..common.structure import DocumentStructure, Node, NodeKind
@@ -195,24 +196,8 @@ def _rows(value: Any) -> List[Dict[str, Any]]:
     return [r for r in value if isinstance(r, dict)][:60] if isinstance(value, list) else []
 
 
-_EATEN = {"\f": r"\f", "\b": r"\b", "\t": r"\t", "\r": r"\r"}
-_EATEN_N = re.compile(r"\n(?=(?:abla|eq|eg|u|ot|i|earrow|otin|leq|geq|mid|parallel|subseteq|exists|ormalsize|olimits|onumber|ewline|warrow)(?![a-z]))")
-
-
 def _latex(value: Any, limit: int) -> str:
-    """JSON reads the start of \\frac, \\beta, \\theta, \\rho and \\nabla as a sign of its own when the backslash was not doubled."""
-    text = value if isinstance(value, str) else _text(value)
-    text = _EATEN_N.sub(lambda _: r"\n", re.sub("[\f\b\t\r](?=[a-zA-Z])", lambda m: _EATEN[m.group()], text))
-    return _bare(text)[:limit]
-
-
-def _bare(latex: str) -> str:
-    """Without the signs around it that models add although they are asked not to."""
-    latex = latex.strip()
-    for begin, end in (("$$", "$$"), ("\\[", "\\]"), ("\\(", "\\)"), ("$", "$")):
-        if latex.startswith(begin) and latex.endswith(end) and len(latex) > len(begin) + len(end):
-            return latex[len(begin):-len(end)].strip()
-    return latex
+    return formula(value if isinstance(value, str) else _text(value))[:limit]
 
 
 def _checked(raw: Dict[str, Any], region: RegionLike, passages: Sequence[_Passage], structure: DocumentStructure) -> Dict[str, Any]:

@@ -251,13 +251,31 @@ class PaperTextAdapter:
     def __init__(self, structures: "StructureLoader"):
         self.structures = structures
 
+    def _list_at(self, nodes) -> int:
+        """Where the reference list begins; the end if there is none. A parser that does not see its heading as one makes it a paragraph of one
+        word; the last of these counts, because a table of contents has the word too."""
+        heading = next((i for i, n in enumerate(nodes) if n.kind is NodeKind.SECTION and self._REFERENCES.match(n.title or "")), None)
+        if heading is not None:
+            return heading
+        return max((i for i, n in enumerate(nodes) if n.kind is NodeKind.PARAGRAPH and self._REFERENCES.match(n.text or "")), default=len(nodes))
+
+    def references(self, doc_id: str) -> str:
+        """The list itself, up to the next heading (an appendix)."""
+        nodes = self.structures.load(doc_id).nodes
+        entries: List[str] = []
+        for node in nodes[self._list_at(nodes) + 1:]:
+            if node.kind is NodeKind.SECTION:
+                break
+            if node.kind in self._KINDS and (node.text or "").strip():
+                entries.append(node.text.strip())
+        return "\n".join(entries)
+
     def passages(self, doc_id: str) -> List[Passage]:
         out: List[Passage] = []
         heading = ""
-        for node in self.structures.load(doc_id).nodes:
+        nodes = self.structures.load(doc_id).nodes
+        for node in nodes[:self._list_at(nodes)]:
             if node.kind is NodeKind.SECTION:
-                if self._REFERENCES.match(node.title or ""):
-                    break
                 heading = node.title or heading
             elif node.kind in self._KINDS and (node.text or "").strip():
                 out.append(Passage(page=node.page_start or 1, heading=heading, text=node.text.strip()))

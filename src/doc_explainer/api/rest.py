@@ -17,6 +17,7 @@ from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, Usage
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, KnownBody, LearnerOut, NotSameBody, ProgressBody,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody, SummaryBody,
 )
+from .schemas import AreaListOut, AreasBody, CompareBody, PlacementBody, PlacementOut
 from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, ReferencesBody, ReferencesOut, ReferencesRead, LibraryChatBody, LibrarySessionCreateBody, PaperBody, PaperChanges,
                       PaperDetail, PaperGraph, PaperList, PaperOut, QueueBody, QueueOut, ReadingTimeBody, ResearchProgress, Status)
 from .schemas import (BuildModelBody, ExperimentBody, LabExperimentDetail, LabExperimentList, LabExperimentOut, LabModelList, LabModelOut,
@@ -578,6 +579,27 @@ def build_rest_router() -> APIRouter:
     def research_delete_paper(paper_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
         svc.research.delete_paper(user, paper_id)
         return Response(status_code=204)
+
+    @router.get("/research/areas", response_model=AreaListOut, tags=["research"], summary="The parts of the field, as the reader divides it")
+    def research_areas(user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.areas(user)
+
+    @router.put("/research/areas", response_model=AreaListOut, tags=["research"], summary="Replace the whole list; ``moved`` says where papers go")
+    def research_save_areas(body: AreasBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.save_areas(user, body)
+
+    @router.get("/research/papers/{paper_id}/placement", response_model=PlacementOut, tags=["research"], summary="Where a paper belongs, as far as it is known")
+    def research_placement(paper_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.placement(user, paper_id)
+
+    @router.post("/research/papers/{paper_id}/placement/compare", response_model=PlacementOut, tags=["research"],
+                 summary="Keep the reader's guess (or skip it), then read the paper: at most one request to the model")
+    def research_compare_placement(paper_id: str, body: CompareBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.compare_placement(user, paper_id, body)
+
+    @router.put("/research/papers/{paper_id}/placement", response_model=PlacementOut, tags=["research"], summary="What the reader decided")
+    def research_save_placement(paper_id: str, body: PlacementBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.save_placement(user, paper_id, body)
 
     @router.put("/research/papers/{paper_id}/prerequisites/{prerequisite_id}", response_model=DependencyOut, tags=["research"],
                 summary="The first paper builds on the second; a cycle is refused")

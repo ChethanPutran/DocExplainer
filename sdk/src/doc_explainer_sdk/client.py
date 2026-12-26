@@ -580,6 +580,29 @@ class DocExplainerClient(_Base):
         """Forget a paper, its dependencies and its reading time. Its document stays."""
         self._call("delete_paper", paper_id=paper_id)
 
+    def research_areas(self) -> List[m.Area]:
+        """The parts of the field, as the reader divides it."""
+        return [m.Area.model_validate(x) for x in (self._call("research_areas"))["areas"]]
+
+    def save_areas(self, areas: List[Dict[str, str]], moved: Optional[Dict[str, str]] = None) -> List[m.Area]:
+        """The whole list: ``{id, name, question, search}``, without ``id`` for a new one. ``moved``: an area taken away -> where its papers go."""
+        return [m.Area.model_validate(x) for x in (self._call("save_areas", areas=areas, moved=moved))["areas"]]
+
+    def get_placement(self, paper_id: str) -> m.Placement:
+        """Where a paper belongs: the reader's guess, what was found in the paper, and what the reader decided, as far as they are there."""
+        return m.Placement.model_validate(self._call("get_placement", paper_id=paper_id))
+
+    def compare_placement(self, paper_id: str, guess: Optional[Dict[str, Any]] = None, *, skip: Optional[bool] = None,
+                          again: Optional[bool] = None, timeout: float = 600.0) -> m.Placement:
+        """Keep the guess (``areas``, ``kind``, ``idea``, ``earlier``), then read the paper: at most one model request. The guess is not sent to the model."""
+        return m.Placement.model_validate(self._call("compare_placement", _timeout=timeout, paper_id=paper_id, guess=guess, skip=skip, again=again))
+
+    def save_placement(self, paper_id: str, *, areas: Optional[List[str]] = None, kind: Optional[str] = None, idea: Optional[str] = None,
+                       equation: Optional[str] = None, relations: Optional[List[Dict[str, Any]]] = None) -> m.Placement:
+        """What the reader decided. ``relations`` (``earlier_id`` or ``title``, ``relation``, ``change``) replaces those of before."""
+        return m.Placement.model_validate(self._call("save_placement", paper_id=paper_id, areas=areas, kind=kind, idea=idea,
+            equation=equation, relations=relations))
+
     def set_dependency(self, paper_id: str, prerequisite_id: str, *, strength: Optional[str] = None, state: Optional[str] = None,
                        waived: Optional[bool] = None, reason: Optional[str] = None) -> m.Dependency:
         """``paper_id`` builds on ``prerequisite_id``. Refused if it would close a cycle."""
@@ -1194,6 +1217,29 @@ class AsyncDocExplainerClient(_Base):
     async def delete_paper(self, paper_id: str) -> None:
         """Forget a paper, its dependencies and its reading time. Its document stays."""
         await self._call("delete_paper", paper_id=paper_id)
+
+    async def research_areas(self) -> List[m.Area]:
+        """The parts of the field, as the reader divides it."""
+        return [m.Area.model_validate(x) for x in (await self._call("research_areas"))["areas"]]
+
+    async def save_areas(self, areas: List[Dict[str, str]], moved: Optional[Dict[str, str]] = None) -> List[m.Area]:
+        """The whole list: ``{id, name, question, search}``, without ``id`` for a new one. ``moved``: an area taken away -> where its papers go."""
+        return [m.Area.model_validate(x) for x in (await self._call("save_areas", areas=areas, moved=moved))["areas"]]
+
+    async def get_placement(self, paper_id: str) -> m.Placement:
+        """Where a paper belongs: the reader's guess, what was found in the paper, and what the reader decided, as far as they are there."""
+        return m.Placement.model_validate(await self._call("get_placement", paper_id=paper_id))
+
+    async def compare_placement(self, paper_id: str, guess: Optional[Dict[str, Any]] = None, *, skip: Optional[bool] = None,
+                          again: Optional[bool] = None, timeout: float = 600.0) -> m.Placement:
+        """Keep the guess (``areas``, ``kind``, ``idea``, ``earlier``), then read the paper: at most one model request. The guess is not sent to the model."""
+        return m.Placement.model_validate(await self._call("compare_placement", _timeout=timeout, paper_id=paper_id, guess=guess, skip=skip, again=again))
+
+    async def save_placement(self, paper_id: str, *, areas: Optional[List[str]] = None, kind: Optional[str] = None, idea: Optional[str] = None,
+                       equation: Optional[str] = None, relations: Optional[List[Dict[str, Any]]] = None) -> m.Placement:
+        """What the reader decided. ``relations`` (``earlier_id`` or ``title``, ``relation``, ``change``) replaces those of before."""
+        return m.Placement.model_validate(await self._call("save_placement", paper_id=paper_id, areas=areas, kind=kind, idea=idea,
+            equation=equation, relations=relations))
 
     async def set_dependency(self, paper_id: str, prerequisite_id: str, *, strength: Optional[str] = None, state: Optional[str] = None,
                              waived: Optional[bool] = None, reason: Optional[str] = None) -> m.Dependency:

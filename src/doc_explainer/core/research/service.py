@@ -79,6 +79,7 @@ class _Desk:
     collections: List[Collection]
     members: Dict[str, List[str]]
     sessions: List[ReadingSession]
+    placed: Dict[str, Dict[str, Any]]
 
     def __post_init__(self) -> None:
         self.status = {p.id: p.status for p in self.papers.values()}
@@ -110,7 +111,8 @@ class ResearchService:
     def _desk(self, user_id: str) -> _Desk:
         with self.store.transaction():                      # one consistent picture
             return _Desk({p.id: p for p in self.store.papers(user_id)}, self.store.dependencies(user_id),
-                         self.store.collections(user_id), self.store.members(user_id), self.store.sessions(user_id))
+                         self.store.collections(user_id), self.store.members(user_id), self.store.sessions(user_id),
+                         {i: parts["final"] for i, parts in self.store.placements(user_id).items() if "final" in parts})
 
     @staticmethod
     def _known(desk: _Desk, *paper_ids: str) -> None:
@@ -127,8 +129,8 @@ class ResearchService:
 
     @staticmethod
     def _paper_view(desk: _Desk, paper_id: str) -> Dict[str, Any]:
-        p = desk.papers[paper_id]
-        return {**_plain(p), "readiness": desk.readiness[paper_id].value,
+        p, placed = desk.papers[paper_id], desk.placed.get(paper_id, {})
+        return {**_plain(p), "areas": placed.get("areas", []), "contribution": placed.get("kind", ""), "placed": bool(placed), "readiness": desk.readiness[paper_id].value,
                 "blocked_by": graph.blockers(paper_id, desk.blocking, desk.status) if desk.readiness[paper_id] is Readiness.BLOCKED else [],
                 "unlocks": desk.unlocks.get(paper_id, 0), "estimated_minutes": round(desk.minutes[paper_id], 1),
                 "estimate_is_rough": estimate.is_rough(p), "spent_minutes": round(desk.spent.get(paper_id, 0.0), 1),
@@ -271,7 +273,8 @@ class ResearchService:
             raise ResearchError("dependency_not_found", "There is no such dependency.")
 
     def graph(self, user_id: str, collection_id: Optional[str] = None) -> Dict[str, Any]:
-        """Papers in reading order with their dependencies. For a collection: its papers and everything they build on."""
+        """Papers in reading order with their dependencies, and what they changed about each other. For a collection: its papers and
+        everything they build on."""
         desk = self._desk(user_id)
         ids = set(desk.papers)
         if collection_id:
@@ -282,7 +285,8 @@ class ResearchService:
         order = graph.reading_order(sorted(ids), desk.needs, desk.order_key)
         return {"papers": [self._paper_view(desk, i) for i in order],
                 "dependencies": [_plain(d) for d in desk.dependencies
-                                 if d.state is not State.REJECTED and d.paper_id in ids and d.prerequisite_id in ids]}
+                                 if d.state is not State.REJECTED and d.paper_id in ids and d.prerequisite_id in ids],
+                "relations": [_plain(r) for r in self.store.relations(user_id) if r.paper_id in ids and r.earlier_id in ids]}
 
     # ------------------------------------------------------------------ the queue
     @staticmethod

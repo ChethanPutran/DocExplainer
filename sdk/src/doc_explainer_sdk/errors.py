@@ -83,6 +83,8 @@ _BY_CODE = {
     "comparison_not_found": NotFoundError,
     "review_not_found": NotFoundError,
     "review_has_text": InvalidRequestError,
+    "guess_first": InvalidRequestError,
+    "paper_not_opened": InvalidRequestError,
     "empty_summary": ProcessingError,
     "paper_not_found": NotFoundError,
     "collection_not_found": NotFoundError,

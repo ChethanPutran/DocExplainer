@@ -83,6 +83,9 @@ Key ideas
 - **Literature review** (D16): `core/synthesis/review*.py`, `api/reviews.py`; a section is written from the cards of its papers, one request each. Texts hold `[[1]]` = first
   of the section's own sources; `check()` finds sentences without a source or with a strange number, on each reading. A text that is there is never replaced: `new_text` waits
   for the reader. Words of the reader's notes and highlights are never stored. App: `managers/review_drafts.py` (queue of requests) + `windows/review_draft_window.py`.
+- **Placing a paper** (D21): `core/research/placing.py` (one request for each paper), `placements` and `relations` in `research.db`. The guess, what was found and what the reader saved are three
+  separate parts; the guess is never sent to the model. An earlier work must stand in the paper's reference list. Relations ("what changed") are no prerequisites: they block and order nothing.
+  Areas: `research.areas` in `backend_config.yaml` until the reader changes them. Change the prompt: raise `PROMPT_VERSION`.
 - **References** (D16): `core/research/references.py` + `bibtex.py`, table `bibliography` in `research.db` (key and fields as imported). A key, once given out, never
   changes: it is in the reader's own LaTeX file. LaTeX text goes through `core/common/latex.py`.
 - **Definitions on hover** (D18): `GET .../terms?upto=`; the app keeps the terms (`WindowManager.keep_terms`, further when the reader comes further), finds them with
