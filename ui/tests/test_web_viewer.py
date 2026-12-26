@@ -1,5 +1,6 @@
 """Web pages are shown by a browser engine, links open in the same tab, and the tutor follows. Uses a small site on this
 computer: no network."""
+import json
 import subprocess
 import sys
 import threading
@@ -279,3 +280,122 @@ def test_a_source_asked_for_while_the_page_loads_is_marked_afterwards(show, pump
     assert not pump(lambda: answers, timeout=0.3)
     v._read_contents()
     assert pump(lambda: answers) and answers == [True] and v._headings == headings
+
+
+# ----------------------------------------------------------------------------- notes on web pages (D20)
+def note(v, pump, words):
+    assert v.add_note() and pump(lambda: v._note_window)
+    v._note_window.edit.insertPlainText(words)
+    assert v.close_note()
+
+
+def spot(v, pump, code):
+    """The middle of the first rectangle of a range, as a point of the web widget."""
+    x, y = js(v, pump, f"(() => {{const b = {code}; return `${{b.left + b.width / 2}} ${{b.top + b.height / 2}}`}})()").split()
+    return QPoint(round(float(x) * v.web.zoomFactor()), round(float(y) * v.web.zoomFactor()))
+
+
+SECOND = "[...document.querySelectorAll('p')].filter(p => p.textContent.includes('energy'))[1]"
+
+
+@pytest.mark.parametrize("zoom", [1.0, 1.5])
+def test_a_note_on_a_web_page_is_kept_and_opens_with_a_click_next_to_its_words(show, pump, zoom):
+    v = show("/one")
+    v.set_zoom(zoom)
+    v.go_to_section(1, "Memory")
+    select_second_energy(v, pump)
+    note(v, pump, "look this up")
+    assert [(h["text"], h["note"]) for h in v._store.load()] == [("energy", "look this up")] and "box" not in v.highlights()[0]
+    js(v, pump, "getSelection().removeAllRanges(); 1")
+    v._asked = None
+    v._run("ranges.length", lambda n: setattr(v, "_asked", n))
+    assert pump(lambda: v._asked == 1)
+
+    v._run("box(0)", lambda b: setattr(v, "_asked", b))
+    assert pump(lambda: isinstance(v._asked, str))
+    left, top, width, height = json.loads(v._asked)
+    words = QPoint(round((left + width / 2) * zoom), round((top + height / 2) * zoom))
+    QTest.mouseClick(v.web.focusProxy(), Qt.MouseButton.LeftButton, pos=words + QPoint(0, 80))
+    pump(lambda: v._note_window, timeout=0.5)
+    assert v._note_window is None                                                      # beside the words nothing opens
+    QTest.mouseClick(v.web.focusProxy(), Qt.MouseButton.LeftButton, pos=words)
+    assert pump(lambda: v._note_window) and v._note_window.edit.toPlainText() == "look this up"
+    beside = v.web.mapTo(v, words) - v._note_window.geometry().topLeft()
+    assert -40 * zoom < beside.x() < 60 * zoom or v._note_window.geometry().right() >= v.width() - 2
+    assert min(abs(beside.y()), abs(beside.y() - v._note_window.height())) < 40 * zoom
+
+
+def test_the_page_is_not_told_what_the_reader_wrote(show, pump, monkeypatch):
+    v, calls = show("/one"), []
+    run = v._run
+    monkeypatch.setattr(v, "_run", lambda call, then=None: calls.append(call) or run(call, then))
+    select_second_energy(v, pump)
+    note(v, pump, "SECRET thought")
+    assert any(c.startswith("paint(") and '"words": true' in c for c in calls) and not any("SECRET" in c for c in calls)
+
+
+def test_a_note_on_a_page_that_changed_is_found_again_or_said_to_be_lost(show, pump):
+    from doc_explainer_ui.gui.widgets.common.notes_list import NotesList
+    v = show("/one")
+    select_second_energy(v, pump)
+    note(v, pump, "one")
+    v._highlights.append({"id": "2", "start": 5, "end": 60, "color": "blue", "before": "",
+                          "text": "Agents  remember. The word \u201cenergy\u201d is here again."})       # other spaces and quotes
+    v._highlights.append({"id": "3", "start": 5, "end": 60, "color": "blue", "before": "", "text": "These words were taken away.", "note": "mine"})
+    listed = NotesList()
+    listed.set_viewer(v)
+    v.highlights_changed.connect(listed.refresh)
+    v._repaint_highlights()
+    assert pump(lambda: v._lost == {"3"})
+    texts = [listed.list.item(i).text() for i in range(listed.list.count())]
+    assert len(texts) == 3 and ["place not found" in t for t in texts].count(True) == 1 and "mine" in next(t for t in texts if "not found" in t)
+
+
+def test_the_list_leads_to_the_words_on_a_web_page(show, pump):
+    v = show("/one")
+    select_second_energy(v, pump)
+    v.highlight_selection()
+    assert pump(lambda: v.highlights())
+    js(v, pump, "scrollTo(0, 0); 1")
+    assert pump(lambda: v._y < 5)
+    v.go_to_highlight(v.highlights()[0])
+    assert pump(lambda: v._y > 300)
+
+
+def test_a_bookmark_on_a_web_page_is_the_text_under_the_pointer(show, pump):
+    v = show("/one")
+    at = spot(v, pump, "document.querySelector('p').getClientRects()[0]")
+    v.add_bookmark(QPoint(30, at.y()))
+    assert pump(lambda: v.highlights())
+    (item,) = v._store.load()
+    assert item["bookmark"] and item["text"] == "Agents act. The word energy is here." and "color" not in item
+
+
+def test_leaving_a_page_keeps_the_note_that_is_being_written(show, pump, site):
+    v = show("/one")
+    store = v._store
+    select_second_energy(v, pump)
+    assert v.add_note() and pump(lambda: v._note_window)
+    v._note_window.edit.insertPlainText("half a")
+    js(v, pump, "document.getElementById('next').click(); 1")
+    assert pump(lambda: v.url() == site + "/two")
+    assert store.load()[0]["note"] == "half a" and v.highlights() == [] and v._note_window is None
+
+
+def test_a_page_whose_copy_is_not_there_yet_takes_no_note(show, pump, monkeypatch):
+    v, told = show("/one"), []
+    monkeypatch.setattr(v, "_tell", told.append)
+    select_second_energy(v, pump)
+    v._store = None
+    v.add_note()
+    assert pump(lambda: told) and v._note_window is None
+
+
+def test_the_saved_pdf_of_a_page_has_its_notes_at_the_end(show, pump, tmp_path):
+    v = show("/one")
+    select_second_energy(v, pump)
+    v._highlights.append({"id": "2", "start": 5, "end": 60, "color": "blue", "before": "", "text": "Agents remember.", "note": "do they?"})
+    v.export_highlighted(str(tmp_path / "page.pdf"))
+    assert pump(lambda: (tmp_path / "page.pdf").exists() and (tmp_path / "page.pdf").stat().st_size, timeout=20)
+    with pymupdf.open(tmp_path / "page.pdf") as out:
+        assert "do they?" in out[-1].get_text() and any("[1]" in p.get_text() for p in list(out)[:-1])

@@ -231,9 +231,8 @@ class BaseDocumentViewer(BaseWidget):
         save.setEnabled(ready and bool(text))
         save.triggered.connect(lambda: self.signals.note_requested.emit(
             self.doc_id, f"\u201c{' '.join(text.split())[: self.MAX_CONTEXT_CHARS]}\u201d  (page {page})"))
-        mark = menu.addAction(icon("bookmark"), "Bookmark this place")
-        mark.setEnabled(ready)
-        mark.triggered.connect(lambda: self.signals.note_requested.emit(self.doc_id, self.bookmark_text(page, text)))
+        if hasattr(self, "add_bookmark"):
+            menu.addAction(icon("bookmark"), "Bookmark this place", lambda: self.add_bookmark(pos))
         if self._snip_surface() is not None:
             snip = menu.addAction("Snip an area to ask about...")
             snip.setEnabled(bool(self.doc_id))
@@ -288,6 +287,7 @@ class BaseDocumentViewer(BaseWidget):
         selected = bool(self.get_selected_text().strip())
         at = self.highlight_at(pos)
         noted = at >= 0 and bool(self.highlights()[at].get("note"))
+        kept = at >= 0 and bool(self.highlights()[at].get("bookmark"))
         if self.can_note:
             note = menu.addAction(icon("note"), "Open this note" if noted and not selected else "Add note here", lambda: self.add_note(pos))
             note.setShortcut("Ctrl+Shift+N")
@@ -304,23 +304,19 @@ class BaseDocumentViewer(BaseWidget):
             colours.addAction(QIcon(swatch), name.capitalize(), lambda n=name: self.highlight_selection(n))
         if at >= 0:
             if self.can_note:
-                ask = menu.addAction("Ask about this note" if noted else "Ask about this highlight")
+                ask = menu.addAction("Ask about this note" if noted else "Ask about this place" if kept else "Ask about this highlight")
                 ask.setEnabled(bool(self.doc_id) and self.signals is not None)
                 ask.triggered.connect(lambda: self.signals.question_prepared.emit(str(self.doc_id), question(self.highlights()[at])))
-            menu.addAction("Delete this note" if noted else "Remove this highlight", lambda: self.remove_highlight(at))
+            menu.addAction("Delete this note" if noted else "Remove this bookmark" if kept else "Remove this highlight", lambda: self.remove_highlight(at))
         notes = len(self.notes())
         clear = menu.addAction("Clear highlights...")
-        clear.setEnabled(len(self.highlights()) > notes)
+        clear.setEnabled(bool(self.colours()))
         clear.triggered.connect(self.ask_clear)
         if notes:
             menu.addAction("Delete all notes...").triggered.connect(self.ask_delete_notes)
         save = menu.addAction("Save highlighted PDF...")
         save.setEnabled(bool(self.highlights()))
         save.triggered.connect(self.ask_export)
-
-    def bookmark_text(self, page: int, text: str = "") -> str:
-        snippet = " ".join(text.split())[:80]
-        return f"Bookmark: page {page}" + (f" \u2014 {snippet}" if snippet else "")
 
     def _ask(self, context: str, page: int) -> None:
         question, ok = QInputDialog.getText(self, "Ask the tutor", "Your question:")

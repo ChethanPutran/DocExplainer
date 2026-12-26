@@ -351,6 +351,60 @@ def test_notes_are_the_comments_of_the_saved_pdf(opened, tmp_path):
     assert (tmp_path / "a.pdf").read_bytes() == original
 
 
+# ----------------------------------------------------------------------------- bookmarks are notes without words
+def choose(viewer, pos, name):
+    next(a for a in viewer._build_menu(pos).actions() if a.text() == name).trigger()
+
+
+def test_a_bookmark_is_a_place_in_the_list_and_needs_no_service(opened):
+    v = opened()
+    spot = in_view(v, 0, 80, 97)
+    choose(v, spot, "Bookmark this place")
+    choose(v, spot, "Bookmark this place")                      # twice is once
+    (item,) = stored(v)
+    assert item["bookmark"] and item["text"].startswith("alpha beta") and "note" not in item and "color" not in item
+    assert len(v._note_icons(0)) == 1 and not v.colours()
+    v.clear_highlights()
+    assert len(stored(v)) == 1
+    choose(v, spot, "Remove this bookmark")
+    assert stored(v) == []
+    v._undo_bar.button.click()
+    assert len(stored(v)) == 1
+
+
+def test_a_note_can_be_written_at_a_bookmark_and_highlighting_leaves_it_there(opened):
+    v = opened("n.txt", TextViewer)
+    choose(v, QPoint(40, 20), "Bookmark this place")
+    assert [(h["text"], h["start"], h["end"]) for h in stored(v)] == [("one two three four", 0, 18)]
+    select(v, 4, 7)
+    v.highlight_selection("pink")
+    assert [bool(h.get("bookmark")) for h in stored(v)] == [True, False]
+    v.open_note(0)
+    write(v, "here")
+    v.close_note()
+    v.open_note(0)
+    v._note_window.edit.clear()                                 # without words it is a bookmark again
+    v.close_note()
+    assert stored(v)[0]["bookmark"] and "note" not in stored(v)[0]
+
+
+def test_a_bookmark_is_in_the_saved_pdf(opened, tmp_path):
+    v = opened()
+    v.add_bookmark(in_view(v, 0, 80, 97))
+    v.export_highlighted(str(tmp_path / "out.pdf"))
+    with fitz.open(tmp_path / "out.pdf") as out:
+        page = out[0]
+        assert [(a.type[1], a.info["content"]) for a in page.annots()] == [("Text", "Bookmark")]
+
+
+def test_no_note_is_begun_where_it_could_not_be_saved(opened, told):
+    v = opened()
+    v._store = None
+    v.select(0, 0, 1)
+    v.add_note()
+    assert v._note_window is None and "cannot be saved" in told[0]
+
+
 def test_equations_in_a_tip_have_the_colour_of_the_theme(opened, qapp, monkeypatch):
     from doc_explainer_ui.gui.managers.theme_manager import ThemeManager
     from doc_explainer_ui.gui.widgets.viewers import highlights

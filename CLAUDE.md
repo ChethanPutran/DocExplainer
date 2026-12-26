@@ -162,7 +162,8 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   provider's `vision_model` (airouter: tencent/hy4-flash; the text model cannot see), else the main model.
 - Highlights (`widgets/viewers/highlights.py`): five colours in every viewer, stored in `~/.doc_explainer/highlights/<content hash>.json`;
   one may hold a `note` (D20), written in a small window at its place (`note_window.py`, Ctrl+Shift+N; saved 1 s after the last key and on closing;
-  a note on no words is a `point`, without a colour). PDFs show an icon, texts a dotted underline; web pages cannot have notes yet. No action may drop a note without asking or Undo (`widgets/common/undo_bar.py`);
+  a note on no words is a `point`, without a colour). PDFs show an icon, texts and web pages a dotted underline. A `bookmark` is
+  the same without words and colour. A web page is asked for places and answers later; what the reader wrote is never given to it. No action may drop a note without asking or Undo (`widgets/common/undo_bar.py`);
   "Save highlighted PDF" writes a copy (real annotations for PDFs), never the original.
 - Contents panel (left dock, toolbar "Contents", F9; `widgets/common/contents_panel.py`): page pictures, the table of contents, or the notes
   and highlights (`notes_list.py`; viewers supply `notes_in_order()`, `go_to_highlight()`; Markdown in `viewers/notes_text.py`).

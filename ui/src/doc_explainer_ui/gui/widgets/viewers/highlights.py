@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import List, Optional, Sequence
 
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QFont, QPageSize, QPdfWriter, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextFormat
+from PySide6.QtGui import QColor, QCursor, QFont, QPageSize, QPdfWriter, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextDocument, QTextFormat
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QTextEdit, QToolTip
 
 from ..common.undo_bar import UndoBar
@@ -33,6 +33,7 @@ COLOURS = {"yellow": "#ffeb3b", "green": "#8ee07a", "blue": "#7fc8ff", "pink": "
 ALPHA = 120
 CITED, CITED_ALPHA = "#7c4dff", (40, 85)         # the source of an answer: its paragraph and its sentence. Not a colour of the reader
 CITED_MS = 10_000                                # how long it is marked
+BOOKMARK_CHARS = 120                             # of the text at a bookmark, to know it by in the list
 TIP_CHARS = 800                                  # of a note shown while the pointer rests on it
 
 
@@ -182,6 +183,10 @@ class Highlights:
     def notes(self) -> list:
         return [h for h in self.highlights() if h.get("note")]
 
+    def colours(self) -> list:
+        """What "Clear highlights" takes away: neither notes nor bookmarks."""
+        return [h for h in self.highlights() if not h.get("note") and not h.get("bookmark")]
+
     def set_note(self, index: int, text: str) -> bool:
         """Write (or with an empty text, take away) the note of a highlight. False if it could not be saved."""
         item = {k: v for k, v in self._highlights[index].items() if k != "note"}
@@ -205,6 +210,37 @@ class Highlights:
         replaced = self._replaced(item)
         self._highlights = [h for h in self._highlights if h not in replaced] + [self._made(item, replaced)]
 
+    def _can_keep(self) -> bool:
+        """Whether there is a file to write to. What somebody types must not go nowhere, so without one no note is begun."""
+        if self._store is None:
+            self._tell("Notes cannot be saved for this document now. If it is a web page that was just opened, try again in a moment.")
+        return self._store is not None
+
+    # ------------------------------------------------------------------ bookmarks: a place in the list, without words of the reader
+    def _bookmark_place(self, pos: Optional[QPoint]) -> Optional[dict]:
+        return self._new_place(pos)
+
+    def add_bookmark(self, pos: Optional[QPoint] = None) -> bool:
+        place = self._bookmark_place(pos) if self._can_keep() else None
+        if place is not None:
+            self._keep_bookmark(place)
+        return place is not None
+
+    def _keep_bookmark(self, place: dict) -> None:
+        if any(h.get("bookmark") and all(h.get(k) == v for k, v in place.items()) for h in self._highlights):
+            return                                                  # it is there already
+        self._highlights = self._highlights + [self._made({**place, "bookmark": True})]
+        self._changed()
+
+    def place_lost(self, item: dict) -> bool:
+        """The document changed, and the words are not there any more (a web page)."""
+        return False
+
+    @staticmethod
+    def _first(found: Sequence[tuple]) -> int:
+        """Of the (index, highlight) at one place: a bookmark only if there is nothing else."""
+        return next((i for i, h in found if not h.get("bookmark")), next((i for i, _ in found), -1))
+
     def _index_of(self, item: dict) -> int:
         return next((i for i, h in enumerate(self._highlights) if h.get("id") and h["id"] == item.get("id")), -1)
 
@@ -214,6 +250,8 @@ class Highlights:
 
     def add_note(self, pos: Optional[QPoint] = None) -> bool:
         """Open the window for a new note, or for the one that is there. False if there is no place for it."""
+        if not self._can_keep():
+            return True
         if pos is None and not self.get_selected_text():            # by the keys: where the pointer is
             pos = self._note_surface().mapFromGlobal(QCursor.pos())
             if not self._note_surface().rect().contains(pos):
@@ -227,13 +265,16 @@ class Highlights:
             return False
         if "id" in place:                                           # a highlight that is there already
             return self.open_note(self._index_of(place))
+        self._begin_note(place)
+        return True
+
+    def _begin_note(self, place: dict) -> None:
         replaced = self._replaced(place)
         colour = replaced[0].get("color") if replaced else Highlights.last_colour
         self._show_note(self._made(place if place.get("point") else {**place, "color": colour}, replaced))
-        return True
 
     def open_note(self, index: int) -> bool:
-        if not 0 <= index < len(self._highlights):
+        if not 0 <= index < len(self._highlights) or not self._can_keep():
             return False
         self._highlights[index].setdefault("id", uuid.uuid4().hex)  # highlights from before notes have none
         self._show_note(self._highlights[index])
@@ -246,7 +287,8 @@ class Highlights:
         if not self.close_note():
             return
         title = " \u00b7 ".join(x for x in (f"Page {item['page'] + 1}" if "page" in item else "", when(item) if item.get("note") else "") if x)
-        window = NoteWindow(self, item, title or "Note", self._keep_note, self._delete_note)
+        store = self._store                                         # never into the file of another document
+        window = NoteWindow(self, item, title or "Note", lambda i, text: self._store is store and self._keep_note(i, text), self._delete_note)
         self._note_window = window
         window.closed.connect(self._note_closed)
         window.open_at(self._note_place(item))
@@ -269,7 +311,7 @@ class Highlights:
     def _keep_note(self, item: dict, text: str) -> bool:
         index = self._index_of(item)
         if index >= 0:
-            if text.strip() or not item.get("point"):
+            if text.strip() or not item.get("point") or item.get("bookmark"):
                 return self.set_note(index, text)
             self._highlights = [h for h in self._highlights if h.get("id") != item["id"]]       # nothing is left of it
             return self._changed()
@@ -300,23 +342,23 @@ class Highlights:
         item, store = self._highlights[index], self._store
         self._highlights = self._highlights[:index] + self._highlights[index + 1:]
         self._changed()
-        if item.get("note"):
+        if item.get("note") or item.get("bookmark"):
             def back():
                 if self._store is store:                    # (not on another page that was opened meanwhile)
                     self._highlights = self._highlights[:index] + [item] + self._highlights[index:]
                     self._changed()
             if self._undo_bar is None:
                 self._undo_bar = UndoBar(self)
-            self._undo_bar.offer("Note deleted.", back)
+            self._undo_bar.offer("Note deleted." if item.get("note") else "Bookmark removed.", back)
 
     def clear_highlights(self) -> None:
         """All colours. Highlights that hold a note stay."""
-        self._highlights = self.notes()
+        gone = self.colours()
+        self._highlights = [h for h in self._highlights if h not in gone]
         self._changed()
 
     def ask_clear(self) -> None:
-        notes = len(self.notes())
-        count = len(self.highlights()) - notes
+        notes, count = len(self.notes()), len(self.colours())
         stay = f" {notes} with a note {'stays' if notes == 1 else 'stay'}." if notes else ""
         if self._sure("Clear highlights", f"Remove {count} highlight{'' if count == 1 else 's'} from this document?{stay}"):
             self.clear_highlights()
@@ -364,17 +406,30 @@ class TextHighlights(Highlights):
         return {"start": cursor.selectionStart(), "end": cursor.selectionEnd(), "text": cursor.selectedText()}
 
     def _replaced(self, item: dict) -> list:
-        return [h for h in self.highlights() if h["start"] < item["end"] and h["end"] > item["start"]]
+        return [h for h in self.highlights() if h["start"] < item["end"] and h["end"] > item["start"] and not h.get("bookmark")]
 
     def _new_place(self, pos) -> Optional[dict]:
         place = self._selected_place()
         if place is None:
             return None
         for h in self._highlights:                          # words in a highlight: the note is for that highlight, which stays as it is
-            if h["start"] <= place["start"] and place["end"] <= h["end"]:
+            if h["start"] <= place["start"] and place["end"] <= h["end"] and not h.get("bookmark"):
                 h.setdefault("id", uuid.uuid4().hex)
                 return h
         return place
+
+    def _bookmark_place(self, pos) -> Optional[dict]:
+        """The selection, else the beginning of the paragraph under ``pos``."""
+        place = self._selected_place()
+        if place is not None or pos is None:
+            return place
+        block = self._text_widget().cursorForPosition(pos).block()
+        while block.isValid() and not block.text().strip():
+            block = block.next()
+        if not block.isValid():
+            return None
+        text = block.text()[:BOOKMARK_CHARS]
+        return {"start": block.position(), "end": block.position() + len(text.encode("utf-16-le")) // 2, "text": text}
 
     def _note_surface(self):
         return self._text_widget().viewport()
@@ -415,7 +470,7 @@ class TextHighlights(Highlights):
     def highlight_at(self, pos) -> int:
         """Index of the highlight under a point of the text widget's viewport, else -1."""
         at = self._text_widget().cursorForPosition(pos).position()
-        return next((i for i, h in enumerate(self.highlights()) if h["start"] <= at <= h["end"]), -1)
+        return self._first([(i, h) for i, h in enumerate(self.highlights()) if h["start"] <= at <= h["end"]])
 
     def _cursor_for(self, document, item: dict) -> QTextCursor:
         last = max(0, document.characterCount() - 1)
@@ -429,8 +484,9 @@ class TextHighlights(Highlights):
         for item in self.highlights():
             extra = QTextEdit.ExtraSelection()
             extra.cursor = self._cursor_for(widget.document(), item)
-            extra.format.setBackground(qcolour(item["color"]))
-            if item.get("note"):
+            if item.get("color"):
+                extra.format.setBackground(qcolour(item["color"]))
+            if item.get("note") or item.get("bookmark"):
                 extra.format.setUnderlineStyle(QTextCharFormat.UnderlineStyle.DotLine)
             extras.append(extra)
         for item in self._cited:
@@ -469,7 +525,7 @@ class TextHighlights(Highlights):
 
     def export_highlighted(self, path: str) -> None:
         document = self._text_widget().document().clone()
-        for item in self.highlights():
+        for item in (h for h in self.highlights() if h.get("color")):
             colour = QTextCharFormat()
             colour.setBackground(QColor(COLOURS.get(item["color"], COLOURS["yellow"])))
             self._cursor_for(document, item).mergeCharFormat(colour)
@@ -490,16 +546,24 @@ class TextHighlights(Highlights):
             place = self._cursor_for(document, item)
             place.setPosition(place.selectionEnd())
             place.insertText(f"[{n}]", number)
-        end = QTextCursor(document)
-        end.movePosition(QTextCursor.MoveOperation.End)
-        new_page, plain, title = QTextBlockFormat(), QTextBlockFormat(), QTextCharFormat()
-        new_page.setPageBreakPolicy(QTextFormat.PageBreakFlag.PageBreak_AlwaysBefore)
-        plain.setTopMargin(10)
-        title.setFontWeight(QFont.Weight.Bold)
+        write_notes(document, notes)
+
+
+def write_notes(document: QTextDocument, notes: Sequence[dict]) -> None:
+    """The numbered notes, on a new page at the end of ``document``."""
+    end = QTextCursor(document)
+    end.movePosition(QTextCursor.MoveOperation.End)
+    new_page, plain, title = QTextBlockFormat(), QTextBlockFormat(), QTextCharFormat()
+    new_page.setPageBreakPolicy(QTextFormat.PageBreakFlag.PageBreak_AlwaysBefore)
+    plain.setTopMargin(10)
+    title.setFontWeight(QFont.Weight.Bold)
+    if document.isEmpty():
+        end.setCharFormat(title)
+    else:
         end.insertBlock(new_page, title)
-        end.insertText("Notes", title)
-        for n, item in enumerate(notes, 1):
-            end.insertBlock(plain, QTextCharFormat())
-            note = item["note"].strip().replace("\n", "\u2028")                # line breaks, not new paragraphs
-            end.insertText(f"[{n}] ", title)
-            end.insertText(f"\u201c{marked(item)}\u201d\u2028{note}", QTextCharFormat())
+    end.insertText("Notes", title)
+    for n, item in enumerate(notes, 1):
+        end.insertBlock(plain, QTextCharFormat())
+        note = item["note"].strip().replace("\n", "\u2028")                # line breaks, not new paragraphs
+        end.insertText(f"[{n}] ", title)
+        end.insertText(f"\u201c{marked(item)}\u201d\u2028{note}", QTextCharFormat())
