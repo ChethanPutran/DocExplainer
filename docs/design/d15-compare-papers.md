@@ -2,7 +2,7 @@
 
 Purpose: a table with one row for each paper and columns such as method, data, results and limitations, in which each cell links to its source.
 
-Status: proposed 2026-12-26, asked for by the owner. Not built. Decisions for the owner are in section 8.
+Status: built 2026-12-26 with the proposals of section 8. Not yet tried with a live model (C3). What differs from the plan is in section 10.
 
 ## 1. Main decision: one card for each paper, tables made from cards
 Each paper is read once, into a **card**. A comparison only puts cards side by side.
@@ -91,3 +91,13 @@ are not found, and results in tables are as good as the table the parser made.
 - All papers in one request: does not fit for long papers, mixes facts up, and is paid again at each change.
 - Filling cells by search, one question for each cell: 30 calls for 5 papers and 6 columns instead of 5.
 - Using the spec of [D09](d09-paper-to-model.md): it describes how to build one model, and exists only for papers that have one.
+
+## 10. As built
+- `core/synthesis`: `cards.py` (prompt and check), `service.py`, `store.py`, `export.py`. The selection of paragraphs is `core/common/passages.py`, used by the lab too.
+- `synthesis.db` keeps one line for each **cell** (`cells`), not for each card: a new column, a cell of the reader and a new reading change only their own line.
+  What the reader writes while the paper is being read wins.
+- A column the model leaves out of its answer stays unread. Only an empty list means "not stated".
+- An address in "Code" must itself be in the paper, not only its quote: an address that is nearly right leads to somebody else.
+- The app chooses among the reader's papers; the API also takes documents that are not papers (`doc_id`).
+- Stopping finishes the paper that is being read, because it is paid for. If the service itself is gone, the app stops instead of failing for each paper.
+- "Read again" is for one cell. A paper opened from the window gets into the table with "Refresh".

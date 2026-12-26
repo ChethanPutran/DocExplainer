@@ -77,6 +77,9 @@ Key ideas
 - **Ask across documents** (D11): `core/tutor/across.py` (`LibraryTutor`, one model call), `api/library.py` (what is searched and what is not: `coverage`).
   A session's `doc_id` is then `library` or `collection:<id>`. App: `managers/library_chat.py` + `windows/ask_window.py` (Ctrl+Shift+K), with a second `ChatPanel`
   (`several=True`). What a conversation needs on both sides is in `api/conversation.py`; the reading of a model's reply in `core/tutor/written.py`.
+- **Compare papers** (D15): `core/synthesis` keeps cells (`synthesis.db`: document, column, entries with checked quotes); a comparison names papers and columns only.
+  One request reads one paper (`POST /documents/{id}/card`), for the missing columns; what the reader wrote is never overwritten. Unread and `not_stated` are two states.
+  App: `managers/comparisons.py` (the queue of papers) + `windows/compare_window.py`. Change the prompt: raise `PROMPT_VERSION`.
 - **Definitions on hover** (D18): `GET .../terms?upto=`; the app keeps the terms (`WindowManager.keep_terms`, further when the reader comes further), finds them with
   `gui/utils/terms.py` and shows them with `viewers/term_hover.py`. A viewer supplies `words_at(pos, then)`. Hovering makes no request and is no evidence.
   Never install a Python event filter on the `QApplication`: it crashes when a web page is opened.
@@ -238,7 +241,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 
 ## Where things are stored
 - Server data: `~/.doc_explainer/server/` — `uploads/`, `documents.json`, `jobs.json`, and `system/` with `structure.db`,
-  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`, `usage.db`, `lab.db`, `search.db`, `regions.db`. (`server/memory` is a leftover.)
+  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`, `usage.db`, `lab.db`, `search.db`, `regions.db`, `synthesis.db`. (`server/memory` is a leftover.)
 - Logs: `~/.doc_explainer/logs/` — `app.log`, and `http_logs.log` (server requests: method, path, status, ms, bytes; no bodies, headers
   or queries). The UI writes its own `http_logs.log` (requests it sends) in the same folder.
 - Config: `~/.doc_explainer/config/`. UI extras: `recent.json`, `cache/`.

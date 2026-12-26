@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from doc_explainer_sdk import DocExplainerClient, DocExplainerError, JobCancelledError, JobTimeoutError
 
+from .comparisons import PaperComparisons
 from .library_chat import LibraryChat
 from ..windows.main_window import MainWindow
 from ..windows.about_window import AboutWindow
@@ -52,6 +53,7 @@ class WindowManager:
     review_window: Optional[ReviewWindow] = None
     search_window: Optional[SearchWindow] = None
     library_chat: Optional[LibraryChat] = None              # made when it is first asked for
+    comparisons: Optional[PaperComparisons] = None          # the same
     _highlight_search: Optional[HighlightSearch] = None
     _going_to: tuple = ()                      # (document, conversation, message or note) a search leads to, until it is on screen
     _paper_of: Optional[Dict[str, str]] = None      # doc_id -> its paper; None = not asked for yet
@@ -284,6 +286,12 @@ class WindowManager:
             if hasattr(self.main_window, "share_voice"):
                 self.main_window.share_voice(self.library_chat.panel)
         self.library_chat.show(collection_id, **where)
+
+    # ------------------------------------------------------------------ papers side by side
+    def show_comparisons(self, collection: Optional[dict] = None) -> None:
+        if self.comparisons is None:
+            self.comparisons = PaperComparisons(self)
+        self.comparisons.show(collection)
 
     # ------------------------------------------------------------------ search everything
     def show_search(self) -> None:
@@ -526,6 +534,7 @@ class WindowManager:
             w.dequeue_requested.connect(lambda i: self._research("Changing the queue", lambda: c.dequeue(i)))
             w.reorder_requested.connect(lambda ids: self._research("Changing the queue", lambda: c.reorder_queue(ids)))
             w.ask_requested.connect(lambda i, name: self.show_library_chat(i, name=name))
+            w.compare_requested.connect(self.show_comparisons)
             w.collection_saved.connect(lambda i, f: self._research("Saving the collection", lambda: c.update_collection(i, **f) if i else c.add_collection(**f)))
             w.collection_deleted.connect(lambda i: self._research("Deleting the collection", lambda: c.delete_collection(i)))
             w.collection_papers_changed.connect(lambda i, ids: self._research("Saving the collection", lambda: c.update_collection(i, paper_ids=ids)))

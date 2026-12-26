@@ -80,6 +80,7 @@ _BY_CODE = {
     "region_not_found": NotFoundError,
     "file_missing": InvalidRequestError,
     "not_processed": InvalidRequestError,
+    "comparison_not_found": NotFoundError,
     "empty_summary": ProcessingError,
     "paper_not_found": NotFoundError,
     "collection_not_found": NotFoundError,

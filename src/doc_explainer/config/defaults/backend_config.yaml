@@ -54,3 +54,6 @@ modelwright:
 lab:
   max_paper_chars: 60000                # of the paper sent with the request for its model; longer papers send the method and results first
   repair_rounds: 3                      # times the model may fix a graph Modelwright finds problems in
+
+synthesis:
+  max_paper_chars: 60000                # of a paper sent with the request for its card; longer papers send the method, results and limitations first

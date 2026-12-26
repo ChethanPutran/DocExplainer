@@ -27,6 +27,7 @@ from .schemas import (CollectionBody, CollectionChangesParams, CollectionIdParam
 from .schemas import (LibraryChatBody, LibraryExportParams, LibraryNoteEditParams, LibraryNoteIdParams, LibraryNoteParams, LibraryScopeParams,
                       LibrarySessionCreateBody, LibrarySessionParams, LibrarySessionRenameParams)
 from .schemas import BuildModelParams, ExperimentIdParams, ExperimentParams, LabModelIdParams, SpecParams
+from .schemas import (CardChangesParams, CardParams, ComparisonBody, ComparisonChangesParams, ComparisonExportParams, ComparisonIdParams)
 from .schemas import RegionExplainParams, RegionsParams
 from .service import DocumentApiService
 
@@ -104,6 +105,15 @@ METHODS: Dict[str, RpcMethod] = {
     "document.terms":       RpcMethod(KnowledgeParams, lambda s, u, p: s.learning.terms(u, p.doc_id, p.upto)),
     "document.regions":     RpcMethod(RegionsParams, lambda s, u, p: s.regions.list(u, p.doc_id, p.page)),
     "document.region.explain": RpcMethod(RegionExplainParams, lambda s, u, p: s.regions.explain(u, p.doc_id, p.region_id, p.again)),
+    "card.get":             RpcMethod(DocIdParams, lambda s, u, p: s.synthesis.card(u, p.doc_id)),
+    "card.read":            RpcMethod(CardParams, lambda s, u, p: s.synthesis.read_card(u, p.doc_id, p)),
+    "card.change":          RpcMethod(CardChangesParams, lambda s, u, p: s.synthesis.change_card(u, p.doc_id, p.changes)),
+    "comparison.list":      RpcMethod(NoParams, lambda s, u, p: s.synthesis.comparisons(u)),
+    "comparison.create":    RpcMethod(ComparisonBody, lambda s, u, p: s.synthesis.create(u, p)),
+    "comparison.get":       RpcMethod(ComparisonIdParams, lambda s, u, p: s.synthesis.comparison(u, p.comparison_id)),
+    "comparison.update":    RpcMethod(ComparisonChangesParams, lambda s, u, p: s.synthesis.update(u, p.comparison_id, p)),
+    "comparison.delete":    RpcMethod(ComparisonIdParams, lambda s, u, p: (s.synthesis.delete(u, p.comparison_id), Ack())[1]),
+    "comparison.export":    RpcMethod(ComparisonExportParams, lambda s, u, p: s.synthesis.export(u, p.comparison_id, p.format)),
     "document.section_knowledge": RpcMethod(SectionParams, lambda s, u, p: s.learning.section_knowledge(u, p.doc_id, p.section_id)),
     "document.section_text": RpcMethod(SectionParams, lambda s, u, p: s.learning.section_text(u, p.doc_id, p.section_id)),
     "document.growth":      RpcMethod(DocIdParams, lambda s, u, p: s.learning.growth(u, p.doc_id)),

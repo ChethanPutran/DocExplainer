@@ -29,6 +29,7 @@ from .protocols import OPERATIONS, PROTOCOLS, RequestSpec, make_protocol
 DEFAULT_URL = "http://127.0.0.1:8000"
 DEFAULT_TIMEOUT = 120.0  # model calls are slow
 LAB_TIMEOUT = 600.0      # reading a paper's model or building it: up to a few model calls in a row
+CARD_TIMEOUT = 300.0            # a whole paper goes with the request
 REGION_TIMEOUT = 180.0          # a model that looks at a picture and writes a table
 
 Style = Union[m.ExplanationStyle, Dict[str, Any]]
@@ -434,6 +435,42 @@ class DocExplainerClient(_Base):
         """What the parts of an equation, figure or table mean, and where the document says so. The first request asks the model; the
         answer is kept. ``again`` asks it once more."""
         return m.RegionExplanation.model_validate(self._call("explain_region", _timeout=timeout, doc_id=doc_id, region_id=region_id, again=again))
+
+    def get_card(self, doc_id: str) -> m.Card:
+        """What has been read from a paper so far. A column that is not there has not been read."""
+        return m.Card.model_validate(self._call("get_card", doc_id=doc_id))
+
+    def read_card(self, doc_id: str, columns: Optional[List[str]] = None, again: bool = False, *, timeout: float = CARD_TIMEOUT) -> m.Card:
+        """Read a paper for the ``columns`` that are missing (default: the six of every card; or questions of your own): one request to the
+        model, or none. ``again``: also for those that are there, except what the reader wrote."""
+        return m.Card.model_validate(self._call("read_card", _timeout=timeout, doc_id=doc_id, columns=columns, again=again))
+
+    def change_card(self, doc_id: str, changes: Dict[str, Optional[str]]) -> m.Card:
+        """The reader's own text for a column; empty or None takes it away."""
+        return m.Card.model_validate(self._call("change_card", doc_id=doc_id, changes=changes))
+
+    def list_comparisons(self) -> List[m.ComparisonInfo]:
+        return [m.ComparisonInfo.model_validate(c) for c in (self._call("list_comparisons"))["comparisons"]]
+
+    def create_comparison(self, name: str, papers: List[Dict[str, str]], columns: Optional[List[str]] = None,
+                          collection_id: Optional[str] = None) -> m.Comparison:
+        """``papers``: ``{"paper_id": ...}`` or ``{"doc_id": ...}`` for each. Nothing is read; ``missing`` says what ``read_card`` has to be asked for."""
+        return m.Comparison.model_validate(self._call("create_comparison", name=name, papers=papers, columns=columns, collection_id=collection_id))
+
+    def get_comparison(self, comparison_id: str) -> m.Comparison:
+        return m.Comparison.model_validate(self._call("get_comparison", comparison_id=comparison_id))
+
+    def update_comparison(self, comparison_id: str, name: Optional[str] = None, papers: Optional[List[Dict[str, str]]] = None,
+                          columns: Optional[List[str]] = None) -> m.Comparison:
+        return m.Comparison.model_validate(self._call("update_comparison", comparison_id=comparison_id, name=name, papers=papers, columns=columns))
+
+    def delete_comparison(self, comparison_id: str) -> None:
+        """The cards of its papers stay."""
+        self._call("delete_comparison", comparison_id=comparison_id)
+
+    def export_comparison(self, comparison_id: str, format: str = "md") -> m.ComparisonFile:
+        """``format``: "md" or "csv"."""
+        return m.ComparisonFile.model_validate(self._call("export_comparison", comparison_id=comparison_id, format=format))
 
     def get_section_knowledge(self, doc_id: str, section_id: int) -> m.SectionKnowledge:
         return m.SectionKnowledge.model_validate(self._call("section_knowledge", doc_id=doc_id, section_id=section_id))
@@ -960,6 +997,42 @@ class AsyncDocExplainerClient(_Base):
         """What the parts of an equation, figure or table mean, and where the document says so. The first request asks the model; the
         answer is kept. ``again`` asks it once more."""
         return m.RegionExplanation.model_validate(await self._call("explain_region", _timeout=timeout, doc_id=doc_id, region_id=region_id, again=again))
+
+    async def get_card(self, doc_id: str) -> m.Card:
+        """What has been read from a paper so far. A column that is not there has not been read."""
+        return m.Card.model_validate(await self._call("get_card", doc_id=doc_id))
+
+    async def read_card(self, doc_id: str, columns: Optional[List[str]] = None, again: bool = False, *, timeout: float = CARD_TIMEOUT) -> m.Card:
+        """Read a paper for the ``columns`` that are missing (default: the six of every card; or questions of your own): one request to the
+        model, or none. ``again``: also for those that are there, except what the reader wrote."""
+        return m.Card.model_validate(await self._call("read_card", _timeout=timeout, doc_id=doc_id, columns=columns, again=again))
+
+    async def change_card(self, doc_id: str, changes: Dict[str, Optional[str]]) -> m.Card:
+        """The reader's own text for a column; empty or None takes it away."""
+        return m.Card.model_validate(await self._call("change_card", doc_id=doc_id, changes=changes))
+
+    async def list_comparisons(self) -> List[m.ComparisonInfo]:
+        return [m.ComparisonInfo.model_validate(c) for c in (await self._call("list_comparisons"))["comparisons"]]
+
+    async def create_comparison(self, name: str, papers: List[Dict[str, str]], columns: Optional[List[str]] = None,
+                          collection_id: Optional[str] = None) -> m.Comparison:
+        """``papers``: ``{"paper_id": ...}`` or ``{"doc_id": ...}`` for each. Nothing is read; ``missing`` says what ``read_card`` has to be asked for."""
+        return m.Comparison.model_validate(await self._call("create_comparison", name=name, papers=papers, columns=columns, collection_id=collection_id))
+
+    async def get_comparison(self, comparison_id: str) -> m.Comparison:
+        return m.Comparison.model_validate(await self._call("get_comparison", comparison_id=comparison_id))
+
+    async def update_comparison(self, comparison_id: str, name: Optional[str] = None, papers: Optional[List[Dict[str, str]]] = None,
+                          columns: Optional[List[str]] = None) -> m.Comparison:
+        return m.Comparison.model_validate(await self._call("update_comparison", comparison_id=comparison_id, name=name, papers=papers, columns=columns))
+
+    async def delete_comparison(self, comparison_id: str) -> None:
+        """The cards of its papers stay."""
+        await self._call("delete_comparison", comparison_id=comparison_id)
+
+    async def export_comparison(self, comparison_id: str, format: str = "md") -> m.ComparisonFile:
+        """``format``: "md" or "csv"."""
+        return m.ComparisonFile.model_validate(await self._call("export_comparison", comparison_id=comparison_id, format=format))
 
     async def get_section_knowledge(self, doc_id: str, section_id: int) -> m.SectionKnowledge:
         return m.SectionKnowledge.model_validate(await self._call("section_knowledge", doc_id=doc_id, section_id=section_id))

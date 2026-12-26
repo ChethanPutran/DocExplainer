@@ -167,3 +167,4 @@ class LibraryApi:
         scope = self._scope(user_id, collection_id)
         self._guard(lambda: self._sys.chat.forget_document(scope))
         self._guard(lambda: self._sys.research.delete_collection(user_id, collection_id))
+        self._sys.cards.store.forget_collection(user_id, collection_id)

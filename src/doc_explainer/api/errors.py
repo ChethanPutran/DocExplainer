@@ -43,6 +43,7 @@ ERRORS = {
     "region_not_found":       ErrorSpec(404, -32029),
     "file_missing":           ErrorSpec(409, -32030),
     "not_processed":          ErrorSpec(409, -32031),
+    "comparison_not_found":   ErrorSpec(404, -32032),
 }
 
 

@@ -559,6 +559,7 @@ class ResearchWindow(QDialog):
     collection_saved = Signal(str, dict)            # collection id ("" = new), fields
     collection_deleted = Signal(str)
     ask_requested = Signal(str, str)                # a collection: id, name
+    compare_requested = Signal(dict)                # a collection
     collection_papers_changed = Signal(str, list)
     groups_requested = Signal()                     # see ``show_groups``
     groups_chosen = Signal(list)                    # {collection_id ("" = new), name, paper_ids}
@@ -754,9 +755,11 @@ class ResearchWindow(QDialog):
                                   "this computer. You decide what is saved.", "open")
         self.ask_collection = _flat("Ask this collection", "One question to all its papers that you have opened", "ask_library")
         self.ask_collection.clicked.connect(lambda: self.ask_requested.emit(self.collection()["id"], self.collection()["name"]))
+        self.compare_collection = _flat("Compare papers", "Its papers side by side: method, data, results, limitations and your own questions", "grid")
+        self.compare_collection.clicked.connect(lambda: self.compare_requested.emit(self.collection()))
         self._grouping = False
         self.group_papers.clicked.connect(self._ask_for_groups)
-        left = _page(self.collection_list, _row(new, self.edit_collection, self.delete_collection), _row(self.group_papers, None), _row(self.ask_collection, None))
+        left = _page(self.collection_list, _row(new, self.edit_collection, self.delete_collection), _row(self.group_papers, None), _row(self.ask_collection, None), _row(self.compare_collection, None))
         right = _page(self.collection_text, self.collection_bar, self.collection_table,
                       _row(*self.collection_buttons, None, self.choose_papers, self.collection_order, self.queue_all))
         split = QSplitter()
@@ -917,7 +920,7 @@ class ResearchWindow(QDialog):
         paper = self.papers.get(self.papers_table.selected_id() or "")
         self.to_queue.setEnabled(paper is not None and not paper["queue_position"])
         self.remove.setEnabled(paper is not None)
-        for b in (self.edit_collection, self.delete_collection, self.choose_papers, self.ask_collection):
+        for b in (self.edit_collection, self.delete_collection, self.choose_papers, self.ask_collection, self.compare_collection):
             b.setEnabled(self.collection() is not None)
         self.group_papers.setEnabled(bool(self.papers) and not self._grouping)
         c = self.collection()

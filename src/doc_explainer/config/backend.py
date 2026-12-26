@@ -65,6 +65,11 @@ class LabConfig:
 
 
 @dataclass
+class SynthesisConfig:
+    max_paper_chars: int = _D["synthesis"]["max_paper_chars"]
+
+
+@dataclass
 class BackendConfig:
     knowledge_graph: KnowledgeGraphConfig = field(default_factory=KnowledgeGraphConfig)
     embeddings: EmbeddingConfig = field(default_factory=EmbeddingConfig)
@@ -73,6 +78,7 @@ class BackendConfig:
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     modelwright: ModelwrightConfig = field(default_factory=ModelwrightConfig)
     lab: LabConfig = field(default_factory=LabConfig)
+    synthesis: SynthesisConfig = field(default_factory=SynthesisConfig)
 
     @classmethod
     def load(cls, filepath: Optional[str] = None) -> "BackendConfig":
@@ -86,6 +92,7 @@ class BackendConfig:
             logging=LoggingConfig(**known_keys_only(LoggingConfig, data.get("logging"))),
             modelwright=ModelwrightConfig(**known_keys_only(ModelwrightConfig, data.get("modelwright"))),
             lab=LabConfig(**known_keys_only(LabConfig, data.get("lab"))),
+            synthesis=SynthesisConfig(**known_keys_only(SynthesisConfig, data.get("synthesis"))),
         )
         cfg.logging.level = str(cfg.logging.level).upper()
         return cfg
@@ -109,6 +116,8 @@ class BackendConfig:
             raise ValueError("modelwright.timeout_seconds must be greater than 0.")
         if self.lab.max_paper_chars < 1000:
             raise ValueError("lab.max_paper_chars must be at least 1000.")
+        if self.synthesis.max_paper_chars < 1000:
+            raise ValueError("synthesis.max_paper_chars must be at least 1000.")
         if not 0 <= self.lab.repair_rounds <= 10:
             raise ValueError("lab.repair_rounds must be between 0 and 10.")
 
