@@ -14,7 +14,7 @@ from .errors import ServiceError
 from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, UsageReport,
     Ack, ChatBody, ChatResult, ExportOut, HistoryOut, ReviewOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
     AnswerBody, AnswerOut, AskBody, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentInfo, DocumentList,
-    ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, LearnerOut, ProgressBody,
+    ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, KnownBody, LearnerOut, NotSameBody, ProgressBody,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody,
 )
 from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, PaperBody, PaperChanges,
@@ -288,6 +288,16 @@ def build_rest_router() -> APIRouter:
     def recommendations(doc_id: str, name: str, limit: int = Query(default=5, ge=1, le=50), user: str = Depends(current_user),
                         svc: DocumentApiService = Depends(get_service)):
         return svc.learning.recommendations(user, doc_id, name, limit)
+
+    @router.post("/documents/{doc_id}/concepts/{name}/not-same", response_model=Ack, tags=["learner"],
+                 summary="The concept of this name in the other document is another one: carry nothing over")
+    def not_same(doc_id: str, name: str, body: NotSameBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.learning.not_same(user, doc_id, name, body.other_doc_id)
+
+    @router.post("/documents/{doc_id}/concepts/{name}/known", response_model=Ack, tags=["learner"],
+                 summary="The reader says whether they know this concept")
+    def say_known(doc_id: str, name: str, body: KnownBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.learning.say_known(user, doc_id, name, body.known)
 
     # ---- the learner
     @router.get("/documents/{doc_id}/learner", response_model=LearnerOut, tags=["learner"])

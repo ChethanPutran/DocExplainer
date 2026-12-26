@@ -65,6 +65,8 @@ OPERATIONS: Dict[str, Operation] = {
     "learning_path":   Operation("concept.learning_path", "GET", "/v1/documents/{doc_id}/concepts/{name}/learning-path"),
     "recommendations": Operation("concept.recommendations", "GET", "/v1/documents/{doc_id}/concepts/{name}/recommendations",
                                  query=("limit",)),
+    "not_same":        Operation("concept.not_same", "POST", "/v1/documents/{doc_id}/concepts/{name}/not-same", body=("other_doc_id",)),
+    "say_known":       Operation("concept.known", "POST", "/v1/documents/{doc_id}/concepts/{name}/known", body=("known",)),
     "learner":         Operation("learner.get", "GET", "/v1/documents/{doc_id}/learner"),
     "diagnostic_start": Operation("learner.diagnostic_start", "POST", "/v1/documents/{doc_id}/diagnostic",
                                   body=("level", "known_topics", "questions")),

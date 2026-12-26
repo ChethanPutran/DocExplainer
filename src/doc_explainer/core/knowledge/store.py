@@ -83,11 +83,17 @@ class SqliteKnowledgeStore:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(_SCHEMA)
         self._lock = threading.RLock()
+        self._revisions: Dict[str, int] = {}
+
+    def revision(self, doc_id: str) -> int:
+        """Another number after each change of the graph, for those who keep something they worked out from it."""
+        return self._revisions.get(doc_id, 0)
 
     # ------------------------------------------------------------------ writes
     def apply(self, doc_id: str, delta: KnowledgeDelta, record: StepRecord) -> None:
         """Persist one step atomically: the state tables, the step record and the delta history."""
         with self._lock, self._db:
+            self._revisions[doc_id] = self.revision(doc_id) + 1
             for c in delta.new_concepts:
                 self._db.execute(
                     "INSERT INTO concepts (doc_id, id, name, norm, aliases, introduced_step, introduced_ordinal, first_node_id) "
@@ -137,6 +143,7 @@ class SqliteKnowledgeStore:
 
     def reset(self, doc_id: str) -> None:
         with self._lock, self._db:
+            self._revisions[doc_id] = self.revision(doc_id) + 1
             for table in _TABLES:
                 self._db.execute(f"DELETE FROM {table} WHERE doc_id=?", (doc_id,))
 

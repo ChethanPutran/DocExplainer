@@ -302,11 +302,17 @@ class GrowthPoint(_Model):
 
 
 # ----------------------------------------------------------------------------- the learner
+class DocumentRef(_Model):
+    doc_id: str
+    title: str
+
+
 class Belief(_Model):
     concept_id: str
     name: str
     p_known: float
     evidence: int
+    carried_from: Optional[DocumentRef] = None     # no evidence here: it starts from what you showed in this other document
 
 
 class Learner(_Model):
@@ -314,6 +320,8 @@ class Learner(_Model):
     prior: float
     position: Optional[int] = None
     concepts: List[Belief]
+    total: int = 0                 # concepts in the whole document
+    known_before: int = 0          # of those, how many you know from other documents
 
 
 class ReviewItem(_Model):

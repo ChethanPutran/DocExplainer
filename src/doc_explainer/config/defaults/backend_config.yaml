@@ -9,6 +9,10 @@ embeddings:
   # it is downloaded only when it is not there yet. true = check for a newer version on every start.
   check_for_updates: false
 
+learner:
+  # what you showed to know in one document counts in the next one, for concepts with the same name and meaning
+  carry_over: true
+
 logging:
   level: INFO
   log_directory: "~/.doc_explainer/logs"

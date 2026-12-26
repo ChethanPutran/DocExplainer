@@ -1,0 +1,122 @@
+# The same name in two documents: one idea or two? Written for D12 (K1), not taken from anybody's documents.
+# same|different <tab> name <tab> definition in one document <tab> definition in the other
+same	softmax	A function that turns a vector of scores into probabilities that sum to one.	Normalises logits with the exponential so that the outputs form a probability distribution.
+same	attention	A mechanism that weighs the parts of the input by their relevance to a query.	Computes a weighted sum of values, where the weights come from comparing a query with keys.
+same	gradient descent	An optimisation method that moves parameters against the gradient of the loss.	Iteratively updates the weights in the direction that decreases the loss function most.
+same	dropout	Randomly sets activations to zero during training to reduce overfitting.	A regularisation technique in which units are left out at random while the network is trained.
+same	overfitting	When a model fits the training data so closely that it does worse on new data.	The model memorises noise in its training examples and generalises poorly.
+same	backpropagation	An algorithm that computes gradients of the loss layer by layer with the chain rule.	Propagates the error backwards through the network to obtain the derivative for each weight.
+same	word embedding	A dense vector that represents the meaning of a word.	Maps each token to a point in a continuous space where similar words lie close together.
+same	learning rate	The step size used when parameters are updated.	A hyperparameter that controls how much the weights change in each optimisation step.
+same	batch normalization	Normalises the inputs of a layer over a mini-batch to stabilise training.	Rescales activations using the mean and variance of the current batch.
+same	convolution	Slides a small filter over the input and computes dot products at each position.	An operation in which a learned kernel is applied across an image to produce a feature map.
+same	recurrent neural network	A network that processes sequences by passing a hidden state from step to step.	A neural model with loops, whose state at each time step depends on the previous one.
+same	beam search	A decoding method that keeps the k most likely partial sequences at each step.	Searches for a good output sequence by expanding only a fixed number of best hypotheses.
+same	cross entropy	A loss that measures the difference between predicted probabilities and the true labels.	The negative log-likelihood of the correct class under the predicted distribution.
+same	tokenization	Splitting text into units such as words or subwords.	The step that breaks raw text into the tokens a language model reads.
+same	fine-tuning	Continuing to train a pretrained model on data of a specific task.	Adapting the weights of a model that was already trained to a new, smaller dataset.
+same	reinforcement learning	Learning by trial and error from rewards that an environment gives.	An agent learns a policy that maximises the expected cumulative reward.
+same	policy gradient	Methods that optimise a policy directly by following the gradient of the expected reward.	A family of reinforcement learning algorithms that adjust the policy parameters to increase return.
+same	knowledge distillation	Training a small student model to imitate a larger teacher model.	Transfers what a big network has learned to a compact one by matching its outputs.
+same	positional encoding	Vectors added to token embeddings to tell the model the order of the tokens.	Gives a transformer information about the position of each word in the sequence.
+same	residual connection	Adds the input of a layer to its output so that gradients flow more easily.	A shortcut that skips one or more layers and is summed with their result.
+same	principal component analysis	Projects data onto the orthogonal directions with the largest variance.	A linear method for reducing dimensions that keeps as much variance as possible.
+same	Bayes theorem	Relates the probability of a hypothesis given evidence to the probability of the evidence given the hypothesis.	A rule for updating a prior belief into a posterior when data is observed.
+same	eigenvalue	The factor by which a matrix stretches one of its eigenvectors.	A scalar lambda for which A v = lambda v has a nonzero solution v.
+same	Markov chain	A random process whose next state depends only on the present state.	A sequence of states in which transition probabilities do not depend on the earlier history.
+same	Monte Carlo method	Estimates a quantity by averaging over random samples.	Uses repeated random sampling to approximate results that are hard to compute exactly.
+same	hash table	A data structure that maps keys to values through a hash function.	Stores pairs in buckets chosen by hashing the key, so that lookups take constant time on average.
+same	deadlock	A situation in which processes wait for each other forever.	Occurs when threads each hold a lock that another one needs, so that none can continue.
+same	recursion	When a function calls itself on smaller instances of the problem.	A technique in which the solution is defined in terms of the same procedure applied to a simpler case.
+same	photosynthesis	The process by which plants turn light, water and carbon dioxide into sugar.	Making chemical energy from light in the chloroplasts of plant cells.
+same	mitosis	Cell division that produces two identical daughter cells.	The process in which a nucleus divides so that each new cell gets a full copy of the chromosomes.
+same	ATP	The molecule cells use to carry energy.	Adenosine triphosphate, the energy currency of the cell.
+same	enzyme	A protein that speeds up a chemical reaction without being used up.	A biological catalyst that lowers the activation energy of reactions in living things.
+same	natural selection	Individuals with useful traits leave more offspring, so these traits spread.	The mechanism of evolution by which better adapted organisms survive and reproduce more.
+same	osmosis	The movement of water through a membrane towards the side with more dissolved substance.	Diffusion of water across a semipermeable membrane from low to high solute concentration.
+same	entropy	A measure of the disorder of a thermodynamic system.	The quantity in the second law of thermodynamics that never decreases in an isolated system.
+same	inflation	A general rise in prices over time.	The rate at which money loses purchasing power because goods become more expensive.
+same	opportunity cost	The value of the best alternative that is given up by a choice.	What you forgo when you use resources for one thing instead of the next best one.
+same	supply and demand	Prices are set where the amount offered equals the amount wanted.	The model in which buyers and sellers together determine the market price.
+same	randomized controlled trial	A study that assigns participants by chance to a treatment or a control group.	An experiment in which random allocation lets differences in outcome be attributed to the intervention.
+same	p-value	The probability of data at least as extreme as observed if the null hypothesis is true.	Tells how surprising the result would be under the assumption of no effect.
+same	diffusion model	A generative model that learns to remove noise step by step.	Generates images by reversing a process that gradually adds Gaussian noise to data.
+same	contrastive learning	Learns representations by pulling similar pairs together and pushing different pairs apart.	A self-supervised method that trains an encoder to tell positive pairs from negative ones.
+same	variational autoencoder	A generative model that encodes data into a latent distribution and decodes samples from it.	An autoencoder trained with a reconstruction loss and a KL term on the latent variables.
+same	mixture of experts	A model in which a gate sends each input to a few specialised subnetworks.	A layer with many expert networks, of which only some are active for each token.
+same	retrieval-augmented generation	Lets a language model answer from documents that are looked up for the question.	Combines a retriever with a generator, so that the output rests on retrieved passages.
+same	quantization	Stores the weights of a network with fewer bits to save memory and time.	Reduces the numerical precision of model parameters, for example from 32-bit floats to 8-bit integers.
+same	tidal force	The difference in gravity across an object, which stretches it.	Arises because the near side of a body is attracted more strongly than the far side.
+same	black hole	A region of space from which nothing, not even light, can escape.	An object so dense that its escape velocity exceeds the speed of light.
+same	habeas corpus	The right of a prisoner to have a court decide whether the detention is lawful.	A legal action that requires a person under arrest to be brought before a judge.
+same	utilitarianism	The view that the right action is the one that brings the greatest happiness for the most people.	An ethical theory that judges acts by the total well-being they produce.
+different	kernel	A function that gives the inner product of two points in a feature space, used in support vector machines.	The core of an operating system, which manages processes, memory and devices.
+different	kernel	A small matrix of weights that is slid over an image in a convolution.	The core of an operating system, which manages processes, memory and devices.
+different	kernel	The set of vectors that a linear map sends to zero.	A function that measures the similarity of two samples in a support vector machine.
+different	transformer	A neural network architecture built on self-attention.	A device that changes the voltage of an alternating current with two coils.
+different	attention	A mechanism that weighs the parts of the input by their relevance to a query.	The cognitive ability of a person to concentrate on one thing while ignoring others.
+different	cell	The smallest living unit of an organism.	One rectangle of a table, where a row and a column meet.
+different	cell	The unit of a long short-term memory network that keeps its state.	The smallest living unit of an organism.
+different	entropy	A measure of the disorder of a thermodynamic system.	The average number of bits needed to encode messages from a source.
+different	inflation	A general rise in prices over time.	The very fast expansion of the early universe.
+different	policy	In reinforcement learning, the rule by which an agent chooses its actions.	A plan of a government to deal with a public issue.
+different	agent	A program that uses a language model to plan and to call tools.	A person who acts for another in a legal contract.
+different	agent	In reinforcement learning, the learner that acts in an environment.	A chemical substance that causes a reaction or a disease.
+different	environment	In reinforcement learning, everything the agent interacts with, which returns rewards.	The air, water and land in which people, animals and plants live.
+different	bias	The constant that is added to the weighted sum in a neuron.	A systematic prejudice against a group of people.
+different	bias	The error of a model that comes from too simple assumptions.	The voltage applied to a transistor to set its operating point.
+different	variance	The expected squared deviation of a random variable from its mean.	Official permission to depart from a building or zoning rule.
+different	tree	A connected graph without cycles, used to store sorted data.	A tall plant with a wooden trunk and branches.
+different	root	The top node of a tree data structure.	The part of a plant that takes up water from the soil.
+different	root	A value of x for which a function is zero.	The part of a plant that takes up water from the soil.
+different	stack	A data structure in which the last element added is the first removed.	A chimney that carries smoke away from a factory.
+different	heap	A tree-based structure in which each parent is larger than its children.	The area of memory from which a program allocates objects at run time.
+different	pipeline	A CPU design in which instructions are executed in overlapping stages.	A long pipe that carries oil or gas over land.
+different	bank	A financial institution that takes deposits and makes loans.	The land along the side of a river.
+different	depression	A mental disorder with lasting sadness and loss of interest.	A long and deep fall in economic activity.
+different	resolution	The number of pixels in an image.	A rule of inference that derives a clause from two clauses with complementary literals.
+different	resolution	A formal decision adopted by a parliament or assembly.	The number of pixels in an image.
+different	field	A set in which numbers can be added, multiplied and divided.	A quantity such as gravity that has a value at every point of space.
+different	ring	An algebraic structure with addition and multiplication.	A closed chain of atoms in a molecule.
+different	group	A set with an associative operation, an identity and inverses.	Several people who meet for psychotherapy together.
+different	matrix	A rectangular array of numbers.	The material between the cells of a tissue.
+different	vector	A quantity with a size and a direction.	An organism, such as a mosquito, that carries a disease from one host to another.
+different	virus	A program that copies itself into other programs.	An infectious particle that multiplies only inside living cells.
+different	port	A number that identifies a network service on a computer.	A town with a harbour where ships load and unload.
+different	protocol	A set of rules by which computers exchange data.	The written plan of a clinical trial.
+different	session	The state a web server keeps about one visitor.	A meeting of a therapist with a patient.
+different	charge	The property of a particle that makes it feel an electric force.	A formal accusation that someone has committed a crime.
+different	current	The flow of electric charge through a wire.	A steady movement of water in the ocean.
+different	resistance	The opposition of a material to electric current.	The ability of bacteria to survive an antibiotic.
+different	culture	Growing microorganisms in a dish with nutrients.	The customs, arts and beliefs of a society.
+different	expression	The process by which a gene is used to make a protein.	A combination of variables and operators that a program evaluates.
+different	translation	Making a protein from messenger RNA in the ribosome.	Converting a text from one language to another.
+different	transcription	Copying a stretch of DNA into RNA.	Writing down recorded speech as text.
+different	regression	Predicting a continuous value from input variables.	A return to an earlier stage of behaviour under stress.
+different	regression	A bug that makes a feature stop working after a change of the software.	Predicting a continuous value from input variables.
+different	normalization	Organising the tables of a database so that facts are stored only once.	Scaling the activations of a neural network to zero mean and unit variance.
+different	object	An instance of a class, with its own data and methods.	The noun that receives the action of the verb in a sentence.
+different	class	A template from which objects are created in a programming language.	A group in society with a similar economic position.
+different	class	One of the labels a classifier chooses from.	A group in society with a similar economic position.
+different	monopoly	A market with a single seller.	In magnetism, a particle with only one pole.
+different	elasticity	How strongly demand reacts to a change in price.	The ability of a material to return to its shape after it was stretched.
+different	momentum	The product of the mass and the velocity of a body.	A term in an optimiser that keeps part of the previous update.
+different	diffusion	The spreading of particles from high to low concentration.	A generative method that learns to remove noise from images.
+different	annealing	Heating and slowly cooling a metal to make it softer.	Joining two complementary strands of DNA by lowering the temperature.
+different	memory	The part of a computer that holds data while programs run.	The ability of the mind to store and recall experiences.
+different	network	A set of connected layers of artificial neurons.	Computers that are linked to exchange data.
+different	neuron	A nerve cell that sends electrical signals.	A unit that computes a weighted sum of its inputs and applies an activation function.
+different	head	One of several parallel attention computations in a transformer layer.	The first element of a linked list.
+different	token	A subword unit that a language model reads or writes.	A signed string that proves who the user of a web service is.
+different	distillation	Training a small model to imitate a large one.	Separating liquids by their boiling points.
+different	fine-tuning	Continuing to train a pretrained model on data of a specific task.	The idea that the constants of physics seem set exactly so that life is possible.
+different	reduction	A chemical reaction in which an atom gains electrons.	Turning one computational problem into another to compare their difficulty.
+different	complexity	How the running time of an algorithm grows with its input.	How difficult the sentences and words of a text are to read.
+different	precision	The share of retrieved items that are relevant.	The number of digits with which a floating-point number is stored.
+different	recall	The share of relevant items that were retrieved.	The return of a faulty product to its maker.
+different	alignment	Making a language model follow human intentions and values.	Arranging DNA sequences so that similar positions stand below each other.
+different	alignment	Finding which words in a sentence correspond to which words in its translation.	Making a language model follow human intentions and values.
+different	mean field	An approximation that replaces interactions of particles by an average effect.	A place outdoors, on average, where crops are grown.
+different	saturation	When an activation function is so flat that its gradient is almost zero.	The state of a solution that can dissolve no more of a substance.
+different	exposure	How long light falls on the sensor of a camera.	Contact of a person with a virus or a harmful substance.
+different	consideration	Something of value that each side gives in a contract.	Careful thought before a decision is made.

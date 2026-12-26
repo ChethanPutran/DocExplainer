@@ -86,8 +86,8 @@ B1 can be built at any time; D14 and D15 do not depend on the others; D16 needs 
 
 ### Knowledge that carries over ([D12](docs/design/d12-carried-knowledge.md))
 - [x] **K0** Fix ISS-0058 and ISS-0060. Done when: deleting removes learner records; beliefs follow the names when a graph is built again.
-- [ ] **K1** A labelled set of same and different concepts, and the limits measured on it. Done when: figures are in D12; wrong matches are rarer than 1 in 50.
-- [ ] **K2** `carry.py`, `SameConcept`, `carried_from`, "Not the same". Done when: one quiz answer is never counted twice; switched off, results are as today.
+- [x] **K1** A labelled set of same and different concepts, and the limits measured on it. Done when: figures are in D12; wrong matches are rarer than 1 in 50.
+- [x] **K2** `carry.py`, `SameConcept`, `carried_from`, "Not the same". Done when: one quiz answer is never counted twice; switched off, results are as today.
 - [ ] **K3** Shown in Progress and in the tutor's prompt. Done when: tried in the running app.
 
 ### Daily review ([D13](docs/design/d13-daily-review.md))

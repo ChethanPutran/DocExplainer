@@ -12,6 +12,7 @@ class Belief:
     p_known: float          # probability the learner knows it, in [0, 1]
     evidence: int = 0       # how many observations support the estimate (0 = just the prior)
     updated_at: float = 0.0
+    carried_from: str = ""  # the document this starting point comes from, while there is no evidence in the document itself
 
 
 class EvidenceKind(str, Enum):

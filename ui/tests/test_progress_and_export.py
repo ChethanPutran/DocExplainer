@@ -63,3 +63,24 @@ def test_dropping_a_supported_file_opens_it(qapp, tmp_path):
     ev2 = Event([str(tmp_path / "x.exe")])
     mw.MainWindow.dragEnterEvent(fake, ev2)
     assert not ev2.accepted
+
+
+def test_a_concept_from_another_document_is_marked_and_can_be_refused(qapp):
+    w = ProgressWindow()
+    source = {"doc_id": "d0", "title": "Attention"}
+    w.set_data({"level": "beginner", "total": 40, "known_before": 9, "concepts": [
+        {"concept_id": "a", "name": "softmax", "p_known": 0.8, "evidence": 0, "carried_from": source},
+        {"concept_id": "b", "name": "ATP", "p_known": 0.3, "evidence": 1, "carried_from": None}]}, [], [])
+    rows = {w.concepts.item(r, 0).text() for r in range(2)}
+    assert rows == {"softmax   (from \u201cAttention\u201d)", "ATP"}
+    assert "You already know 9 of the 40 concepts in this document." in w.summary.text()
+    refused, said = [], []
+    w.not_same.connect(lambda *a: refused.append(a))
+    w.said_known.connect(lambda *a: said.append(a))
+    menu = w.build_menu({"name": "softmax", "carried_from": source})
+    yes, no, _, other = menu.actions()
+    assert other.text() == "Not the same as in \u201cAttention\u201d"
+    for action in (yes, no, other):
+        action.trigger()
+    assert said == [("softmax", True), ("softmax", False)] and refused == [("softmax", "d0")]
+    assert len(w.build_menu({"name": "ATP", "carried_from": None}).actions()) == 2

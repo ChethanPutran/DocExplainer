@@ -13,7 +13,7 @@ from doc_explainer_ui.gui.utils.background import Background
 from doc_explainer_ui.config import UIConfig
 from doc_explainer_ui.gui.utils.recent_files import RecentFiles
 from doc_explainer_ui.gui.widgets.sidebar.feedback_bar import FeedbackBar
-from doc_explainer_ui.gui.widgets.sidebar.learn_panel import OVERVIEW, QUIZ, SETUP, LearnPanel
+from doc_explainer_ui.gui.widgets.sidebar.learn_panel import OVERVIEW, QUIZ, SETUP, LearnPanel, known_before
 from doc_explainer_ui.gui.widgets.sidebar.recommendations_panel import RecommendationsPanel, parse_doc_url
 from doc_explainer_ui.gui.widgets.sidebar.sidebar import Sidebar
 
@@ -50,6 +50,13 @@ def test_learner_summary_lists_strong_and_weak_concepts(panel):
         {"name": "unseen", "p_known": 0.1, "evidence": 0}])
     assert "beginner" in panel.level_label.text()
     assert "ATP" in panel.strong_label.text() and "sugar" in panel.weak_label.text() and "unseen" not in panel.weak_label.text()
+
+
+def test_what_is_known_from_other_documents_is_said_once_and_goes_away(panel):
+    panel.set_learner("beginner", [], known_before({"known_before": 9, "total": 40}))
+    assert panel.brought_label.text() == "You already know 9 of the 40 concepts in this document."
+    panel.set_learner("beginner", [], known_before({"known_before": 0, "total": 40}))
+    assert panel.brought_label.text() == ""
 
 
 def test_diagnostic_form_emits_level_and_topics(panel):

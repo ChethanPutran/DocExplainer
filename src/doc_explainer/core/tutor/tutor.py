@@ -33,6 +33,7 @@ PASSAGES = 4
 OPENING_CHARS, IN_FRONT_CHARS = 1500, 2500
 SHORT_QUESTION = 8              # words; "tell me more" says nothing about what to search for
 MAX_FOCUS = 8
+MAX_TITLE = 120                 # letters of another document's title in the prompt
 
 
 @dataclass
@@ -227,10 +228,18 @@ class TutorService:
 
     def _with_beliefs(self, user_id: str, doc_id: str, concepts: Sequence[Concept],
                       level: Optional[str] = None) -> List[FocusConcept]:
-        """Without evidence about a concept, a level the reader chose says more than our own starting point."""
+        """Without evidence about a concept, also in other documents, a level the reader chose says more than our own starting point."""
         beliefs = self.learner.beliefs(user_id, doc_id, [c.id for c in concepts])
-        return [FocusConcept(c, LEVEL_PRIORS[level] if level and not beliefs[c.id].evidence else beliefs[c.id].p_known,
-                             beliefs[c.id].evidence) for c in concepts]
+        out = []
+        for c in concepts:
+            b = beliefs[c.id]
+            shown = b.evidence or b.carried_from                # here, or in another document
+            out.append(FocusConcept(c, LEVEL_PRIORS[level] if level and not shown else b.p_known, b.evidence,
+                                    self._title(b.carried_from) if b.carried_from else ""))
+        return out
+
+    def _title(self, doc_id: str) -> str:
+        return " ".join(self.structures.load(doc_id).title.split())[:MAX_TITLE]
 
     def _retrieve(self, doc_id: str, query: str, position: int) -> List[Hit]:
         """Passages similar to the query, from what the reader has read and nothing later."""

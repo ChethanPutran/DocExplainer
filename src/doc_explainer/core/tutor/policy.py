@@ -16,6 +16,7 @@ from ..common.learner import level_for
 KNOWN = 0.70          # at or above: take it for granted
 GAP = 0.40            # below: the reader needs it explained
 
+MAX_MET = 2           # links to other documents in one answer: more would talk about the library instead of the question
 MAX_NEW_TERMS = {"beginner": 2, "intermediate": 3, "advanced": 4, "expert": 5}
 WORDS = {"beginner": (120, 200), "intermediate": (100, 170), "advanced": (80, 140), "expert": (60, 110)}
 STYLE = {
@@ -31,6 +32,7 @@ class FocusConcept:
     concept: Concept
     p_known: float
     evidence: int = 0
+    met_in: str = ""      # the title of the other document in which the reader met it
 
 
 @dataclass
@@ -46,6 +48,7 @@ class AdaptationPlan:
     style: str = ""
     gaps: List[Concept] = field(default_factory=list)      # every concept below GAP (define may be a subset)
     chosen: bool = False                          # the reader asked for this level; it is not our guess
+    met: List[tuple] = field(default_factory=list)  # (concept, title of another document in which the reader met it)
     background: str = ""                          # what the reader says about themselves
 
 
@@ -82,4 +85,5 @@ def plan_adaptation(focus: Sequence[FocusConcept], mode: str = "explain", defaul
     plan.define = [] if mode == "summarize" else plan.gaps[: plan.max_new_terms]
     plan.refresh = [f.concept for f in by_need if GAP <= f.p_known < KNOWN][:3]
     plan.assume = [f.concept for f in sorted(focus, key=lambda f: -max(f.concept.importance, 1)) if f.p_known >= KNOWN][:8]
+    plan.met = [(f.concept.name, f.met_in) for f in sorted(focus, key=lambda f: -max(f.concept.importance, 1)) if f.met_in][:MAX_MET]
     return plan
