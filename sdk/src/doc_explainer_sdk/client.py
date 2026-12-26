@@ -587,6 +587,14 @@ class DocExplainerClient(_Base):
         """Delete a collection; its papers stay."""
         self._call("delete_collection", collection_id=collection_id)
 
+    def import_references(self, text: str, collection_id: Optional[str] = None, dry_run: bool = True) -> m.ReferencesRead:
+        """The papers of a BibTeX file. ``dry_run`` (the default) only says what would happen; of papers that are there only empty fields are filled."""
+        return m.ReferencesRead.model_validate(self._call("import_references", collection_id=collection_id, text=text, dry_run=dry_run))
+
+    def export_references(self, collection_id: Optional[str] = None) -> m.ReferencesFile:
+        """All papers, or a collection, as BibTeX. A paper keeps its key for good."""
+        return m.ReferencesFile.model_validate(self._call("export_references", collection_id=collection_id))
+
     def suggest_groups(self) -> m.GroupSuggestions:
         """Where the papers that are in no collection could go. Worked out on the server, which changes nothing."""
         return m.GroupSuggestions.model_validate(self._call("suggest_groups"))
@@ -1149,6 +1157,14 @@ class AsyncDocExplainerClient(_Base):
     async def delete_collection(self, collection_id: str) -> None:
         """Delete a collection; its papers stay."""
         await self._call("delete_collection", collection_id=collection_id)
+
+    async def import_references(self, text: str, collection_id: Optional[str] = None, dry_run: bool = True) -> m.ReferencesRead:
+        """The papers of a BibTeX file. ``dry_run`` (the default) only says what would happen; of papers that are there only empty fields are filled."""
+        return m.ReferencesRead.model_validate(await self._call("import_references", collection_id=collection_id, text=text, dry_run=dry_run))
+
+    async def export_references(self, collection_id: Optional[str] = None) -> m.ReferencesFile:
+        """All papers, or a collection, as BibTeX. A paper keeps its key for good."""
+        return m.ReferencesFile.model_validate(await self._call("export_references", collection_id=collection_id))
 
     async def suggest_groups(self) -> m.GroupSuggestions:
         """Where the papers that are in no collection could go. Worked out on the server, which changes nothing."""

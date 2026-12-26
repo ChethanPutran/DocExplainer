@@ -1114,6 +1114,42 @@ class GroupSuggestions(_Response):
     title_only: int = 0                  # how many of them were compared by title only
 
 
+class ReferencesBody(_Request):
+    text: str = Field(min_length=1, max_length=5_000_000)              # a BibTeX file
+    collection_id: Optional[_Id] = None                                # put its papers there as well
+    dry_run: bool = True                                               # only say what would happen
+
+
+class ReferenceOut(_Response):
+    line: int                            # of the file
+    state: str                           # new | known (its empty fields are filled) | unreadable
+    key: str = ""
+    title: str = ""
+    authors: str = ""
+    year: int = 0
+    paper_id: str = ""
+    filled: List[str] = Field(default_factory=list)                    # of a known paper
+    problem: str = ""
+
+
+class ReferencesRead(_Response):
+    entries: List[ReferenceOut] = Field(default_factory=list)
+    saved: bool
+
+
+class IncompleteReference(_Response):
+    paper_id: str
+    key: str
+    missing: List[str]
+
+
+class ReferencesOut(_Response):
+    filename: str
+    text: str
+    count: int
+    incomplete: List[IncompleteReference] = Field(default_factory=list)      # nothing is made up for them
+
+
 class PaperList(_Response):
     papers: List[PaperOut] = Field(default_factory=list)
 

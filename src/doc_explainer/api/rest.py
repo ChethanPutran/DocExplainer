@@ -17,7 +17,7 @@ from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, Usage
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, KnownBody, LearnerOut, NotSameBody, ProgressBody,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody,
 )
-from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, LibraryChatBody, LibrarySessionCreateBody, PaperBody, PaperChanges,
+from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, ReferencesBody, ReferencesOut, ReferencesRead, LibraryChatBody, LibrarySessionCreateBody, PaperBody, PaperChanges,
                       PaperDetail, PaperGraph, PaperList, PaperOut, QueueBody, QueueOut, ReadingTimeBody, ResearchProgress, Status)
 from .schemas import (BuildModelBody, ExperimentBody, LabExperimentDetail, LabExperimentList, LabExperimentOut, LabModelList, LabModelOut,
                       LabStatus, Spec, SpecBody)
@@ -590,6 +590,15 @@ def build_rest_router() -> APIRouter:
     def research_delete_collection(collection_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
         svc.research.delete_collection(user, collection_id)
         return Response(status_code=204)
+
+    @router.post("/research/references/import", response_model=ReferencesRead, tags=["research"], summary="Papers of a BibTeX file; dry_run changes nothing")
+    def research_import_references(body: ReferencesBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.import_references(user, body)
+
+    @router.get("/research/references/export", response_model=ReferencesOut, tags=["research"], summary="All papers, or a collection, as BibTeX")
+    def research_export_references(collection_id: Optional[str] = None, user: str = Depends(current_user),
+                                   svc: DocumentApiService = Depends(get_service)):
+        return svc.research.export_references(user, collection_id)
 
     @router.get("/research/groups", response_model=GroupSuggestions, tags=["research"],
                 summary="Where papers without a collection could go; changes nothing")

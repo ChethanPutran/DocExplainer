@@ -3,8 +3,8 @@
 Purpose: a first draft of a literature review from a collection, the reader's notes and highlights, in which each statement leads to its paper; and
 references in and out as BibTeX, for Zotero and LaTeX.
 
-Status: proposed 2026-12-26, asked for by the owner. Not built. Needs the cards of [D15](d15-compare-papers.md). The BibTeX part (section 5) needs nothing and can
-be built first. Decisions for the owner are in section 8.
+Status: section 5 (references) built 2026-12-27, first and on its own as proposed; what differs is in section 10. The draft itself is not built yet. It needs the cards of
+[D15](d15-compare-papers.md). Decisions for the owner are in section 8.
 
 ## 1. What it is, and is not
 A draft to rewrite, not a finished text. The app helps with order, coverage and references; the argument is the reader's. So there are steps with the
@@ -88,3 +88,11 @@ There is no direct connection to Zotero: files are enough for a first version an
 - The whole review in one request: too long for a good answer, and one change means paying for everything again.
 - Whole papers for each section: better detail, but many times the tokens. A section that needs more can be written from [D11](d11-ask-across-documents.md)'s answers by hand.
 - Finding further papers to cite: that is what the suggestions of [D03](d03-research-design.md) are for, and only what the reader adds is cited.
+
+## 10. As built: references
+- `core/research/bibtex.py` reads and writes, `references.py` decides what is new, `core/common/latex.py` turns LaTeX into plain text and back.
+- A field is kept as it stands between its braces, `@string` names written out. Out and in again gives the same file.
+- A key of an imported entry is taken over, unless another paper has it or this paper was given one before.
+- An entry with the arXiv id of one paper and the DOI of another changes neither id.
+- Only `http` and `https` addresses reach a paper. Zotero's `file` field is written out again, never opened.
+- "Export references..." takes the selected collection if the Collections tab is in front, else all papers.

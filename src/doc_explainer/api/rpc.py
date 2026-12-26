@@ -22,7 +22,7 @@ from .schemas import (BalanceBody, IndexParams, LlmBody, LlmModelsParams, UsageP
     JobIdParams, KnowledgeParams, KnownParams, LearningPathParams, NoParams, NotSameParams, PrerequisiteParams, ProgressParams, QuizParams, RecommendParams,
     LimitParams, RegisterParams, ReviewExportParams, ReviewParams, ReviewQuestionsBody, SearchBody, SectionAtParams, SectionParams, SummarizeParams,
 )
-from .schemas import (CollectionBody, CollectionChangesParams, CollectionIdParams, DependencyIdParams, DependencyParams, PaperBody,
+from .schemas import (ReferencesBody, CollectionBody, CollectionChangesParams, CollectionIdParams, DependencyIdParams, DependencyParams, PaperBody,
                       PaperChangesParams, PaperFilterParams, PaperGraphParams, PaperIdParams, QueueBody, ReadingTimeParams)
 from .schemas import (LibraryChatBody, LibraryExportParams, LibraryNoteEditParams, LibraryNoteIdParams, LibraryNoteParams, LibraryScopeParams,
                       LibrarySessionCreateBody, LibrarySessionParams, LibrarySessionRenameParams)
@@ -146,6 +146,8 @@ METHODS: Dict[str, RpcMethod] = {
     "research.collections": RpcMethod(TimeZoneParams, lambda s, u, p: s.research.collections(u, p.time_zone)),
     "research.add_collection": RpcMethod(CollectionBody, lambda s, u, p: s.research.add_collection(u, p)),
     "research.update_collection": RpcMethod(CollectionChangesParams, lambda s, u, p: s.research.update_collection(u, p.collection_id, p)),
+    "research.import_references": RpcMethod(ReferencesBody, lambda s, u, p: s.research.import_references(u, p)),
+    "research.export_references": RpcMethod(LibraryScopeParams, lambda s, u, p: s.research.export_references(u, p.collection_id)),
     "research.groups":      RpcMethod(NoParams, lambda s, u, p: s.research.suggest_groups(u)),
     "research.delete_collection": RpcMethod(CollectionIdParams, lambda s, u, p: (s.research.delete_collection(u, p.collection_id), Ack())[1]),
     "research.progress":    RpcMethod(TimeZoneParams, lambda s, u, p: s.research.progress(u, p.time_zone)),

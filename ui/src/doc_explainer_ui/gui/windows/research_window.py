@@ -11,7 +11,7 @@ from typing import Dict, Iterable, List, Optional, Sequence
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QProgressBar,
                                QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QToolButton,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -498,6 +498,34 @@ class GroupsDialog(_Form):
         return "Tick at least one paper." if not chosen else "" if all(g["name"] for g in chosen) else "Give every new collection a name."
 
 
+class ReferencesDialog(_Form):
+    """What a BibTeX file holds, before anything of it is saved."""
+
+    def __init__(self, entries: Sequence[dict], collections: Sequence[dict], parent=None):
+        super().__init__("Import references", parent)
+        self.resize(720, 560)
+        count = {s: sum(e["state"] == s for e in entries) for s in ("new", "known", "unreadable")}
+        said = [f"{count['new']} new", f"{count['known']} already in your list"] + [f"{count['unreadable']} not readable"] * bool(count["unreadable"])
+        text = QLabel(", ".join(said) + ". For papers you have, only empty fields are filled.")
+        text.setWordWrap(True)
+        self.list = QListWidget()
+        for e in entries:
+            if e["state"] == "unreadable":
+                words, sign = f"Line {e['line']}" + (f" ({e['key']})" if e["key"] else "") + f": {e['problem']}", icon("warning", ALERT)
+            else:
+                by = ", ".join(x for x in (e["authors"][:80], str(e["year"] or "")) if x)
+                words, sign = "\n".join(x for x in (e["title"], by) if x), icon("add" if e["state"] == "new" else "check")
+            item = QListWidgetItem(sign, words, self.list)
+            item.setToolTip({"new": "New", "known": "Already in your list"}.get(e["state"], "Not readable"))
+        self.into = _combo({"": "No collection", **{c["id"]: c["name"] for c in collections}}, "")
+        self.form.addRow(text)
+        self.form.addRow(self.list)
+        self.form.addRow("Put them into", self.into)
+        save = self.buttons.button(QDialogButtonBox.StandardButton.Save)
+        save.setText("Import")
+        save.setEnabled(count["new"] + count["known"] > 0)
+
+
 class WeeklyChart(BarChart):
     """Minutes read in each of the last weeks."""
     EMPTY = "No reading time yet. It is counted while you read a paper of this list."
@@ -561,6 +589,8 @@ class ResearchWindow(QDialog):
     ask_requested = Signal(str, str)                # a collection: id, name
     compare_requested = Signal(dict)                # a collection
     collection_papers_changed = Signal(str, list)
+    import_requested = Signal(str)                  # a BibTeX file
+    export_requested = Signal(str, str)             # collection id ("" = all), the file
     groups_requested = Signal()                     # see ``show_groups``
     groups_chosen = Signal(list)                    # {collection_id ("" = new), name, paper_ids}
 
@@ -595,6 +625,11 @@ class ResearchWindow(QDialog):
         add_menu.addAction("The document in front").triggered.connect(lambda: self.add_front_document_requested.emit())
         add_menu.addAction("From the library...").triggered.connect(lambda: self.library_requested.emit())
         add_menu.addAction("By link, arXiv id or title...").triggered.connect(lambda: self._edit_paper(None))
+        add_menu.addSeparator()
+        self.import_action = add_menu.addAction("Import references (BibTeX)...")
+        self.import_action.triggered.connect(self._import)
+        self.export_button = _flat("Export references...", "All papers, or the selected collection, as BibTeX for LaTeX or Zotero", "export")
+        self.export_button.clicked.connect(self._export)
         self.add_button = QPushButton("Add papers")
         self.add_button.setMenu(add_menu)
         self.status = QLabel("")
@@ -605,6 +640,7 @@ class ResearchWindow(QDialog):
         close.clicked.connect(self.close)
         bottom = QHBoxLayout()
         bottom.addWidget(self.add_button)
+        bottom.addWidget(self.export_button)
         bottom.addWidget(self.status, 1)
         bottom.addWidget(refresh)
         bottom.addWidget(close)
@@ -922,12 +958,31 @@ class ResearchWindow(QDialog):
         self.remove.setEnabled(paper is not None)
         for b in (self.edit_collection, self.delete_collection, self.choose_papers, self.ask_collection, self.compare_collection):
             b.setEnabled(self.collection() is not None)
+        self.export_button.setEnabled(bool(self.papers))
         self.group_papers.setEnabled(bool(self.papers) and not self._grouping)
         c = self.collection()
         self.collection_order.setEnabled(c is not None and c["recommended_order"] != c["paper_ids"])
         self.queue_all.setEnabled(bool(self._unfinished()))
 
     # ------------------------------------------------------------------ user choices
+    def _import(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Import references", "", "BibTeX (*.bib *.bibtex *.txt);;All files (*.*)")
+        if path:
+            self.import_requested.emit(path)
+
+    def _export(self) -> None:
+        """The collection in front, if the reader is looking at one."""
+        c = self.collection() if self.tabs.currentIndex() == 2 else None
+        name = re.sub(r"[^\w\- ]", "", c["name"]).strip() if c else ""
+        path, _ = QFileDialog.getSaveFileName(self, f"Export the references of “{c['name']}”" if c else "Export all references", f"{name or 'references'}.bib", "BibTeX (*.bib)")
+        if path:
+            self.export_requested.emit(c["id"] if c else "", path if os.path.splitext(path)[1] else path + ".bib")
+
+    def choose_references(self, entries: List[dict]) -> Optional[str]:
+        """The collection to put them into ("" = none); None = the reader does not want them."""
+        dialog = ReferencesDialog(entries, self.collections, self)
+        return dialog.into.currentData() if dialog.exec() == QDialog.DialogCode.Accepted else None
+
     def _recommended_order(self) -> None:
         self._reorder_shown([q["paper"]["id"] for q in sorted(self._shown_queue(), key=lambda q: q["recommended_rank"])])
 

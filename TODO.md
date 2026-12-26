@@ -108,7 +108,7 @@ B1 can be built at any time; D14 and D15 do not depend on the others; D16 needs 
 - [ ] **C3** Table in the Research window. Done when: tried on 5 real papers with a live model and the owner's permission, each cell checked. (Built and tested off screen 2026-12-26; the live model is still to be tried.)
 
 ### Literature review ([D16](docs/design/d16-literature-review.md))
-- [ ] **B1** BibTeX in and out. Done when: a Zotero export goes in and out without loss; keys never change.
+- [x] **B1** BibTeX in and out. Done when: a Zotero export goes in and out without loss; keys never change. (Tested with entries written like those of Zotero and Google Scholar, 2026-12-27; not yet with a file of your own.)
 - [ ] **B2** Outline. Done when: every chosen paper is placed or named as not used.
 - [ ] **B3** Sections with sources and marks, `MarkerFilter` in `core/common`. Done when: a statement without a source is marked; edited text is never overwritten.
 - [ ] **B4** Window and export. Done when: tried on 5 real papers with a live model and the owner's permission, each statement checked.

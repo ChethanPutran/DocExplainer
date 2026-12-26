@@ -80,6 +80,8 @@ Key ideas
 - **Compare papers** (D15): `core/synthesis` keeps cells (`synthesis.db`: document, column, entries with checked quotes); a comparison names papers and columns only.
   One request reads one paper (`POST /documents/{id}/card`), for the missing columns; what the reader wrote is never overwritten. Unread and `not_stated` are two states.
   App: `managers/comparisons.py` (the queue of papers) + `windows/compare_window.py`. Change the prompt: raise `PROMPT_VERSION`.
+- **References** (D16): `core/research/references.py` + `bibtex.py`, table `bibliography` in `research.db` (key and fields as imported). A key, once given out, never
+  changes: it is in the reader's own LaTeX file. LaTeX text goes through `core/common/latex.py`.
 - **Definitions on hover** (D18): `GET .../terms?upto=`; the app keeps the terms (`WindowManager.keep_terms`, further when the reader comes further), finds them with
   `gui/utils/terms.py` and shows them with `viewers/term_hover.py`. A viewer supplies `words_at(pos, then)`. Hovering makes no request and is no evidence.
   Never install a Python event filter on the `QApplication`: it crashes when a web page is opened.

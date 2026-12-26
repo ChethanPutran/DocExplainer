@@ -135,6 +135,8 @@ OPERATIONS: Dict[str, Operation] = {
     "list_collections": Operation("research.collections", "GET", "/v1/research/collections", query=("time_zone",)),
     "add_collection": Operation("research.add_collection", "POST", "/v1/research/collections", body=("name", "description", "objective", "target_date")),
     "update_collection": Operation("research.update_collection", "PATCH", "/v1/research/collections/{collection_id}", body=("name", "description", "objective", "target_date", "paper_ids")),
+    "import_references": Operation("research.import_references", "POST", "/v1/research/references/import", body=("text", "collection_id", "dry_run")),
+    "export_references": Operation("research.export_references", "GET", "/v1/research/references/export", query=("collection_id",)),
     "suggest_groups": Operation("research.groups", "GET", "/v1/research/groups"),
     "delete_collection": Operation("research.delete_collection", "DELETE", "/v1/research/collections/{collection_id}"),
     "research_progress": Operation("research.progress", "GET", "/v1/research/progress", query=("time_zone",)),

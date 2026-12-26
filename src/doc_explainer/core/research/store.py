@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -12,6 +13,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Type, TypeVar, get_type_hints
 
+from .bibtex import Entry
 from .models import Collection, Dependency, Paper, ReadingSession
 
 _SCHEMA = """
@@ -29,6 +31,8 @@ CREATE TABLE IF NOT EXISTS collections (user_id TEXT NOT NULL, id TEXT NOT NULL,
     objective TEXT NOT NULL, target_date TEXT NOT NULL, created_at REAL NOT NULL, PRIMARY KEY (user_id, id));
 CREATE TABLE IF NOT EXISTS collection_papers (user_id TEXT NOT NULL, collection_id TEXT NOT NULL, paper_id TEXT NOT NULL,
     position INTEGER NOT NULL, PRIMARY KEY (user_id, collection_id, paper_id));
+CREATE TABLE IF NOT EXISTS bibliography (user_id TEXT NOT NULL, paper_id TEXT NOT NULL, key TEXT NOT NULL, type TEXT NOT NULL,
+    fields TEXT NOT NULL, PRIMARY KEY (user_id, paper_id), UNIQUE (user_id, key));
 CREATE TABLE IF NOT EXISTS reading_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, paper_id TEXT NOT NULL,
     started_at REAL NOT NULL, seconds REAL NOT NULL, depth TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS reading_sessions_user ON reading_sessions (user_id, paper_id);
@@ -106,6 +110,7 @@ class SqliteResearchStore:
         with self.transaction():
             self._write("DELETE FROM dependencies WHERE user_id=? AND (paper_id=? OR prerequisite_id=?)", (user_id, paper_id, paper_id))
             self._write("DELETE FROM collection_papers WHERE user_id=? AND paper_id=?", (user_id, paper_id))
+            self._write("DELETE FROM bibliography WHERE user_id=? AND paper_id=?", (user_id, paper_id))
             self._write("DELETE FROM reading_sessions WHERE user_id=? AND paper_id=?", (user_id, paper_id))
             self._write("DELETE FROM papers WHERE user_id=? AND id=?", (user_id, paper_id))
 
@@ -158,6 +163,17 @@ class SqliteResearchStore:
             for position, paper_id in enumerate(paper_ids, 1):
                 self._write("INSERT INTO collection_papers (user_id, collection_id, paper_id, position) VALUES (?,?,?,?)",
                             (user_id, collection_id, paper_id, position))
+
+    # ------------------------------------------------------------------ references
+    def bibliography(self, user_id: str) -> Dict[str, Entry]:
+        """Paper id -> its key, and its fields as they were imported (none: made from the paper)."""
+        with self._lock:
+            rows = self._db.execute("SELECT paper_id, key, type, fields FROM bibliography WHERE user_id=?", (user_id,)).fetchall()
+        return {r[0]: Entry(r[1], r[2], json.loads(r[3])) for r in rows}
+
+    def put_bibliography(self, user_id: str, paper_id: str, entry: Entry) -> None:
+        self._write("INSERT OR REPLACE INTO bibliography VALUES (?,?,?,?,?)",
+                    (user_id, paper_id, entry.key, entry.type, json.dumps(entry.fields, ensure_ascii=False)))
 
     # ------------------------------------------------------------------ reading time
     def add_session(self, user_id: str, session: ReadingSession) -> None:
