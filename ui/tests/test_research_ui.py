@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QLineEdit
 from doc_explainer_ui.gui.utils.reading_clock import ReadingClock
 from doc_explainer_ui.gui.utils.url_download import DownloadError
 from doc_explainer_ui.gui.utils.paper_suggestions import FOLLOW_UPS, PREREQUISITES
-from doc_explainer_ui.gui.windows.research_window import (CollectionDialog, GroupsDialog, PaperDialog, PickDialog, ResearchWindow, SuggestionsDialog, duration,
+from doc_explainer_ui.gui.windows.research_window import (MAP, CollectionDialog, GroupsDialog, PaperDialog, PickDialog, ResearchWindow, SuggestionsDialog, duration,
                                                           time_of)
 from test_service_actions import make_wm
 
@@ -328,7 +328,7 @@ class Service:
             return httpx.Response(200, json=self.papers["b"])
         papers = list(self.papers.values())
         return httpx.Response(200, json={"papers": {"papers": papers}, "graph": {"papers": papers, "dependencies": []}, "queue": {"items": []},
-                                         "collections": {"collections": []}, "progress": progress()}[path])
+                                         "collections": {"collections": []}, "areas": {"areas": []}, "progress": progress()}[path])
 
 
 @pytest.fixture
@@ -421,7 +421,7 @@ def test_the_suggestion_buttons_ask_for_the_selected_paper_once(qapp):
     window.papers_table.selectRow(0)
     window.suggest_after.click()
     assert asked == [(B, PREREQUISITES), (A, FOLLOW_UPS)]
-    window.tabs.setCurrentIndex(3)
+    window.tabs.setCurrentIndex(MAP + 1)
     assert window.suggest_bar.isHidden()
 
 

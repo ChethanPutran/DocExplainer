@@ -62,6 +62,7 @@ class StyleSheet:
         QPushButton:flat, QPushButton[flat="true"] {{ background: transparent; color: {t.text_primary};
                       border: 1px solid {t.border_color}; font-weight: 500; }}
         QPushButton:flat:hover, QPushButton[flat="true"]:hover {{ background-color: {t.hover}; }}
+        QPushButton[flat="true"]:disabled {{ color: {t.text_disabled}; }}
         QDialogButtonBox QPushButton, QMessageBox QPushButton {{ min-width: 72px; }}
         QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: {r}px; padding: 4px 8px; }}
         QToolButton:hover {{ background-color: {t.hover}; }}

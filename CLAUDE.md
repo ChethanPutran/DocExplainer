@@ -86,6 +86,8 @@ Key ideas
 - **Placing a paper** (D21): `core/research/placing.py` (one request for each paper), `placements` and `relations` in `research.db`. The guess, what was found and what the reader saved are three
   separate parts; the guess is never sent to the model. An earlier work must stand in the paper's reference list. Relations ("what changed") are no prerequisites: they block and order nothing.
   Areas: `research.areas` in `backend_config.yaml` until the reader changes them. Change the prompt: raise `PROMPT_VERSION`.
+  App: `managers/placements.py` + `windows/place_window.py` (nothing found is taken over without a click); the Map tab is `widgets/common/paper_map.py`, its places are worked out without Qt
+  in `utils/map_layout.py`. Tabs of the Research window are counted: `MAP` is the last one that shows papers.
 - **References** (D16): `core/research/references.py` + `bibtex.py`, table `bibliography` in `research.db` (key and fields as imported). A key, once given out, never
   changes: it is in the reader's own LaTeX file. LaTeX text goes through `core/common/latex.py`.
 - **Definitions on hover** (D18): `GET .../terms?upto=`; the app keeps the terms (`WindowManager.keep_terms`, further when the reader comes further), finds them with
