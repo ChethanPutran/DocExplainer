@@ -80,6 +80,9 @@ Key ideas
 - **Compare papers** (D15): `core/synthesis` keeps cells (`synthesis.db`: document, column, entries with checked quotes); a comparison names papers and columns only.
   One request reads one paper (`POST /documents/{id}/card`), for the missing columns; what the reader wrote is never overwritten. Unread and `not_stated` are two states.
   App: `managers/comparisons.py` (the queue of papers) + `windows/compare_window.py`. Change the prompt: raise `PROMPT_VERSION`.
+- **Literature review** (D16): `core/synthesis/review*.py`, `api/reviews.py`; a section is written from the cards of its papers, one request each. Texts hold `[[1]]` = first
+  of the section's own sources; `check()` finds sentences without a source or with a strange number, on each reading. A text that is there is never replaced: `new_text` waits
+  for the reader. Words of the reader's notes and highlights are never stored. App: `managers/review_drafts.py` (queue of requests) + `windows/review_draft_window.py`.
 - **References** (D16): `core/research/references.py` + `bibtex.py`, table `bibliography` in `research.db` (key and fields as imported). A key, once given out, never
   changes: it is in the reader's own LaTeX file. LaTeX text goes through `core/common/latex.py`.
 - **Definitions on hover** (D18): `GET .../terms?upto=`; the app keeps the terms (`WindowManager.keep_terms`, further when the reader comes further), finds them with

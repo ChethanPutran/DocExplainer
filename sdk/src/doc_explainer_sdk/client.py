@@ -472,6 +472,46 @@ class DocExplainerClient(_Base):
         """``format``: "md" or "csv"."""
         return m.ComparisonFile.model_validate(self._call("export_comparison", comparison_id=comparison_id, format=format))
 
+    def list_reviews(self) -> List[m.LiteratureReviewInfo]:
+        """Drafts of literature reviews."""
+        return [m.LiteratureReviewInfo.model_validate(r) for r in (self._call("list_reviews"))["reviews"]]
+
+    def create_review(self, name: str, paper_ids: List[str], collection_id: Optional[str] = None, question: Optional[str] = None,
+                      language: Optional[str] = None, words: Optional[int] = None) -> m.LiteratureReview:
+        return m.LiteratureReview.model_validate(self._call("create_review", name=name, paper_ids=paper_ids, collection_id=collection_id, question=question,
+                                                               language=language, words=words))
+
+    def get_literature_review(self, review_id: str) -> m.LiteratureReview:
+        return m.LiteratureReview.model_validate(self._call("get_literature_review", review_id=review_id))
+
+    def update_review(self, review_id: str, name: Optional[str] = None, paper_ids: Optional[List[str]] = None, question: Optional[str] = None,
+                      language: Optional[str] = None, words: Optional[int] = None, sections: Optional[List[Dict[str, Any]]] = None) -> m.LiteratureReview:
+        """``sections``: the whole outline in its order, each {id, title, point, papers}; a known id keeps its text."""
+        return m.LiteratureReview.model_validate(self._call("update_review", review_id=review_id, name=name, paper_ids=paper_ids, question=question,
+                                                               language=language, words=words, sections=sections))
+
+    def delete_review(self, review_id: str) -> None:
+        self._call("delete_review", review_id=review_id)
+
+    def outline_review(self, review_id: str, replace: bool = False, *, timeout: float = CARD_TIMEOUT) -> m.LiteratureReview:
+        """One request to the model. ``replace``: also if sections have a text, which is lost then."""
+        return m.LiteratureReview.model_validate(self._call("outline_review", _timeout=timeout, review_id=review_id, replace=replace))
+
+    def write_section(self, review_id: str, section_id: str, use_notes: bool = False, own: Optional[List[Dict[str, Any]]] = None, *,
+                      timeout: float = CARD_TIMEOUT) -> m.LiteratureReview:
+        """One request to the model. ``own``: highlights and notes ({doc_id, text, note, page}), used for this request and not stored. If the section has a
+        text, the new one waits in ``new_text``."""
+        return m.LiteratureReview.model_validate(self._call("write_section", _timeout=timeout, review_id=review_id, section_id=section_id, use_notes=use_notes, own=own))
+
+    def change_section(self, review_id: str, section_id: str, text: Optional[str] = None, take_new: Optional[bool] = None,
+                       seen: Optional[List[str]] = None) -> m.LiteratureReview:
+        """The reader's text, the choice between two texts, or marks that were looked at."""
+        return m.LiteratureReview.model_validate(self._call("change_section", review_id=review_id, section_id=section_id, text=text, take_new=take_new, seen=seen))
+
+    def export_review_draft(self, review_id: str, format: str = "md", name: Optional[str] = None) -> m.LiteratureReviewFile:
+        """``format``: "md" (Pandoc) or "tex". ``name``: of the files, without an ending."""
+        return m.LiteratureReviewFile.model_validate(self._call("export_review_draft", review_id=review_id, format=format, name=name))
+
     def get_section_knowledge(self, doc_id: str, section_id: int) -> m.SectionKnowledge:
         return m.SectionKnowledge.model_validate(self._call("section_knowledge", doc_id=doc_id, section_id=section_id))
 
@@ -1041,6 +1081,46 @@ class AsyncDocExplainerClient(_Base):
     async def export_comparison(self, comparison_id: str, format: str = "md") -> m.ComparisonFile:
         """``format``: "md" or "csv"."""
         return m.ComparisonFile.model_validate(await self._call("export_comparison", comparison_id=comparison_id, format=format))
+
+    async def list_reviews(self) -> List[m.LiteratureReviewInfo]:
+        """Drafts of literature reviews."""
+        return [m.LiteratureReviewInfo.model_validate(r) for r in (await self._call("list_reviews"))["reviews"]]
+
+    async def create_review(self, name: str, paper_ids: List[str], collection_id: Optional[str] = None, question: Optional[str] = None,
+                      language: Optional[str] = None, words: Optional[int] = None) -> m.LiteratureReview:
+        return m.LiteratureReview.model_validate(await self._call("create_review", name=name, paper_ids=paper_ids, collection_id=collection_id, question=question,
+                                                               language=language, words=words))
+
+    async def get_literature_review(self, review_id: str) -> m.LiteratureReview:
+        return m.LiteratureReview.model_validate(await self._call("get_literature_review", review_id=review_id))
+
+    async def update_review(self, review_id: str, name: Optional[str] = None, paper_ids: Optional[List[str]] = None, question: Optional[str] = None,
+                      language: Optional[str] = None, words: Optional[int] = None, sections: Optional[List[Dict[str, Any]]] = None) -> m.LiteratureReview:
+        """``sections``: the whole outline in its order, each {id, title, point, papers}; a known id keeps its text."""
+        return m.LiteratureReview.model_validate(await self._call("update_review", review_id=review_id, name=name, paper_ids=paper_ids, question=question,
+                                                               language=language, words=words, sections=sections))
+
+    async def delete_review(self, review_id: str) -> None:
+        await self._call("delete_review", review_id=review_id)
+
+    async def outline_review(self, review_id: str, replace: bool = False, *, timeout: float = CARD_TIMEOUT) -> m.LiteratureReview:
+        """One request to the model. ``replace``: also if sections have a text, which is lost then."""
+        return m.LiteratureReview.model_validate(await self._call("outline_review", _timeout=timeout, review_id=review_id, replace=replace))
+
+    async def write_section(self, review_id: str, section_id: str, use_notes: bool = False, own: Optional[List[Dict[str, Any]]] = None, *,
+                      timeout: float = CARD_TIMEOUT) -> m.LiteratureReview:
+        """One request to the model. ``own``: highlights and notes ({doc_id, text, note, page}), used for this request and not stored. If the section has a
+        text, the new one waits in ``new_text``."""
+        return m.LiteratureReview.model_validate(await self._call("write_section", _timeout=timeout, review_id=review_id, section_id=section_id, use_notes=use_notes, own=own))
+
+    async def change_section(self, review_id: str, section_id: str, text: Optional[str] = None, take_new: Optional[bool] = None,
+                       seen: Optional[List[str]] = None) -> m.LiteratureReview:
+        """The reader's text, the choice between two texts, or marks that were looked at."""
+        return m.LiteratureReview.model_validate(await self._call("change_section", review_id=review_id, section_id=section_id, text=text, take_new=take_new, seen=seen))
+
+    async def export_review_draft(self, review_id: str, format: str = "md", name: Optional[str] = None) -> m.LiteratureReviewFile:
+        """``format``: "md" (Pandoc) or "tex". ``name``: of the files, without an ending."""
+        return m.LiteratureReviewFile.model_validate(await self._call("export_review_draft", review_id=review_id, format=format, name=name))
 
     async def get_section_knowledge(self, doc_id: str, section_id: int) -> m.SectionKnowledge:
         return m.SectionKnowledge.model_validate(await self._call("section_knowledge", doc_id=doc_id, section_id=section_id))

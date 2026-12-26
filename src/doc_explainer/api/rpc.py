@@ -28,6 +28,8 @@ from .schemas import (LibraryChatBody, LibraryExportParams, LibraryNoteEditParam
                       LibrarySessionCreateBody, LibrarySessionParams, LibrarySessionRenameParams)
 from .schemas import BuildModelParams, ExperimentIdParams, ExperimentParams, LabModelIdParams, SpecParams
 from .schemas import (CardChangesParams, CardParams, ComparisonBody, ComparisonChangesParams, ComparisonExportParams, ComparisonIdParams)
+from .schemas import (LiteratureReviewBody, LiteratureReviewChangesParams, LiteratureReviewExportParams, LiteratureReviewIdParams, OutlineParams, SectionTextParams,
+                      WriteParams)
 from .schemas import RegionExplainParams, RegionsParams
 from .service import DocumentApiService
 
@@ -114,6 +116,15 @@ METHODS: Dict[str, RpcMethod] = {
     "comparison.update":    RpcMethod(ComparisonChangesParams, lambda s, u, p: s.synthesis.update(u, p.comparison_id, p)),
     "comparison.delete":    RpcMethod(ComparisonIdParams, lambda s, u, p: (s.synthesis.delete(u, p.comparison_id), Ack())[1]),
     "comparison.export":    RpcMethod(ComparisonExportParams, lambda s, u, p: s.synthesis.export(u, p.comparison_id, p.format)),
+    "literature.list":      RpcMethod(NoParams, lambda s, u, p: s.drafts.reviews(u)),
+    "literature.create":    RpcMethod(LiteratureReviewBody, lambda s, u, p: s.drafts.create(u, p)),
+    "literature.get":       RpcMethod(LiteratureReviewIdParams, lambda s, u, p: s.drafts.review(u, p.review_id)),
+    "literature.update":    RpcMethod(LiteratureReviewChangesParams, lambda s, u, p: s.drafts.update(u, p.review_id, p)),
+    "literature.delete":    RpcMethod(LiteratureReviewIdParams, lambda s, u, p: (s.drafts.delete(u, p.review_id), Ack())[1]),
+    "literature.outline":   RpcMethod(OutlineParams, lambda s, u, p: s.drafts.outline(u, p.review_id, p)),
+    "literature.write":     RpcMethod(WriteParams, lambda s, u, p: s.drafts.write(u, p.review_id, p.section_id, p)),
+    "literature.change_section": RpcMethod(SectionTextParams, lambda s, u, p: s.drafts.change_section(u, p.review_id, p.section_id, p)),
+    "literature.export":    RpcMethod(LiteratureReviewExportParams, lambda s, u, p: s.drafts.export(u, p.review_id, p.format, p.name)),
     "document.section_knowledge": RpcMethod(SectionParams, lambda s, u, p: s.learning.section_knowledge(u, p.doc_id, p.section_id)),
     "document.section_text": RpcMethod(SectionParams, lambda s, u, p: s.learning.section_text(u, p.doc_id, p.section_id)),
     "document.growth":      RpcMethod(DocIdParams, lambda s, u, p: s.learning.growth(u, p.doc_id)),

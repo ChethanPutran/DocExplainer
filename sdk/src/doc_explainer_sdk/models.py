@@ -864,3 +864,77 @@ class LabExperimentDetail(_Model):
     experiment: LabExperiment
     result: Dict[str, Any] = Field(default_factory=dict)
     reported: List[SpecResult] = Field(default_factory=list)
+
+
+class ReviewSource(_Model):
+    paper_id: str
+    doc_id: str = ""
+    label: str                           # "Vaswani et al. 2017"
+    kind: str                            # paper | note | highlight (these two are the reader's own; their words are not kept)
+    quote: str = ""
+    page: int = 0
+    section: str = ""
+    passage: str = ""
+
+
+class ReviewMark(_Model):
+    id: str
+    start: int
+    end: int
+    kind: str                            # no_source | number (not in the sources of the sentence)
+    detail: str = ""
+    seen: bool = False
+
+
+class ReviewSection(_Model):
+    id: str
+    title: str
+    point: str = ""
+    papers: List[str] = Field(default_factory=list)
+    text: str = ""                       # with [[1]] for the first of ``sources``
+    sources: List[ReviewSource] = Field(default_factory=list)
+    marks: List[ReviewMark] = Field(default_factory=list)
+    edited: bool = False
+    new_text: str = ""                   # written again; waits for a choice
+    new_sources: List[ReviewSource] = Field(default_factory=list)
+
+
+class ReviewPaper(_Model):
+    paper_id: str
+    title: str
+    label: str
+    doc_id: str = ""
+    state: str                           # read | unread | not_opened | deleted
+    notes: int = 0                       # in the conversations about it
+
+
+class NotUsed(_Model):
+    paper_id: str
+    reason: str = ""
+
+
+class LiteratureReviewInfo(_Model):
+    id: str
+    name: str
+    collection_id: str = ""
+    created_at: float
+    updated_at: float
+
+
+class LiteratureReview(LiteratureReviewInfo):
+    question: str = ""
+    language: str = ""
+    words: int
+    papers: List[ReviewPaper]
+    sections: List[ReviewSection]
+    not_used: List[NotUsed]
+    request_cost: Optional[float] = None
+
+
+class LiteratureReviewFile(_Model):
+    filename: str
+    text: str
+    bib_filename: str
+    bib: str
+    open_marks: int                      # sentences the reader has not looked at; they carry a remark in the file
+    incomplete: List[IncompleteReference] = Field(default_factory=list)

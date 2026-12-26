@@ -11,14 +11,13 @@ import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from ..common.markers import MarkerFilter  # noqa: F401 - used together with ``Sources``
 from ..common.ports import Embedder, Hit
 from ..common.structure import DocumentStructure, Node, NodeKind
 
 logger = logging.getLogger(__name__)
 
 MAX_PASSAGE_CHARS = 2000        # what is kept of a paragraph; enough to find it again
-_MARKER = re.compile(r"[ \t]*\[{1,2}\s*(P\s?\d+(?:\s*[,;]\s*P?\s?\d+)*)(?:,\s*page\s*\d+)?\s*\]{1,2}")
-_BEGUN = re.compile(r"[ \t]*(?:\[{1,2}\s*(?:P[^\[\]\n]{0,40}\]?)?)?$")        # the end of the text may be the start of a marker
 _STATEMENT = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
@@ -31,40 +30,6 @@ class Citation:
     sentence: str               # the part of it closest to the statement; "" = not known
     doc_id: str = ""            # of which document, when the question was put to several
     title: str = ""
-
-
-class MarkerFilter:
-    """Takes markers out of a text that arrives in pieces. ``found``: (position in the text without markers, passage number)."""
-
-    def __init__(self):
-        self._buf, self._length = "", 0
-        self.found: List[Tuple[int, int]] = []
-
-    def feed(self, piece: str) -> str:
-        self._buf += piece
-        out = self._take_markers()
-        begun = _BEGUN.search(self._buf).start()
-        out, self._buf = out + self._buf[:begun], self._buf[begun:]
-        self._length += begun
-        return out
-
-    def finish(self) -> str:
-        out = self._take_markers(last=True) + self._buf
-        self._length += len(self._buf)
-        self._buf = ""
-        return out
-
-    def _take_markers(self, last: bool = False) -> str:
-        """Release everything up to the last complete marker, without the markers."""
-        out = ""
-        while True:
-            m = _MARKER.search(self._buf)
-            if m is None or (not last and m.end() == len(self._buf) and not m.group(0).endswith("]]")):    # "[[P3]": one more may come
-                return out
-            out += self._buf[:m.start()]
-            self._length += m.start()
-            self.found += [(self._length, int(n)) for n in re.findall(r"\d+", m.group(1))]
-            self._buf = self._buf[m.end():]
 
 
 @dataclass(frozen=True)

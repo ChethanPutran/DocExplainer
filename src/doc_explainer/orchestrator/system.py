@@ -20,7 +20,7 @@ from ..core.lab import LabService, ModelStudio, SqliteLabStore
 from ..core.research import References, ResearchService, SqliteResearchStore
 from ..core.usage import UsageLedger
 from ..core.search import SqliteSearchStore
-from ..core.synthesis import CardService, SqliteSynthesisStore
+from ..core.synthesis import CardService, ReviewService, SqliteReviewStore, SqliteSynthesisStore
 from ..core.tutor import LibraryTutor, QuizService, RegionExplainer, SqliteQuizStore, SqliteRegionStore, TutorService
 from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, LearnerFollowsNames, PaperTextAdapter, StoreGraph, StructureLoader
 from .ingestion import IngestionPipeline, IngestReport
@@ -125,7 +125,9 @@ class System:
         if synthesis is None:
             from ..config.backend import SynthesisConfig
             synthesis = SynthesisConfig()
-        self.cards = CardService(SqliteSynthesisStore(d / "synthesis.db"), self.llm, PaperTextAdapter(self.structures),
+        synthesis_store = SqliteSynthesisStore(d / "synthesis.db")
+        self.drafts = ReviewService(SqliteReviewStore(synthesis_store), self.llm)
+        self.cards = CardService(synthesis_store, self.llm, PaperTextAdapter(self.structures),
                                  max_paper_chars=synthesis.max_paper_chars)
 
     # ------------------------------------------------------------------ the language model

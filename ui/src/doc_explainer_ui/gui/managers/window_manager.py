@@ -13,6 +13,7 @@ from doc_explainer_sdk import DocExplainerClient, DocExplainerError, JobCancelle
 
 from .comparisons import PaperComparisons
 from .library_chat import LibraryChat
+from .review_drafts import ReviewDrafts
 from ..windows.main_window import MainWindow
 from ..windows.about_window import AboutWindow
 from ..windows.jobs_window import JobStatusWindow
@@ -54,6 +55,7 @@ class WindowManager:
     search_window: Optional[SearchWindow] = None
     library_chat: Optional[LibraryChat] = None              # made when it is first asked for
     comparisons: Optional[PaperComparisons] = None          # the same
+    review_drafts: Optional[ReviewDrafts] = None            # the same
     _highlight_search: Optional[HighlightSearch] = None
     _going_to: tuple = ()                      # (document, conversation, message or note) a search leads to, until it is on screen
     _paper_of: Optional[Dict[str, str]] = None      # doc_id -> its paper; None = not asked for yet
@@ -292,6 +294,11 @@ class WindowManager:
         if self.comparisons is None:
             self.comparisons = PaperComparisons(self)
         self.comparisons.show(collection)
+
+    def show_review_drafts(self, collection: Optional[dict] = None) -> None:
+        if self.review_drafts is None:
+            self.review_drafts = ReviewDrafts(self)
+        self.review_drafts.show(collection)
 
     # ------------------------------------------------------------------ search everything
     def show_search(self) -> None:
@@ -535,6 +542,7 @@ class WindowManager:
             w.reorder_requested.connect(lambda ids: self._research("Changing the queue", lambda: c.reorder_queue(ids)))
             w.ask_requested.connect(lambda i, name: self.show_library_chat(i, name=name))
             w.compare_requested.connect(self.show_comparisons)
+            w.review_requested.connect(self.show_review_drafts)
             w.import_requested.connect(self.import_references)
             w.export_requested.connect(self.export_references)
             w.collection_saved.connect(lambda i, f: self._research("Saving the collection", lambda: c.update_collection(i, **f) if i else c.add_collection(**f)))
