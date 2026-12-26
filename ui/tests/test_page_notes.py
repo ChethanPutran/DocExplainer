@@ -363,7 +363,7 @@ def test_equations_in_a_tip_have_the_colour_of_the_theme(opened, qapp, monkeypat
         for name in ("light", "dark"):
             themes.set_theme(name)
             QApplication.processEvents()
-            v._note_tip(0)
+            v.note_tip(v._highlights[0])
             assert used[-1].lower() == themes.get_current_theme().text_primary.lower()
     finally:
         qapp.setStyleSheet(before)

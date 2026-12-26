@@ -41,6 +41,7 @@ class PDFViewer(Highlights, DocumentViewer):
         self._marked = set()                         # pages that show marks now
         self._selection = None                       # (page index, first word, last word)
         self._anchor = None
+        self._pointed = None                         # (page index, rects) of the highlight chosen in the list, for a while
         self._sections = []                          # contents found by the server, for a PDF that has none
     
     def _setup_ui(self):
@@ -148,6 +149,9 @@ class PDFViewer(Highlights, DocumentViewer):
                 by_page.setdefault(page, []).append((fitz.Rect(word[:4]), QColor(66, 133, 244, 90)))
         for page, first, last, strong in self._cited:
             by_page.setdefault(page, []).extend((rect, cited_colour(strong)) for rect in self._line_rects(page, first, last))
+        if self._pointed:
+            page, rects = self._pointed
+            by_page.setdefault(page, []).extend((fitz.Rect(r), cited_colour(True)) for r in rects)
         return by_page
 
     def _paint_hits(self):
@@ -546,6 +550,34 @@ class PDFViewer(Highlights, DocumentViewer):
                 return i
         return -1
 
+    def _order(self, item: dict) -> tuple:
+        """By words, so that a column is read to its end before the next one."""
+        x, y = item["rects"][0][0], (item["rects"][0][1] + item["rects"][0][3]) / 2
+        words = self._page_words(item["page"])
+        near = min(range(len(words)), key=lambda n: max(words[n][1] - y, 0, y - words[n][3]) * 4 + max(words[n][0] - x, 0, x - words[n][2]),
+                   default=0)
+        return item["page"], near, y
+
+    def notes_in_order(self) -> list:
+        shown = [h for h in self.highlights() if h["page"] < self._shown_pages()]           # not on pages that are still locked
+        return sorted(shown, key=self._order)
+
+    def go_to_highlight(self, item: dict) -> None:
+        if self.go_to_place((item["page"] + 1, item["rects"][0][1])):
+            self._pointed = (item["page"], item["rects"])
+            self._mark_cited([])
+
+    def _mark_cited(self, marks: list) -> None:
+        if marks:
+            self._pointed = None
+        super()._mark_cited(marks)
+
+    def clear_cited(self) -> None:
+        if self._pointed:
+            self._pointed = None
+            self._repaint_highlights()
+        super().clear_cited()
+
     def _to_page(self, page: int, pos) -> "fitz.Point":
         """A point of the scroll area's viewport as a point of ``page`` (which may lie outside it)."""
         label, shown = self._label(page), self._size(page)
@@ -646,7 +678,7 @@ class PDFViewer(Highlights, DocumentViewer):
             index = next((i for i in range(self.pages_layout.count()) if self._label(i) is obj), None)
             at = self._note_at(index, event.pos()) if index is not None else -1
             if at >= 0:
-                QToolTip.showText(event.globalPos(), self._note_tip(at), obj)
+                QToolTip.showText(event.globalPos(), self.note_tip(self._highlights[at]), obj)
                 return True
         if self.doc and event.type() in kinds:
             index = next((i for i in range(self.pages_layout.count()) if self._label(i) is obj), None)
@@ -697,7 +729,7 @@ class PDFViewer(Highlights, DocumentViewer):
         if self.doc:
             self.doc.close()
             self.doc = None
-        self._words, self._selection, self._hits, self._rects, self._cited = {}, None, [], [], []
+        self._words, self._selection, self._hits, self._rects, self._cited, self._pointed = {}, None, [], [], [], None
 
         self._clear_pages()
         self.current_path = ""

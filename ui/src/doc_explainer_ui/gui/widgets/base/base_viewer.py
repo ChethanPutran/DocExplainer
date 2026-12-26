@@ -45,6 +45,7 @@ class BaseDocumentViewer(BaseWidget):
     # Signal emitted when document is loaded
     document_loaded = Signal(str)  # doc_id
     moved = Signal()                # the reader scrolled
+    highlights_changed = Signal()   # or their notes
     pages_changed = Signal()        # pages were locked or unlocked, or the contents became known
     
     def __init__(self, parent=None, signals=None):
@@ -281,7 +282,8 @@ class BaseDocumentViewer(BaseWidget):
 
     def _highlight_actions(self, menu: QMenu, pos: QPoint) -> None:
         """Highlighting works without the server: it is between the reader and the file."""
-        from ..viewers.highlights import COLOURS, qcolour
+        from ..viewers.highlights import COLOURS
+        from ..viewers.notes_text import question
 
         selected = bool(self.get_selected_text().strip())
         at = self.highlight_at(pos)
@@ -301,6 +303,10 @@ class BaseDocumentViewer(BaseWidget):
             swatch.fill(QColor(COLOURS[name]))
             colours.addAction(QIcon(swatch), name.capitalize(), lambda n=name: self.highlight_selection(n))
         if at >= 0:
+            if self.can_note:
+                ask = menu.addAction("Ask about this note" if noted else "Ask about this highlight")
+                ask.setEnabled(bool(self.doc_id) and self.signals is not None)
+                ask.triggered.connect(lambda: self.signals.question_prepared.emit(str(self.doc_id), question(self.highlights()[at])))
             menu.addAction("Delete this note" if noted else "Remove this highlight", lambda: self.remove_highlight(at))
         notes = len(self.notes())
         clear = menu.addAction("Clear highlights...")

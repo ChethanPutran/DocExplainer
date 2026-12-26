@@ -19,6 +19,8 @@ class UISignals(QObject):
     image_snipped = Signal(str, object, int)        # doc_id, PNG bytes, page (a rectangle cut out to ask about)
     note_requested = Signal(str, str)               # doc_id, note text (selection saved to the notes, or a bookmark)
     
+    question_prepared = Signal(str, str)            # doc_id, words for the question box (the reader completes and sends them)
+
     # Explanation signals
     explanation_received = Signal(object, int)  # explanation, section_id
     explanation_updated = Signal(object)        # explanation_view_model

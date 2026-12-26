@@ -523,6 +523,13 @@ class ChatPanel(QWidget):
         self.picture_box.show()
         self.input.setFocus()
 
+    def prepare(self, words: str) -> None:
+        """Put words into the question box, after what is there. The reader completes and sends them."""
+        before = self.input.toPlainText().rstrip()
+        self.input.setPlainText(f"{before}\n{words}" if before else words)
+        self.input.moveCursor(self.input.textCursor().MoveOperation.End)
+        self.input.setFocus()
+
     def remove_image(self) -> None:
         self._image = None
         self.picture_box.hide()

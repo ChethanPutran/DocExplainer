@@ -18,13 +18,13 @@ from pathlib import Path
 from typing import List, Optional, Sequence
 
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QPageSize, QPdfWriter, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QColor, QCursor, QFont, QPageSize, QPdfWriter, QTextBlockFormat, QTextCharFormat, QTextCursor, QTextFormat
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QTextEdit, QToolTip
 
-from ...utils import clock
 from ..common.undo_bar import UndoBar
 from ..sidebar.math_render import note_text
 from .note_window import NoteWindow
+from .notes_text import marked, when
 from .passage import find_passage
 
 logger = logging.getLogger(__name__)
@@ -131,6 +131,7 @@ class Highlights:
             logger.warning("No highlights for this document: %s", e)
             self._store, self._highlights = None, []
             self._tell(f"The highlights and notes of this document cannot be read, so new ones will not be saved: {e}")
+        self.highlights_changed.emit()
 
     def _changed(self) -> bool:
         """Save and draw. False if it could not be saved: the reader is told, and what is on the screen stays."""
@@ -144,7 +145,20 @@ class Highlights:
                 self._tell(f"The highlights and notes of this document could not be saved: {e}\n\nThey stay on the screen, and "
                            "saving is tried again with the next change.")
         self._repaint_highlights()
+        self.highlights_changed.emit()
         return saved
+
+    # ------------------------------------------------------------------ the list in the panel on the left
+    def _order(self, item: dict) -> tuple:
+        """Sorts highlights in reading order."""
+        return (item.get("start", 0),)
+
+    def notes_in_order(self) -> list:
+        return sorted(self.highlights(), key=self._order)
+
+    def go_to_highlight(self, item: dict) -> None:
+        """Scroll to it and mark it for a while."""
+        self.show_passage(item.get("page", 0) + 1, item.get("text", ""), item.get("text", ""), lambda there: None)
 
     def _tell(self, message: str) -> None:
         """Without waiting for an answer: tabs are opened at the start, one after the other."""
@@ -231,10 +245,7 @@ class Highlights:
             return
         if not self.close_note():
             return
-        when = item.get("changed_at") or item.get("created_at")
-        moment = clock.at(when) if when and item.get("note") else None
-        title = " \u00b7 ".join(x for x in (f"Page {item['page'] + 1}" if "page" in item else "",
-                                            f"{moment.day} {moment:%b %Y, %H:%M}" if moment else "") if x)
+        title = " \u00b7 ".join(x for x in (f"Page {item['page'] + 1}" if "page" in item else "", when(item) if item.get("note") else "") if x)
         window = NoteWindow(self, item, title or "Note", self._keep_note, self._delete_note)
         self._note_window = window
         window.closed.connect(self._note_closed)
@@ -275,9 +286,9 @@ class Highlights:
                 self._highlights[index] = {**self._highlights[index], "note": item["note"]}     # so that Undo brings back all of it
             self.remove_highlight(index)
 
-    def _note_tip(self, index: int) -> str:
+    def note_tip(self, item: dict) -> str:
         """What is shown while the pointer rests on a note."""
-        text = self._highlights[index].get("note", "") if 0 <= index < len(self._highlights) else ""
+        text = item.get("note", "")
         if not text:
             return ""
         colour = self.palette().windowText().color().name()          # of the theme, as the tip itself
@@ -392,7 +403,7 @@ class TextHighlights(Highlights):
         if kind == QEvent.Type.ToolTip:
             at = self._note_at(event.pos())
             if at >= 0:
-                QToolTip.showText(event.globalPos(), self._note_tip(at), obj)
+                QToolTip.showText(event.globalPos(), self.note_tip(self._highlights[at]), obj)
                 return True
         elif kind == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
             pos, widget = event.position().toPoint(), self._text_widget()
@@ -441,13 +452,20 @@ class TextHighlights(Highlights):
             """Qt counts UTF-16 units: a letter like \U0001d465 is two."""
             return len(text[:at].encode("utf-16-le")) // 2
 
-        self._mark_cited([{"start": units(r[0]), "end": units(r[1]), "strong": bool(strong)}
+        self._show_marks([{"start": units(r[0]), "end": units(r[1]), "strong": bool(strong)}
                           for strong, r in enumerate(there[:2]) if r is not None])
+        found(True)
+
+    def go_to_highlight(self, item: dict) -> None:
+        self._show_marks([{"start": item["start"], "end": item["end"], "strong": True}])
+
+    def _show_marks(self, marks: list) -> None:
+        widget = self._text_widget()
+        self._mark_cited(marks)
         view, bar = widget.viewport().height(), widget.verticalScrollBar()
         start = QTextCursor(widget.document())
         start.setPosition(self._cited[-1]["start"])
         bar.setValue(bar.value() + widget.cursorRect(start).top() - view // 3)         # (the reader's own cursor stays)
-        found(True)
 
     def export_highlighted(self, path: str) -> None:
         document = self._text_widget().document().clone()
@@ -455,6 +473,33 @@ class TextHighlights(Highlights):
             colour = QTextCharFormat()
             colour.setBackground(QColor(COLOURS.get(item["color"], COLOURS["yellow"])))
             self._cursor_for(document, item).mergeCharFormat(colour)
+        self._append_notes(document)
         writer = QPdfWriter(path)
         writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
         document.print_(writer)
+
+    def _append_notes(self, document) -> None:
+        """Notes as numbered pages at the end, with the numbers at their places."""
+        notes = [h for h in self.notes_in_order() if h.get("note")]
+        if not notes:
+            return
+        number = QTextCharFormat()
+        number.setVerticalAlignment(QTextCharFormat.VerticalAlignment.AlignSuperScript)
+        number.setForeground(QColor("#c0392b"))
+        for n, item in sorted(enumerate(notes, 1), key=lambda x: x[1]["end"], reverse=True):       # from the end: the places before stay right
+            place = self._cursor_for(document, item)
+            place.setPosition(place.selectionEnd())
+            place.insertText(f"[{n}]", number)
+        end = QTextCursor(document)
+        end.movePosition(QTextCursor.MoveOperation.End)
+        new_page, plain, title = QTextBlockFormat(), QTextBlockFormat(), QTextCharFormat()
+        new_page.setPageBreakPolicy(QTextFormat.PageBreakFlag.PageBreak_AlwaysBefore)
+        plain.setTopMargin(10)
+        title.setFontWeight(QFont.Weight.Bold)
+        end.insertBlock(new_page, title)
+        end.insertText("Notes", title)
+        for n, item in enumerate(notes, 1):
+            end.insertBlock(plain, QTextCharFormat())
+            note = item["note"].strip().replace("\n", "\u2028")                # line breaks, not new paragraphs
+            end.insertText(f"[{n}] ", title)
+            end.insertText(f"\u201c{marked(item)}\u201d\u2028{note}", QTextCharFormat())
