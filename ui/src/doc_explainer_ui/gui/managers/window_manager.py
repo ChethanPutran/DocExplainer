@@ -14,6 +14,7 @@ from doc_explainer_sdk import DocExplainerClient, DocExplainerError, JobCancelle
 from .comparisons import PaperComparisons
 from .news import NewsDesk
 from .placements import PaperPlacement
+from .quick_pass import QuickPass
 from .library_chat import LibraryChat
 from .review_drafts import ReviewDrafts
 from ..windows.main_window import MainWindow
@@ -60,6 +61,7 @@ class WindowManager:
     comparisons: Optional[PaperComparisons] = None          # the same
     placements: Optional[PaperPlacement] = None             # the same
     news: Optional[NewsDesk] = None                         # the same
+    quick: Optional[QuickPass] = None                       # the same
     review_drafts: Optional[ReviewDrafts] = None            # the same
     _highlight_search: Optional[HighlightSearch] = None
     _going_to: tuple = ()                      # (document, conversation, message or note) a search leads to, until it is on screen
@@ -596,6 +598,7 @@ class WindowManager:
             w.compare_requested.connect(self.show_comparisons)
             w.review_requested.connect(self.show_review_drafts)
             w.place_requested.connect(self.place_paper)
+            w.quick_pass_requested.connect(self.quick_pass)
             w.areas_requested.connect(lambda: self._placing().edit_areas())
             w.import_requested.connect(self.import_references)
             w.export_requested.connect(self.export_references)
@@ -610,6 +613,11 @@ class WindowManager:
         if self.placements is None:
             self.placements = PaperPlacement(self)
         return self.placements
+
+    def quick_pass(self, papers: List[dict]) -> None:
+        if self.quick is None:
+            self.quick = QuickPass(self)
+        self.quick.start(papers)
 
     def place_paper(self, paper: dict) -> None:
         self._placing().show(paper)

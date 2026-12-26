@@ -429,6 +429,10 @@ class DocExplainerClient(_Base):
         """The concepts met up to reading position ``upto`` (default: all), with the definition and place the text has given by then."""
         return m.Terms.model_validate(self._call("terms", doc_id=doc_id, upto=upto)).terms
 
+    def glance(self, doc_id: str) -> m.Glance:
+        """Abstract, conclusion and main figure of a paper, for a quick pass. No request to the model."""
+        return m.Glance.model_validate(self._call("glance", doc_id=doc_id))
+
     def get_regions(self, doc_id: str, page: int) -> List[m.Region]:
         """The equations, figures and tables on a page (from 1) of a PDF; none for other formats."""
         return m.Regions.model_validate(self._call("regions", doc_id=doc_id, page=page)).regions
@@ -1088,6 +1092,10 @@ class AsyncDocExplainerClient(_Base):
     async def get_terms(self, doc_id: str, upto: Optional[int] = None) -> List[m.Term]:
         """The concepts met up to reading position ``upto`` (default: all), with the definition and place the text has given by then."""
         return m.Terms.model_validate(await self._call("terms", doc_id=doc_id, upto=upto)).terms
+
+    async def glance(self, doc_id: str) -> m.Glance:
+        """Abstract, conclusion and main figure of a paper, for a quick pass. No request to the model."""
+        return m.Glance.model_validate(await self._call("glance", doc_id=doc_id))
 
     async def get_regions(self, doc_id: str, page: int) -> List[m.Region]:
         """The equations, figures and tables on a page (from 1) of a PDF; none for other formats."""

@@ -220,8 +220,12 @@ class DocumentSummary:
         if doc_id not in self._cache:
             if not self.content.exists(doc_id):         # not processed yet: ask again next time
                 return ""
-            self._cache[doc_id] = self._find(self.content.load(doc_id))
+            self._cache[doc_id] = self.whole(doc_id)[:self.CHARS]
         return self._cache[doc_id]
+
+    def whole(self, doc_id: str) -> str:
+        """The same, not cut off."""
+        return self._find(self.content.load(doc_id)) if self.content.exists(doc_id) else ""
 
     def _find(self, structure: DocumentStructure) -> str:
         after_heading, first_long = False, ""
@@ -230,12 +234,12 @@ class DocumentSummary:
             if node.page_start <= 2 and self._ABSTRACT.match(text):         # further on it is a word like any other
                 rest = self._ABSTRACT.sub("", text).strip()
                 if len(rest) >= self.LONG:
-                    return rest[:self.CHARS]
+                    return rest
                 after_heading = True
             elif node.kind is NodeKind.PARAGRAPH and len(text) >= self.LONG:
                 if after_heading:
-                    return text[:self.CHARS]
-                first_long = first_long or text[:self.CHARS]
+                    return text
+                first_long = first_long or text
             if first_long and node.page_start > 2:
                 break
         return first_long
@@ -249,6 +253,9 @@ class PaperTextAdapter:
     list (what follows it is not the model)."""
     _REFERENCES = re.compile(r"^\W*(?:\d+\W+)?(?:references|bibliography)\W*$", re.I)
     _KINDS = (NodeKind.PARAGRAPH, NodeKind.TABLE, NodeKind.EQUATION, NodeKind.FIGURE)
+    _CONCLUSION = re.compile(r"^\W*(?:(?:\d+|[IVX]+)(?:\.\d+)*\W+)?(?:(?:discussions?|summary|limitations)\W+(?:and\W+)?)?(?:conclusions?|concluding remarks)\b", re.I)
+    _DISCUSSION = re.compile(r"^\W*(?:(?:\d+|[IVX]+)(?:\.\d+)*\W+)?discussion\W*$", re.I)       # some papers end with this instead
+    CONCLUSION_CHARS = 3000
 
     def __init__(self, structures: "StructureLoader"):
         self.structures = structures
@@ -271,6 +278,25 @@ class PaperTextAdapter:
             if node.kind in self._KINDS and (node.text or "").strip():
                 entries.append(node.text.strip())
         return "\n".join(entries)
+
+    def conclusion(self, doc_id: str) -> Tuple[str, int]:
+        """Its text and page; empty when no heading says so. The last such heading counts, because an introduction can have a "Summary"."""
+        nodes = self.structures.load(doc_id).nodes
+        nodes = nodes[:self._list_at(nodes)]
+        at = next((i for wanted in (self._CONCLUSION, self._DISCUSSION) for i in range(len(nodes) - 1, -1, -1)
+                   if nodes[i].kind is NodeKind.SECTION and wanted.match(nodes[i].title or "")), None)
+        if at is None:
+            return "", 0
+        parts: List[str] = []
+        for node in nodes[at + 1:]:
+            if node.kind is NodeKind.SECTION and node.depth <= nodes[at].depth:
+                break
+            if node.kind is NodeKind.PARAGRAPH and (node.text or "").strip():
+                parts.append(node.text.strip())
+        text = "\n\n".join(parts)
+        if len(text) > self.CONCLUSION_CHARS:
+            text = text[:self.CONCLUSION_CHARS].rsplit(" ", 1)[0] + "..."
+        return text, nodes[at].page_start if text else 0
 
     def passages(self, doc_id: str) -> List[Passage]:
         out: List[Passage] = []

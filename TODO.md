@@ -124,7 +124,7 @@ Approved by the owner 2026-12-27, with the proposals of the design.
 ### The bell ([D22](docs/design/d22-news.md)) and the quick pass ([D23](docs/design/d23-quick-pass.md))
 - [x] **W1** `core/news`: periods, growth, choice, summary; API and SDK. Done when: invented papers and numbers are caught; a period gets one issue.
 - [x] **W2** Getting the lists, the bell, the window, the setting. Done when: one real issue was compared with arXiv and Hugging Face; tried in the running app.
-- [ ] **Q1** `GET /documents/{id}/glance` and the page with its decisions. Done when: "Undo" restores status, depth and queue; tried in the running app.
+- [x] **Q1** `GET /documents/{id}/glance` and the page with its decisions. Done when: "Undo" restores status, depth and queue; tried in the running app.
 
 ## Smaller additions (proposed 2026-12-26)
 Asked for by the owner. The decisions at the end of each design are the owner's and come before the code. They do not depend on each other.

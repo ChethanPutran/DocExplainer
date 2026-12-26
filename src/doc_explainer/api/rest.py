@@ -17,7 +17,7 @@ from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, Usage
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, KnownBody, LearnerOut, NotSameBody, ProgressBody,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody, SummaryBody,
 )
-from .schemas import (AreaListOut, AreasBody, CompareBody, NewsBody, NewsChanges, NewsIssueOut, NewsOut, NewsSummaryBody, PlacementBody, PlacementOut)
+from .schemas import (AreaListOut, AreasBody, CompareBody, GlanceOut, NewsBody, NewsChanges, NewsIssueOut, NewsOut, NewsSummaryBody, PlacementBody, PlacementOut)
 from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, ReferencesBody, ReferencesOut, ReferencesRead, LibraryChatBody, LibrarySessionCreateBody, PaperBody, PaperChanges,
                       PaperDetail, PaperGraph, PaperList, PaperOut, QueueBody, QueueOut, ReadingTimeBody, ResearchProgress, Status)
 from .schemas import (BuildModelBody, ExperimentBody, LabExperimentDetail, LabExperimentList, LabExperimentOut, LabModelList, LabModelOut,
@@ -424,6 +424,10 @@ def build_rest_router() -> APIRouter:
     @router.get("/reviews/{review_id}/export", response_model=LiteratureReviewFile, tags=["literature reviews"], summary="With its references")
     def export_literature_review(review_id: str, format: Literal["md", "tex"] = "md", name: str = Query("", max_length=200), user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
         return svc.drafts.export(user, review_id, format, name)
+
+    @router.get("/documents/{doc_id}/glance", response_model=GlanceOut, tags=["documents"], summary="Abstract, conclusion and main figure, without the model")
+    def glance(doc_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.regions.glance(user, doc_id)
 
     @router.get("/documents/{doc_id}/regions", response_model=RegionsOut, tags=["regions"],
                 summary="The equations, figures and tables on a page of a PDF; none for other formats")
