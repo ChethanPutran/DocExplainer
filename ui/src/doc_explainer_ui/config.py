@@ -161,6 +161,13 @@ class KnowledgeConfig:
 
 
 @dataclass
+class LabConfig:
+    seeds: int = _D["lab"]["seeds"]
+    data_seed: int = _D["lab"]["data_seed"]
+    metric: str = _D["lab"]["metric"]
+
+
+@dataclass
 class SystemConfig:
     debug_mode: bool = _D["system"]["debug_mode"]
     log_level: str = _D["system"]["log_level"]
@@ -180,7 +187,7 @@ class ServerConfig:
 
 
 _SECTIONS = {"window": WindowConfig, "theme": ThemeConfig, "sidebar": SidebarConfig, "time": TimeConfig, "voice": VoiceConfig,
-             "documents": DocumentConfig, "indexing": IndexingConfig, "explanation": ExplanationConfig, "cache": CacheConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "system": SystemConfig,
+             "documents": DocumentConfig, "indexing": IndexingConfig, "explanation": ExplanationConfig, "cache": CacheConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "lab": LabConfig, "system": SystemConfig,
              "server": ServerConfig}
 
 
@@ -197,6 +204,7 @@ class UIConfig:
     cache: CacheConfig = field(default_factory=CacheConfig)
     startup: StartupConfig = field(default_factory=StartupConfig)
     knowledge: KnowledgeConfig = field(default_factory=KnowledgeConfig)
+    lab: LabConfig = field(default_factory=LabConfig)
     system: SystemConfig = field(default_factory=SystemConfig)
     server: ServerConfig = field(default_factory=ServerConfig)
 

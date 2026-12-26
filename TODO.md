@@ -53,6 +53,20 @@ Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](doc
 - [x] **U2** Links from an answer to the passage it rests on (D08). Done when: a click shows the paragraph marked and its best sentence more
   strongly, in every viewer; a marker for a passage that was not given never becomes a link; copies, voice and exports have no markers.
 
+## From a paper to a model (Modelwright)
+Asked for by the owner 2026-12-26 for vision, tabular and language models. Design: [D09](docs/design/d09-paper-to-model.md). Modelwright's
+side: `../modelwright/feature-work/paper-models-2026-12-26/01-requirements.md` (built in another session).
+- [x] **M1** Backend, API, SDK: spec with checked quotes, baseline and variant graphs with validation and repair, links, experiments through
+  Modelwright (`core/lab`, `orchestrator/modelwright.py`). Done when: scripted model and fake Modelwright tests pass over both protocols.
+- [ ] **M2** Lab panel in the app (D09 §5): the spec as a form with page links, Create in Modelwright, Open in Studio, Add my idea,
+  experiments with mean, interval and the paper's numbers. Done when: tried in the running app.
+  Built 2026-12-26 (sidebar tab "Paper to model", `ui/tests/test_lab_panel.py`, looked at rendered offscreen in the light and dark
+  themes); NOT yet tried in the running app against a real Modelwright, so still open.
+- [ ] **M3** Run against a running Modelwright (port 8100) once its A1, A2, F2 and F5 are in; check the contract, then experiments end to end.
+- [ ] **M4** Try three real papers (one vision, one tabular, one language model) with a live model, with the owner's permission; review the
+  specs and graphs, and tune the prompts.
+- [ ] **M5** Make extract and build background jobs if they outgrow a request (ISS-0053).
+
 ## Later: learn the explanation level from feedback
 Asked for by the owner; to be done after the research journey. Write a design first.
 - [ ] **L1** Record each verdict with what the answer was like: level, length, topic, kind of question, also when no concept is involved.

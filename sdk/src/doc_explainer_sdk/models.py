@@ -513,3 +513,114 @@ class GroupSuggestions(_Model):
     groups: List[SuggestedGroup] = Field(default_factory=list)
     ungrouped: List[str] = Field(default_factory=list)           # papers that fit nowhere
     title_only: int = 0                  # how many of them were compared by title only
+
+
+# ----------------------------------------------------------------------------- the lab (D09)
+class SpecSource(_Model):
+    page: Optional[int] = None
+    quote: str = ""
+    stated: bool = False                 # the quote was found in the paper
+    by_reader: bool = False              # the reader set it
+
+
+class SpecTask(_Model):
+    modality: str
+    kind: str
+
+
+class SpecPort(_Model):
+    name: str
+    description: str = ""
+    shape: str = ""
+    dtype: str = ""
+    source: SpecSource = Field(default_factory=SpecSource)
+
+
+class SpecBlock(_Model):
+    id: str
+    name: str = ""
+    kind: str = ""
+    repeat: int = 1
+    after: List[str] = Field(default_factory=list)
+    params: Dict[str, Any] = Field(default_factory=dict)
+    description: str = ""
+    source: SpecSource = Field(default_factory=SpecSource)
+
+
+class SpecFact(_Model):
+    name: str
+    value: str = ""
+    source: SpecSource = Field(default_factory=SpecSource)
+
+
+class SpecResult(_Model):
+    metric: str
+    value: str = ""
+    dataset: str = ""
+    model: str = ""
+    source: SpecSource = Field(default_factory=SpecSource)
+
+
+class Spec(_Model):
+    """The model a paper proposes, as read from it; every fact has its source."""
+    title: str = ""
+    summary: str = ""
+    task: SpecTask
+    inputs: List[SpecPort] = Field(default_factory=list)
+    outputs: List[SpecPort] = Field(default_factory=list)
+    blocks: List[SpecBlock] = Field(default_factory=list)
+    training: List[SpecFact] = Field(default_factory=list)
+    datasets: List[SpecFact] = Field(default_factory=list)
+    results: List[SpecResult] = Field(default_factory=list)
+    open_questions: List[str] = Field(default_factory=list)
+
+
+class LabAuth(_Model):
+    """Who Modelwright takes Doc Explainer for (the token in the server's environment) and what that may do."""
+    ok: bool
+    enabled: bool = False
+    project: str = ""
+    role: str = ""
+    can_build: bool = False
+    can_train: bool = False
+    message: str = ""
+
+
+class LabStatus(_Model):
+    reachable: bool
+    url: str = ""
+    message: str = ""
+    capabilities: Optional[Dict[str, Any]] = None
+    auth: Optional[LabAuth] = None
+
+
+class LabModel(_Model):
+    """A graph in Modelwright built for a paper: its own model (``baseline``) or a reader's idea (``variant``)."""
+    id: str
+    doc_id: str
+    graph_id: str
+    name: str
+    role: str
+    idea: str = ""
+    based_on: str = ""
+    valid: bool
+    problems: List[str] = Field(default_factory=list)       # left for the reader to fix in the Studio
+    changes: List[str] = Field(default_factory=list)        # what was chosen or changed, in words
+    created_at: float
+    open_url: str = ""
+
+
+class LabExperiment(_Model):
+    id: str
+    doc_id: str
+    remote_id: str
+    name: str
+    model_ids: List[str]
+    created_at: float
+    status: str = ""
+
+
+class LabExperimentDetail(_Model):
+    experiment: LabExperiment
+    result: Dict[str, Any] = Field(default_factory=dict)
+    reported: List[SpecResult] = Field(default_factory=list)

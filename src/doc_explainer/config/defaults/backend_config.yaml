@@ -32,3 +32,17 @@ logging:
   file_enabled: true
   max_file_size_mb: 10
   backup_count: 5
+
+# Modelwright, where the lab builds and trains the models of papers (D09). It is your own service: an address on another
+# computer is refused unless allow_remote is true, because the graphs carry short quotes of your papers.
+modelwright:
+  url: "http://127.0.0.1:8100/api/v1"   # its REST API; start it with MW_PORT=8100 (Doc Explainer uses 8000)
+  project: default                      # sent as X-Project-Id
+  studio_url: "http://127.0.0.1:3000/studio/models/{graph_id}"   # where a graph opens in its Studio
+  token_env: MODELWRIGHT_TOKEN          # the environment variable holding a token, when Modelwright has sign-in on
+  timeout_seconds: 60
+  allow_remote: false
+
+lab:
+  max_paper_chars: 60000                # of the paper sent with the request for its model; longer papers send the method and results first
+  repair_rounds: 3                      # times the model may fix a graph Modelwright finds problems in

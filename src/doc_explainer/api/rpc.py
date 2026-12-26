@@ -24,6 +24,7 @@ from .schemas import (BalanceBody, IndexParams, LlmBody, LlmModelsParams, UsageP
 )
 from .schemas import (CollectionBody, CollectionChangesParams, CollectionIdParams, DependencyIdParams, DependencyParams, PaperBody,
                       PaperChangesParams, PaperFilterParams, PaperGraphParams, PaperIdParams, QueueBody, ReadingTimeParams)
+from .schemas import BuildModelParams, ExperimentIdParams, ExperimentParams, LabModelIdParams, SpecParams
 from .service import DocumentApiService
 
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL = -32700, -32600, -32601, -32602, -32603
@@ -114,6 +115,16 @@ METHODS: Dict[str, RpcMethod] = {
     "research.groups":      RpcMethod(NoParams, lambda s, u, p: s.research.suggest_groups(u)),
     "research.delete_collection": RpcMethod(CollectionIdParams, lambda s, u, p: (s.research.delete_collection(u, p.collection_id), Ack())[1]),
     "research.progress":    RpcMethod(TimeZoneParams, lambda s, u, p: s.research.progress(u, p.time_zone)),
+    "lab.status":           RpcMethod(NoParams, lambda s, u, p: s.lab.status()),
+    "lab.extract_spec":     RpcMethod(DocIdParams, lambda s, u, p: s.lab.extract_spec(u, p.doc_id)),
+    "lab.spec":             RpcMethod(DocIdParams, lambda s, u, p: s.lab.spec(u, p.doc_id)),
+    "lab.update_spec":      RpcMethod(SpecParams, lambda s, u, p: s.lab.update_spec(u, p.doc_id, p.spec)),
+    "lab.build_model":      RpcMethod(BuildModelParams, lambda s, u, p: s.lab.build_model(u, p.doc_id, p)),
+    "lab.models":           RpcMethod(DocIdParams, lambda s, u, p: s.lab.models(u, p.doc_id)),
+    "lab.remove_model":     RpcMethod(LabModelIdParams, lambda s, u, p: (s.lab.remove_model(u, p.doc_id, p.model_id), Ack())[1]),
+    "lab.start_experiment": RpcMethod(ExperimentParams, lambda s, u, p: s.lab.start_experiment(u, p.doc_id, p)),
+    "lab.experiments":      RpcMethod(DocIdParams, lambda s, u, p: s.lab.experiments(u, p.doc_id)),
+    "lab.experiment":       RpcMethod(ExperimentIdParams, lambda s, u, p: s.lab.experiment(u, p.doc_id, p.experiment_id)),
 }
 
 

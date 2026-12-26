@@ -876,3 +876,161 @@ class QueueOut(_Response):
 
 class CollectionList(_Response):
     collections: List[CollectionOut] = Field(default_factory=list)
+
+
+# ----------------------------------------------------------------------------- the lab (D09)
+class SpecSource(_Response):
+    page: Optional[int] = None
+    quote: str = ""
+    stated: bool = False                                               # the quote was found in the paper
+    by_reader: bool = False                                            # the reader set it
+
+
+class SpecTask(_Response):
+    modality: str
+    kind: str
+
+
+class SpecPort(_Response):
+    name: str
+    description: str
+    shape: str
+    dtype: str
+    source: SpecSource
+
+
+class SpecBlock(_Response):
+    id: str
+    name: str
+    kind: str
+    repeat: int
+    after: List[str]
+    params: Dict[str, Any]
+    description: str
+    source: SpecSource
+
+
+class SpecFact(_Response):
+    name: str
+    value: str
+    source: SpecSource
+
+
+class SpecResult(_Response):
+    metric: str
+    value: str
+    dataset: str
+    model: str
+    source: SpecSource
+
+
+class Spec(_Response):
+    title: str
+    summary: str
+    task: SpecTask
+    inputs: List[SpecPort]
+    outputs: List[SpecPort]
+    blocks: List[SpecBlock]
+    training: List[SpecFact]
+    datasets: List[SpecFact]
+    results: List[SpecResult]
+    open_questions: List[str]
+
+
+class SpecBody(_Request):
+    spec: Dict[str, Any]                                               # the whole spec as the reader corrected it
+
+
+class SpecParams(SpecBody, DocIdParams):
+    pass
+
+
+class BuildModelBody(_Request):
+    role: Literal["baseline", "variant"]
+    idea: Optional[str] = Field(default=None, max_length=2000)         # a variant: what to try
+    based_on: Optional[str] = Field(default=None, max_length=64)       # a variant: the model it changes
+    name: Optional[str] = Field(default=None, max_length=100)
+
+
+class BuildModelParams(BuildModelBody, DocIdParams):
+    pass
+
+
+class LabModelIdParams(DocIdParams):
+    model_id: str = Field(min_length=1, max_length=64)
+
+
+class ExperimentBody(_Request):
+    model_ids: List[Annotated[str, Field(min_length=1, max_length=64)]] = Field(min_length=2, max_length=5)
+    dataset: str = Field(min_length=1, max_length=500)                 # as Modelwright names it (a dataset id or a path it may read)
+    seeds: List[int] = Field(min_length=1, max_length=20)
+    data_seed: int = Field(ge=0)                                       # the same validation split for every run
+    metric: str = Field(min_length=1, max_length=80)
+    settings: Dict[str, Any] = Field(default_factory=dict)             # training settings of Modelwright, the same for every model
+    name: Optional[str] = Field(default=None, max_length=120)
+
+
+class ExperimentParams(ExperimentBody, DocIdParams):
+    pass
+
+
+class ExperimentIdParams(DocIdParams):
+    experiment_id: str = Field(min_length=1, max_length=64)
+
+
+class LabAuth(_Response):
+    """Who Modelwright takes Doc Explainer for (the token in the server's environment) and what that may do."""
+    ok: bool
+    enabled: bool = False
+    project: str = ""
+    role: str = ""
+    can_build: bool = False
+    can_train: bool = False
+    message: str = ""
+
+
+class LabStatus(_Response):
+    reachable: bool
+    url: str
+    message: str
+    capabilities: Optional[Dict[str, Any]] = None
+    auth: Optional[LabAuth] = None
+
+
+class LabModelOut(_Response):
+    id: str
+    doc_id: str
+    graph_id: str
+    name: str
+    role: str
+    idea: str
+    based_on: str
+    valid: bool
+    problems: List[str]
+    changes: List[str]
+    created_at: float
+    open_url: str
+
+
+class LabModelList(_Response):
+    models: List[LabModelOut]
+
+
+class LabExperimentOut(_Response):
+    id: str
+    doc_id: str
+    remote_id: str
+    name: str
+    model_ids: List[str]
+    created_at: float
+    status: str
+
+
+class LabExperimentList(_Response):
+    experiments: List[LabExperimentOut]
+
+
+class LabExperimentDetail(_Response):
+    experiment: LabExperimentOut
+    result: Dict[str, Any]                                             # Modelwright's result, as it gives it
+    reported: List[SpecResult]                                         # what the paper reports

@@ -1001,9 +1001,95 @@ class WindowManager:
         sidebar.learn_panel.set_document(d)
         sidebar.recommendations_panel.clear()
         sidebar.recommendations_panel.set_document(d)
+        sidebar.lab_panel.set_document(d)
+        if d in self._registered and sidebar.tab_widget.currentWidget() is sidebar.lab_panel:
+            self.refresh_lab(d)
         if d in self._registered:
             self.refresh_learning(d)
             self.load_sessions(d)
+
+    # ------------------------------------------------------------------ from the paper to a model in Modelwright (D09)
+    def _lab(self):
+        return self.main_window.sidebar.lab_panel
+
+    def _lab_call(self, doc_id: str, label: str, call, then=None, reload: bool = True) -> None:
+        """One lab request on a worker thread; the panel says what is under way, and afterwards shows everything again
+        (a build adds a model, a removal takes one away). A result for a document that is no longer shown is dropped."""
+        d, panel = str(doc_id), self._lab()
+        panel.set_busy(label + "...")
+        panel.show_error("")
+
+        def work(emit, cancel):
+            result = call()
+            return result, (self._lab_state(d) if reload else None)
+
+        def done(outcome):
+            result, state = outcome
+            if panel.doc_id != d:
+                return
+            panel.set_busy("")
+            if state is not None:
+                panel.set_data(*state)
+            if then:
+                then(result)
+
+        def failed(e):
+            self._notify_error(label, e)
+            if panel.doc_id == d:
+                panel.set_busy("")
+                panel.show_error(f"{label} failed: {getattr(e, 'message', None) or e}")
+
+        self._bg.run(work, on_done=done, on_error=failed)
+
+    def _lab_state(self, d: str):
+        """The paper's spec (None before it is read), its models and its comparisons, as plain dicts."""
+        try:
+            spec = self.client.get_spec(d).model_dump(mode="json")
+        except DocExplainerError as e:
+            if e.code != "spec_not_found":               # a missing document is a real failure
+                raise
+            spec = None
+        return (spec, [m.model_dump(mode="json") for m in self.client.lab_models(d)],
+                [e.model_dump(mode="json") for e in self.client.lab_experiments(d)])
+
+    def refresh_lab(self, doc_id: str, ask_modelwright: bool = False) -> None:
+        """Fill the Paper to model tab. Modelwright is asked once per run of the app (and again on Refresh): it may be off."""
+        d, panel = str(doc_id), self._lab()
+        lab = self.config.lab
+        if not getattr(self, "_lab_defaults_set", False):
+            panel.set_defaults(lab.seeds, lab.data_seed, lab.metric)
+            self._lab_defaults_set = True
+        panel.set_document(d)
+        ask = ask_modelwright or getattr(self, "_lab_status", None) is None
+        self._lab_call(d, "Loading the paper's models",
+                       lambda: self.client.lab_status().model_dump(mode="json") if ask else self._lab_status,
+                       then=lambda status: (setattr(self, "_lab_status", status), panel.set_status(status)))
+
+    def read_paper(self, doc_id: str) -> None:
+        self._lab_call(doc_id, "Reading the paper (one model call, up to a few minutes)", lambda: self.client.extract_spec(str(doc_id)))
+
+    def save_spec(self, doc_id: str, spec: dict) -> None:
+        self._lab_call(doc_id, "Saving your changes", lambda: self.client.update_spec(str(doc_id), spec))
+
+    def build_lab_model(self, doc_id: str, role: str, idea: str = "", based_on: str = "") -> None:
+        label = ("Building the paper's model in Modelwright" if role == "baseline" else "Building your idea in Modelwright")
+        self._lab_call(doc_id, label + " (a few model calls)",
+                       lambda: self.client.build_model(str(doc_id), role=role, idea=idea or None, based_on=based_on or None),
+                       then=lambda model: role == "variant" and self._lab().idea_built())
+
+    def remove_lab_model(self, doc_id: str, model_id: str) -> None:
+        self._lab_call(doc_id, "Removing the model", lambda: self.client.remove_lab_model(str(doc_id), model_id))
+
+    def start_lab_experiment(self, doc_id: str, body: dict) -> None:
+        self._lab_call(doc_id, "Starting the comparison in Modelwright",
+                       lambda: self.client.start_experiment(str(doc_id), body["model_ids"], dataset=body["dataset"], seeds=body["seeds"],
+                                                            data_seed=body["data_seed"], metric=body["metric"]),
+                       then=lambda exp: self.open_lab_experiment(str(doc_id), exp.id))
+
+    def open_lab_experiment(self, doc_id: str, experiment_id: str) -> None:
+        self._lab_call(doc_id, "Asking Modelwright for the result",
+                       lambda: self.client.lab_experiment(str(doc_id), experiment_id).model_dump(mode="json"),
+                       then=self._lab().set_detail, reload=False)
 
     def refresh_learning(self, doc_id: str) -> None:
         """Knowledge-build status, the learner's level and what to review."""

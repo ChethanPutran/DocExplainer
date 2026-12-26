@@ -132,6 +132,26 @@ def test_a_locked_page_is_returned_to_once_it_is_open_again(start, files, pump):
     assert pump(lambda: viewer.resume_at is None) and viewer.current_page == 3
 
 
+@pytest.mark.parametrize("outcome", ["on_error", "on_cancelled"])
+def test_a_locked_page_is_returned_to_when_processing_fails_and_reading_on_is_remembered(start, files, pump, outcome):
+    """The service down (or the job cancelled) unlocks every page; the reader must still land where they were, and what they read
+    afterwards must be what is saved, not the old place for ever (ISS-0055)."""
+    start.config.indexing.mode = "interactive"
+    first = start()
+    first.main_window.open_document(str(files / "book.pdf"))
+    first.recents.set_open([(str(files / "book.pdf"), (3, 200.0))], str(files / "book.pdf"))
+    second = start()
+    viewer = second.main_window.tabs.widget(0)
+    pump(lambda: False, timeout=0.2)
+    assert viewer.resume_at == (3, 200.0)
+    callback = second.registered[str(files / "book.pdf")][outcome]
+    callback("Cannot reach the service") if outcome == "on_error" else callback()
+    assert pump(lambda: viewer.resume_at is None) and viewer.current_page == 3
+    viewer.go_to_page(6)
+    second.main_window.remember_tabs()
+    assert second.recents.open_tabs()[0][0][1][0] == 6
+
+
 def test_the_setting_turns_it_off_and_a_file_on_the_command_line_is_opened(start, files):
     first = start(str(files / "book.pdf"))
     assert names(first) == ["book.pdf"]

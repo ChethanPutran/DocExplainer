@@ -28,6 +28,7 @@ def build_system(settings: ApiSettings):
     """The real system, from the server's own config. Heavy: loads the embedding model on first use."""
     from doc_explainer.config.logger import setup_logging
     from doc_explainer.orchestrator import SystemConfig, build_system as _build
+    from doc_explainer.orchestrator.modelwright import HttpModelStudio
 
     if not (settings.llm_config_path and settings.backend_config_path):
         try:  # first run: create the (commented) override files in ~/.doc_explainer/config
@@ -51,4 +52,5 @@ def build_system(settings: ApiSettings):
         data_dir=settings.data_dir / "system", llm_provider=llm.provider, llm_model=llm.resolved_model,
         llm_kwargs=llm_kwargs(llm), llm_vision_model=llm.resolved_vision_model,
         embedding_model=backend.embeddings.model, embedding_check_for_updates=backend.embeddings.check_for_updates,
-        knowledge_enabled=backend.knowledge_graph.enabled))
+        knowledge_enabled=backend.knowledge_graph.enabled, lab=backend.lab),
+        studio=HttpModelStudio.from_config(backend.modelwright))

@@ -29,6 +29,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 from pydantic import BaseModel
 
 from doc_explainer.core.chat import ChatError
+from doc_explainer.core.lab import LabError
 from doc_explainer.core.research import ResearchError
 from doc_explainer.core.common.ports import LLMError
 from doc_explainer.core.usage import Charge, charged_to, within
@@ -39,6 +40,7 @@ from .errors import ServiceError
 from .jobs import CANCELLED, FAILED, PAUSED, QUEUED, RUNNING, SUCCEEDED, JobStore, now
 from .learning import LearningApi
 from .llm_settings import LlmSettings
+from .lab import LabApi
 from .research import ResearchApi
 from .time_zone import zone_of
 from .usage import UsageApi
@@ -150,6 +152,7 @@ class DocumentApiService:
         self._control: Dict[str, str] = {}     # job id -> "pause" | "cancel", read by the running job between steps
         self.learning = LearningApi(system, self._owned)
         self.research = ResearchApi(system, self._owned, self._guard)
+        self.lab = LabApi(system, self._owned, self._guard)
         self.llm = LlmSettings(system, settings.llm_config_path)
         self.usage = UsageApi(system, self._registry.list, self.llm)
 
@@ -169,7 +172,7 @@ class DocumentApiService:
     def _translate(e: BaseException) -> ServiceError:
         if isinstance(e, ServiceError):
             return e
-        if isinstance(e, (ChatError, ResearchError)):
+        if isinstance(e, (ChatError, ResearchError, LabError)):
             return ServiceError(e.code, str(e))
         if isinstance(e, UnsupportedFormat):
             return ServiceError("unsupported_file_type", str(e))

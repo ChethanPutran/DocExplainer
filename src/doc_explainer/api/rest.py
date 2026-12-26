@@ -19,6 +19,8 @@ from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, Usage
 )
 from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, PaperBody, PaperChanges,
                       PaperDetail, PaperGraph, PaperList, PaperOut, QueueBody, QueueOut, ReadingTimeBody, ResearchProgress, Status)
+from .schemas import (BuildModelBody, ExperimentBody, LabExperimentDetail, LabExperimentList, LabExperimentOut, LabModelList, LabModelOut,
+                      LabStatus, Spec, SpecBody)
 from .service import DocumentApiService
 
 _USER_RE = re.compile(r"^[A-Za-z0-9_.@-]{1,64}$")
@@ -313,6 +315,50 @@ def build_rest_router() -> APIRouter:
                  summary="The reader finished a section")
     def progress(doc_id: str, body: ProgressBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
         return svc.learning.progress(user, doc_id, body.section_id)
+
+    # ------------------------------------------------------------------ the lab: from a paper to a model in Modelwright (D09)
+    @router.get("/lab/status", response_model=LabStatus, tags=["lab"], summary="Whether Modelwright answers and what it can do")
+    def lab_status(user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.lab.status()
+
+    @router.post("/documents/{doc_id}/lab/spec", response_model=Spec, tags=["lab"], summary="Read the paper's model into a spec (a model call)")
+    def lab_extract_spec(doc_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.lab.extract_spec(user, doc_id)
+
+    @router.get("/documents/{doc_id}/lab/spec", response_model=Spec, tags=["lab"])
+    def lab_spec(doc_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.lab.spec(user, doc_id)
+
+    @router.put("/documents/{doc_id}/lab/spec", response_model=Spec, tags=["lab"], summary="Save the reader's corrections of the spec")
+    def lab_update_spec(doc_id: str, body: SpecBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.lab.update_spec(user, doc_id, body.spec)
+
+    @router.post("/documents/{doc_id}/lab/models", response_model=LabModelOut, status_code=201, tags=["lab"],
+                 summary="Build the paper's model, or a variant with an idea, in Modelwright")
+    def lab_build_model(doc_id: str, body: BuildModelBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.lab.build_model(user, doc_id, body)
+
+    @router.get("/documents/{doc_id}/lab/models", response_model=LabModelList, tags=["lab"])
+    def lab_models(doc_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.lab.models(user, doc_id)
+
+    @router.delete("/documents/{doc_id}/lab/models/{model_id}", status_code=204, tags=["lab"], summary="Forget a model (it stays in Modelwright)")
+    def lab_remove_model(doc_id: str, model_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        svc.lab.remove_model(user, doc_id, model_id)
+        return Response(status_code=204)
+
+    @router.post("/documents/{doc_id}/lab/experiments", response_model=LabExperimentOut, status_code=201, tags=["lab"],
+                 summary="Train the models over several seeds in Modelwright and compare them")
+    def lab_start_experiment(doc_id: str, body: ExperimentBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.lab.start_experiment(user, doc_id, body)
+
+    @router.get("/documents/{doc_id}/lab/experiments", response_model=LabExperimentList, tags=["lab"])
+    def lab_experiments(doc_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.lab.experiments(user, doc_id)
+
+    @router.get("/documents/{doc_id}/lab/experiments/{experiment_id}", response_model=LabExperimentDetail, tags=["lab"])
+    def lab_experiment(doc_id: str, experiment_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.lab.experiment(user, doc_id, experiment_id)
 
     # ------------------------------------------------------------------ research journey
     @router.get("/research/papers", response_model=PaperList, tags=["research"])

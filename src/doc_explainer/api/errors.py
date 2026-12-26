@@ -33,6 +33,12 @@ ERRORS = {
     "dependency_not_found":   ErrorSpec(404, -32019),
     "dependency_cycle":       ErrorSpec(409, -32020),
     "paper_exists":           ErrorSpec(409, -32021),
+    "lab_unavailable":        ErrorSpec(503, -32022),
+    "lab_unsupported":        ErrorSpec(501, -32023),
+    "lab_failed":             ErrorSpec(502, -32024),
+    "spec_not_found":         ErrorSpec(404, -32025),
+    "lab_model_not_found":    ErrorSpec(404, -32026),
+    "lab_experiment_not_found": ErrorSpec(404, -32027),
 }
 
 
