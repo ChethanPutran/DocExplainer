@@ -2,7 +2,7 @@
 
 Purpose: know within minutes where a new paper belongs, what in it is new and which earlier paper it changes; see all placed papers on one map.
 
-Status: approved by the owner 2026-12-27 with the proposals of section 9; not built yet. The reader guesses first, with a way to skip.
+Status: approved by the owner 2026-12-27 with the proposals of section 9. Built: J1 and J2 (service, API, SDK), tried with seven real papers. J3 and J4 (app) are next.
 
 ## 1. What exists, what is missing
 | Today | Limit |
@@ -69,6 +69,7 @@ A paper that was never opened can be placed by the reader alone. Comparing needs
 |---|---|---|
 | Areas, kind, relation | In the list that was given | Dropped |
 | Quotes | `common/quotes.py`, as in cards | `unconfirmed`, no link |
+| Earlier work that is a benchmark or dataset (by its title) | Only if this paper is one too, a survey or an analysis | Dropped: it was used, not changed |
 | Title of an earlier work | Occurs in the paper's reference list (letters and digits only) | Dropped: it may be invented |
 | What is new | Does not contain a name the model listed as invented by the paper | Shown with the note "uses the paper's own name" |
 | Equation | Its sentence is found | Shown as "compare with the page"; the LaTeX itself cannot be checked |
@@ -135,6 +136,10 @@ One tab with a switch between two views of the same papers. A filter for one col
 1. "Theory or analysis" and "survey" are added to the kinds of contribution, because such papers fit nowhere else. *Yes.*
 2. Up to three areas for a paper, one of them the main area, which gives its row on the map. *Yes.*
 3. The live test costs about ten requests with whole papers: five for C3 and five here. *Allowed, within 300 calls for the whole session; C3 goes first.*
+
+**Result of the live test (2026-12-27):** HiPPO, LSSL, S4, S4D, S5, Mamba and Mamba-2, 14 requests in three rounds, 5 to 23 seconds each. The chain
+HiPPO → LSSL → S4 → S4D and S5 → Mamba → Mamba-2 came out by itself, each step linked to the reader's paper; nearly all quotes were found. "What is new" was written for specialists at
+first; a sentence of another paper as an example of the style helped. The kind is the weakest part: the model likes "new architecture". That is what the reader's own judgement is for.
 
 ## 10. Choices not taken
 - New columns of the card instead of a placement: a card has one text for each cell and no guess, areas or links. Placing also needs the reference list.

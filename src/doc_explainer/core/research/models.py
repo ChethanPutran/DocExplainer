@@ -107,6 +107,27 @@ class ReadingSession:
     depth: Depth = Depth.NORMAL
 
 
+@dataclass
+class Area:
+    """A part of the field, as the reader divides it."""
+    id: str
+    name: str
+    question: str = ""
+    search: str = ""                # words for the arXiv search (D22); empty = its growth is not followed
+
+
+@dataclass
+class Relation:
+    """What a paper changed about an earlier one. Not a prerequisite: it blocks nothing and orders nothing."""
+    paper_id: str
+    earlier_id: str
+    relation: str                   # one of ``placing.RELATIONS``
+    change: str = ""
+    quote: str = ""
+    page: int = 0
+    source: str = "user"            # user | ai
+
+
 class ResearchError(ValueError):
     """Something the reader should be told, with a stable ``code``."""
 

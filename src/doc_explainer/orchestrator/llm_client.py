@@ -71,6 +71,7 @@ class LLMJsonClient:
         ``vision`` answers requests that carry a picture (None: ``llm`` does that too)."""
         # one generic template for every task: the task is described in the text, so a single wrapper can be shared
         llm.set_prompt_template(PromptTemplate.from_template(_TEMPLATE), json_output=True)
+        llm.set_parser(_FormulaJson())
         if vision is not None:
             vision._limiter = getattr(llm, "_limiter", None) or vision._limiter     # one account, one rate limit
         with self._lock:

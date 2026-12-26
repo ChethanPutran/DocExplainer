@@ -57,3 +57,17 @@ lab:
 
 synthesis:
   max_paper_chars: 60000                # of a paper sent with the request for its card; longer papers send the method, results and limitations first
+
+research:
+  max_paper_chars: 60000                # of a paper sent with the request that places it; longer papers send introduction, related work and method first
+  max_reference_chars: 30000            # of its reference list, sent with it
+  # Areas of the field, until the reader changes them in the app. search: words for counting new papers on arXiv (the bell)
+  areas:
+    - {id: architectures, name: Architectures, question: "How is information represented and computed?", search: '"state space model" OR "attention mechanism" OR "mixture of experts" OR "linear attention"'}
+    - {id: training, name: Learning and training, question: "How do models acquire knowledge and skills?", search: '"self-supervised" OR "pre-training" OR "contrastive learning" OR "curriculum learning"'}
+    - {id: reasoning, name: Post-training and reasoning, question: "How do pretrained models become useful, aligned and able to reason?", search: '"chain-of-thought" OR "RLHF" OR "preference optimization" OR "GRPO" OR "reasoning models"'}
+    - {id: generative, name: Generative modelling, question: "How is new data generated?", search: '"diffusion model" OR "flow matching" OR "autoregressive generation"'}
+    - {id: multimodal, name: Multimodal AI, question: "How are vision, language, sound and video understood together?", search: '"vision-language" OR "multimodal large language"'}
+    - {id: physical, name: Physical AI, question: "How do models perceive, predict and act in the physical world?", search: '"world model" OR "vision-language-action" OR "robot learning" OR "visual SLAM"'}
+    - {id: systems, name: Inference and systems, question: "How do models become fast and cheap to run?", search: '"KV cache" OR "speculative decoding" OR "LLM inference" OR "quantization"'}
+    - {id: evaluation, name: Evaluation and reliability, question: "How do we know that a model works?", search: '"benchmark" AND ("large language model" OR "interpretability" OR "robustness")'}

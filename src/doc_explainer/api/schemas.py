@@ -1008,6 +1008,63 @@ class PaperIdParams(_Request):
     paper_id: _Id
 
 
+class AreaBody(_Request):
+    id: str = Field(default="", max_length=64)                         # empty = a new one
+    name: str = Field(min_length=1, max_length=200)
+    question: str = Field(default="", max_length=1000)
+    search: str = Field(default="", max_length=500)
+
+
+class AreasBody(_Request):
+    areas: List[AreaBody] = Field(min_length=1, max_length=30)
+    moved: Dict[_Id, _Id] = Field(default_factory=dict)                # an area taken away -> the one its papers get
+
+
+class GuessedRelationBody(_Request):
+    earlier_id: _Id
+    relation: str = Field(max_length=20)
+    change: str = Field(default="", max_length=120)
+
+
+class GuessBody(_Request):
+    areas: List[_Id] = Field(default_factory=list, max_length=3)
+    kind: str = Field(default="", max_length=40)
+    idea: str = Field(default="", max_length=5000)
+    earlier: List[GuessedRelationBody] = Field(default_factory=list, max_length=20)
+
+
+class CompareBody(_Request):
+    guess: Optional[GuessBody] = None
+    skip: bool = False                                                 # go on without a guess
+    again: bool = False                                                # read the paper once more
+
+
+class CompareParams(CompareBody, PaperIdParams):
+    pass
+
+
+class RelationBody(_Request):
+    earlier_id: str = Field(default="", max_length=64)                 # a paper of the reader; or ``title``: it is added to the list
+    title: str = Field(default="", max_length=500)
+    relation: str = Field(max_length=20)
+    change: str = Field(default="", max_length=120)
+    quote: str = Field(default="", max_length=1000)
+    page: int = Field(default=0, ge=0, le=100000)
+    source: str = Field(default="user", pattern="^(user|ai)$")
+
+
+class PlacementBody(_Request):
+    areas: List[_Id] = Field(default_factory=list, max_length=3)
+    kind: str = Field(default="", max_length=40)
+    idea: str = Field(default="", max_length=5000)
+    equation: str = Field(default="", max_length=2000)
+    relations: List[RelationBody] = Field(default_factory=list, max_length=50)      # all of them: those of before are replaced
+
+
+class PlacementParams(PlacementBody, PaperIdParams):
+    pass
+
+
 class PaperChangesParams(PaperChanges, PaperIdParams):
     pass
 
@@ -1071,6 +1128,102 @@ class PaperOut(_Response):
     estimate_is_rough: bool = False      # the length is a guess
     spent_minutes: float = 0.0
     collections: List[str] = Field(default_factory=list)
+    areas: List[str] = Field(default_factory=list)               # where the reader placed it, the main area first
+    contribution: str = ""               # the kind of contribution, as the reader placed it
+    placed: bool = False
+
+
+class AreaOut(_Response):
+    id: str
+    name: str
+    question: str = ""
+    search: str = ""                     # words for counting new papers on arXiv; empty = not followed
+
+
+class AreaListOut(_Response):
+    areas: List[AreaOut] = Field(default_factory=list)
+
+
+class PaperRelationOut(_Response):
+    """What a paper changed about an earlier one. It blocks nothing."""
+    paper_id: str
+    earlier_id: str
+    relation: str                        # improves | replaces | combines | applies | analyses
+    change: str = ""
+    quote: str = ""
+    page: int = 0
+    source: str = "user"                 # user | ai
+
+
+class GuessedRelation(_Response):
+    paper_id: str
+    relation: str
+    change: str = ""
+
+
+class PlacementGuess(_Response):
+    areas: List[str] = Field(default_factory=list)
+    kind: str = ""
+    idea: str = ""
+    earlier: List[GuessedRelation] = Field(default_factory=list)
+    skipped: bool = False
+
+
+class FoundIdea(_Response):
+    value: str = ""
+    quote: str = ""
+    page: int = 0                        # 0 = its quote is not in the paper
+    section: str = ""
+
+
+class FoundEquation(_Response):
+    latex: str = ""
+    meaning: str = ""
+    quote: str = ""
+    page: int = 0
+    section: str = ""
+
+
+class EarlierWork(_Response):
+    title: str                           # stands in the paper's reference list
+    relation: str
+    change: str = ""
+    quote: str = ""
+    page: int = 0
+    section: str = ""
+    paper_id: str = ""                   # the reader's paper it is; empty = not in the list
+
+
+class PlacementFound(_Response):
+    """What the model read. A judgement about the areas and the kind; quotes are checked."""
+    areas: List[str] = Field(default_factory=list)
+    kind: str = ""
+    kind_reason: str = ""
+    idea: FoundIdea = Field(default_factory=FoundIdea)
+    own_names: List[str] = Field(default_factory=list)           # names invented by the paper that the idea uses all the same
+    equation: FoundEquation = Field(default_factory=FoundEquation)
+    earlier: List[EarlierWork] = Field(default_factory=list)
+    has_references: bool = True          # False: no reference list was found, so no earlier works either
+    outdated: bool = False
+    at: float = 0.0
+
+
+class PlacementFinal(_Response):
+    areas: List[str] = Field(default_factory=list)
+    kind: str = ""
+    idea: str = ""
+    equation: str = ""
+    at: float = 0.0
+
+
+class PlacementOut(_Response):
+    paper_id: str
+    state: str                           # none | guessed | found | placed
+    guess: Optional[PlacementGuess] = None
+    found: Optional[PlacementFound] = None
+    final: Optional[PlacementFinal] = None
+    relations: List[PaperRelationOut] = Field(default_factory=list)
+    abstract: str = ""
 
 
 class DependencyOut(_Response):
@@ -1095,6 +1248,7 @@ class PaperDetail(_Response):
 class PaperGraph(_Response):
     papers: List[PaperOut] = Field(default_factory=list)            # in reading order
     dependencies: List[DependencyOut] = Field(default_factory=list)
+    relations: List[PaperRelationOut] = Field(default_factory=list)      # what they changed about each other
 
 
 class QueueItemOut(_Response):

@@ -653,6 +653,102 @@ class Paper(_Model):
     estimate_is_rough: bool = False      # the length is a guess
     spent_minutes: float = 0.0
     collections: List[str] = Field(default_factory=list)
+    areas: List[str] = Field(default_factory=list)               # where the reader placed it, the main area first
+    contribution: str = ""               # the kind of contribution, as the reader placed it
+    placed: bool = False
+
+
+class Area(_Model):
+    id: str
+    name: str
+    question: str = ""
+    search: str = ""                     # words for counting new papers on arXiv; empty = not followed
+
+
+class AreaList(_Model):
+    areas: List[Area] = Field(default_factory=list)
+
+
+class PaperRelation(_Model):
+    """What a paper changed about an earlier one. It blocks nothing."""
+    paper_id: str
+    earlier_id: str
+    relation: str                        # improves | replaces | combines | applies | analyses
+    change: str = ""
+    quote: str = ""
+    page: int = 0
+    source: str = "user"                 # user | ai
+
+
+class GuessedRelation(_Model):
+    paper_id: str
+    relation: str
+    change: str = ""
+
+
+class PlacementGuess(_Model):
+    areas: List[str] = Field(default_factory=list)
+    kind: str = ""
+    idea: str = ""
+    earlier: List[GuessedRelation] = Field(default_factory=list)
+    skipped: bool = False
+
+
+class FoundIdea(_Model):
+    value: str = ""
+    quote: str = ""
+    page: int = 0                        # 0 = its quote is not in the paper
+    section: str = ""
+
+
+class FoundEquation(_Model):
+    latex: str = ""
+    meaning: str = ""
+    quote: str = ""
+    page: int = 0
+    section: str = ""
+
+
+class EarlierWork(_Model):
+    title: str                           # stands in the paper's reference list
+    relation: str
+    change: str = ""
+    quote: str = ""
+    page: int = 0
+    section: str = ""
+    paper_id: str = ""                   # the reader's paper it is; empty = not in the list
+
+
+class PlacementFound(_Model):
+    """What the model read. A judgement about the areas and the kind; quotes are checked."""
+    areas: List[str] = Field(default_factory=list)
+    kind: str = ""
+    kind_reason: str = ""
+    idea: FoundIdea = Field(default_factory=FoundIdea)
+    own_names: List[str] = Field(default_factory=list)           # names invented by the paper that the idea uses all the same
+    equation: FoundEquation = Field(default_factory=FoundEquation)
+    earlier: List[EarlierWork] = Field(default_factory=list)
+    has_references: bool = True          # False: no reference list was found, so no earlier works either
+    outdated: bool = False
+    at: float = 0.0
+
+
+class PlacementFinal(_Model):
+    areas: List[str] = Field(default_factory=list)
+    kind: str = ""
+    idea: str = ""
+    equation: str = ""
+    at: float = 0.0
+
+
+class Placement(_Model):
+    paper_id: str
+    state: str                           # none | guessed | found | placed
+    guess: Optional[PlacementGuess] = None
+    found: Optional[PlacementFound] = None
+    final: Optional[PlacementFinal] = None
+    relations: List[PaperRelation] = Field(default_factory=list)
+    abstract: str = ""
 
 
 class Dependency(_Model):
@@ -677,6 +773,7 @@ class PaperDetail(_Model):
 class PaperGraph(_Model):
     papers: List[Paper] = Field(default_factory=list)            # in reading order
     dependencies: List[Dependency] = Field(default_factory=list)
+    relations: List[PaperRelation] = Field(default_factory=list)      # what they changed about each other
 
 
 class QueueItem(_Model):

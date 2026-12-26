@@ -31,6 +31,7 @@ from .schemas import (CardChangesParams, CardParams, ComparisonBody, ComparisonC
 from .schemas import (LiteratureReviewBody, LiteratureReviewChangesParams, LiteratureReviewExportParams, LiteratureReviewIdParams, OutlineParams, SectionTextParams,
                       WriteParams)
 from .schemas import LibrarySessionSummaryParams, SessionSummaryParams
+from .schemas import AreasBody, CompareParams, PlacementParams
 from .schemas import RegionExplainParams, RegionsParams
 from .service import DocumentApiService
 
@@ -147,6 +148,11 @@ METHODS: Dict[str, RpcMethod] = {
     "research.update_paper": RpcMethod(PaperChangesParams, lambda s, u, p: s.research.update_paper(u, p.paper_id, p)),
     "research.add_reading_time": RpcMethod(ReadingTimeParams, lambda s, u, p: s.research.add_reading_time(u, p.paper_id, p.seconds)),
     "research.delete_paper": RpcMethod(PaperIdParams, lambda s, u, p: (s.research.delete_paper(u, p.paper_id), Ack())[1]),
+    "research.areas":       RpcMethod(NoParams, lambda s, u, p: s.research.areas(u)),
+    "research.save_areas":  RpcMethod(AreasBody, lambda s, u, p: s.research.save_areas(u, p)),
+    "research.placement":   RpcMethod(PaperIdParams, lambda s, u, p: s.research.placement(u, p.paper_id)),
+    "research.compare_placement": RpcMethod(CompareParams, lambda s, u, p: s.research.compare_placement(u, p.paper_id, p)),
+    "research.save_placement": RpcMethod(PlacementParams, lambda s, u, p: s.research.save_placement(u, p.paper_id, p)),
     "research.set_dependency": RpcMethod(DependencyParams, lambda s, u, p: s.research.set_dependency(u, p.paper_id, p.prerequisite_id, p)),
     "research.remove_dependency": RpcMethod(DependencyIdParams, lambda s, u, p: (
                                 s.research.remove_dependency(u, p.paper_id, p.prerequisite_id), Ack())[1]),

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Type, TypeVar, get_type_hints
 
 from .bibtex import Entry
-from .models import Collection, Dependency, Paper, ReadingSession
+from .models import Area, Collection, Dependency, Paper, ReadingSession, Relation
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS papers (user_id TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, authors TEXT NOT NULL, year INTEGER NOT NULL,
@@ -36,6 +36,12 @@ CREATE TABLE IF NOT EXISTS bibliography (user_id TEXT NOT NULL, paper_id TEXT NO
 CREATE TABLE IF NOT EXISTS reading_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, paper_id TEXT NOT NULL,
     started_at REAL NOT NULL, seconds REAL NOT NULL, depth TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS reading_sessions_user ON reading_sessions (user_id, paper_id);
+CREATE TABLE IF NOT EXISTS areas (user_id TEXT NOT NULL, position INTEGER NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, question TEXT NOT NULL,
+    search TEXT NOT NULL, PRIMARY KEY (user_id, id));
+CREATE TABLE IF NOT EXISTS placements (user_id TEXT NOT NULL, paper_id TEXT NOT NULL, part TEXT NOT NULL, content TEXT NOT NULL,
+    PRIMARY KEY (user_id, paper_id, part));
+CREATE TABLE IF NOT EXISTS relations (user_id TEXT NOT NULL, paper_id TEXT NOT NULL, earlier_id TEXT NOT NULL, relation TEXT NOT NULL,
+    change TEXT NOT NULL, quote TEXT NOT NULL, page INTEGER NOT NULL, source TEXT NOT NULL, PRIMARY KEY (user_id, paper_id, earlier_id));
 """
 T = TypeVar("T")
 
@@ -112,11 +118,17 @@ class SqliteResearchStore:
             self._write("DELETE FROM collection_papers WHERE user_id=? AND paper_id=?", (user_id, paper_id))
             self._write("DELETE FROM bibliography WHERE user_id=? AND paper_id=?", (user_id, paper_id))
             self._write("DELETE FROM reading_sessions WHERE user_id=? AND paper_id=?", (user_id, paper_id))
+            self._write("DELETE FROM placements WHERE user_id=? AND paper_id=?", (user_id, paper_id))
+            self._write("DELETE FROM relations WHERE user_id=? AND (paper_id=? OR earlier_id=?)", (user_id, paper_id, paper_id))
             self._write("DELETE FROM papers WHERE user_id=? AND id=?", (user_id, paper_id))
 
     def unlink_document(self, doc_id: str) -> None:
-        """The document is gone; the paper, its history and its place in the graph stay."""
-        self._write("UPDATE papers SET doc_id='' WHERE doc_id=?", (doc_id,))
+        """The document is gone, with what was read or quoted from it; the paper, its history and its place in the graph stay."""
+        with self.transaction():
+            of_document = "(user_id, paper_id) IN (SELECT user_id, id FROM papers WHERE doc_id=?)"
+            self._write(f"DELETE FROM placements WHERE part='found' AND {of_document}", (doc_id,))
+            self._write(f"UPDATE relations SET quote='', page=0 WHERE {of_document}", (doc_id,))
+            self._write("UPDATE papers SET doc_id='' WHERE doc_id=?", (doc_id,))
 
     # ------------------------------------------------------------------ dependencies
     def dependencies(self, user_id: str) -> List[Dependency]:
@@ -163,6 +175,39 @@ class SqliteResearchStore:
             for position, paper_id in enumerate(paper_ids, 1):
                 self._write("INSERT INTO collection_papers (user_id, collection_id, paper_id, position) VALUES (?,?,?,?)",
                             (user_id, collection_id, paper_id, position))
+
+    # ------------------------------------------------------------------ areas, placements, relations
+    def areas(self, user_id: str) -> List[Area]:
+        """Empty until the reader changes the default ones."""
+        return self._read(Area, "areas", "user_id=? ORDER BY position", (user_id,))
+
+    def set_areas(self, user_id: str, areas: Sequence[Area]) -> None:
+        with self.transaction():
+            self._write("DELETE FROM areas WHERE user_id=?", (user_id,))
+            for position, a in enumerate(areas, 1):
+                self._write("INSERT INTO areas (user_id, position, id, name, question, search) VALUES (?,?,?,?,?,?)",
+                            (user_id, position, a.id, a.name, a.question, a.search))
+
+    def placements(self, user_id: str) -> Dict[str, Dict[str, Any]]:
+        """Paper id -> its parts: ``guess``, ``found``, ``final``. Kept apart, so that writing one never touches another."""
+        with self._lock:
+            rows = self._db.execute("SELECT paper_id, part, content FROM placements WHERE user_id=?", (user_id,)).fetchall()
+        out: Dict[str, Dict[str, Any]] = {}
+        for paper_id, part, content in rows:
+            out.setdefault(paper_id, {})[part] = json.loads(content)
+        return out
+
+    def put_placement(self, user_id: str, paper_id: str, part: str, content: Dict[str, Any]) -> None:
+        self._write("INSERT OR REPLACE INTO placements VALUES (?,?,?,?)", (user_id, paper_id, part, json.dumps(content, ensure_ascii=False)))
+
+    def relations(self, user_id: str) -> List[Relation]:
+        return self._read(Relation, "relations", "user_id=? ORDER BY rowid", (user_id,))
+
+    def set_relations(self, user_id: str, paper_id: str, relations: Sequence[Relation]) -> None:
+        with self.transaction():
+            self._write("DELETE FROM relations WHERE user_id=? AND paper_id=?", (user_id, paper_id))
+            for r in relations:
+                self._put("relations", user_id, r)
 
     # ------------------------------------------------------------------ references
     def bibliography(self, user_id: str) -> Dict[str, Entry]:

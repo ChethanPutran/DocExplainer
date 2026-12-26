@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import re
+from dataclasses import asdict
 from typing import Any, Callable, List, Optional, Tuple
 
 from doc_explainer.core.common.structure import DocumentStructure, NodeKind
 from doc_explainer.core.research import difficulty
+from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
-from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, PaperBody, PaperChanges,
+from .schemas import (AreaListOut, AreasBody, CompareBody, PlacementBody, PlacementOut, CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, PaperBody, PaperChanges,
                       PaperDetail, PaperGraph, PaperList, PaperOut, QueueOut, ReferencesBody, ReferencesOut, ReferencesRead, ResearchProgress)
 from .time_zone import zone_of
 
@@ -75,6 +77,33 @@ class ResearchApi:
 
     def delete_paper(self, user_id: str, paper_id: str) -> None:
         self._guard(lambda: self._research.delete_paper(user_id, paper_id))
+
+    # ------------------------------------------------------------------ where a paper belongs (D21)
+    def areas(self, user_id: str) -> AreaListOut:
+        return AreaListOut(areas=[asdict(a) for a in self._guard(lambda: self._sys.placements.areas(user_id))])
+
+    def save_areas(self, user_id: str, body: AreasBody) -> AreaListOut:
+        found = self._guard(lambda: self._sys.placements.save_areas(user_id, [a.model_dump() for a in body.areas], body.moved))
+        return AreaListOut(areas=[asdict(a) for a in found])
+
+    def _placement(self, user_id: str, found: dict) -> PlacementOut:
+        doc_id = self._sys.research_store.paper(user_id, found["paper_id"]).doc_id
+        return PlacementOut.model_validate({**found, "abstract": self._guard(lambda: self._sys.summaries(doc_id)) if doc_id else ""})
+
+    def placement(self, user_id: str, paper_id: str) -> PlacementOut:
+        return self._placement(user_id, self._guard(lambda: self._sys.placements.placement(user_id, paper_id)))
+
+    def compare_placement(self, user_id: str, paper_id: str, body: CompareBody) -> PlacementOut:
+        doc_id = self._guard(lambda: self._research.paper(user_id, paper_id))["paper"]["doc_id"]
+        if doc_id:
+            self._owned(user_id, doc_id)
+        with charged_to(user_id, "placement", doc_id):
+            return self._placement(user_id, self._guard(lambda: self._sys.placements.compare(
+                user_id, paper_id, body.guess.model_dump() if body.guess else None, body.skip, body.again)))
+
+    def save_placement(self, user_id: str, paper_id: str, body: PlacementBody) -> PlacementOut:
+        given = body.model_dump()
+        return self._placement(user_id, self._guard(lambda: self._sys.placements.save(user_id, paper_id, given, given.pop("relations"))))
 
     # ------------------------------------------------------------------ dependencies
     def set_dependency(self, user_id: str, paper_id: str, prerequisite_id: str, body: DependencyBody) -> DependencyOut:

@@ -22,6 +22,9 @@ class Model:
     def __init__(self, name):
         self.name, self.sent, self._limiter, self._last_request_at = name, [], object(), 0.0
 
+    def set_parser(self, parser):
+        pass
+
     def set_prompt_template(self, *a, **kw):
         pass
 

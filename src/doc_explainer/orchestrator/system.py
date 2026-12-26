@@ -17,7 +17,7 @@ from ..core.indexing import (ChromaVectorIndex, Indexer, JsonContentStore, Sente
 from ..core.knowledge import (Canonicalizer, ConceptExtractor, KnowledgeView, SqliteKnowledgeStore, TemporalKnowledgeBuilder)
 from ..core.learner import LearnerTracker, SqliteLearnerStore
 from ..core.lab import LabService, ModelStudio, SqliteLabStore
-from ..core.research import References, ResearchService, SqliteResearchStore
+from ..core.research import PlacementService, References, ResearchService, SqliteResearchStore
 from ..core.usage import UsageLedger
 from ..core.search import SqliteSearchStore
 from ..core.synthesis import CardService, ReviewService, SqliteReviewStore, SqliteSynthesisStore
@@ -46,6 +46,7 @@ class SystemConfig:
     # loads .env, which must not happen before the server has read its own settings (ISS-0004, ISS-0054).
     lab: Optional[Any] = None
     synthesis: Optional[Any] = None                              # ``config.backend.SynthesisConfig``; None = the packaged defaults
+    research: Optional[Any] = None                               # ``config.backend.ResearchConfig``; None = the packaged defaults
     learner: Optional[Any] = None                                # ``config.backend.LearnerConfig``; None = the packaged defaults
     review: Optional[Any] = None                                 # ``config.backend.ReviewConfig``; None = the packaged defaults
 
@@ -113,6 +114,12 @@ class System:
         self.regions = RegionExplainer(self.llm, self.embedder, self.vectors, self.structures, self.region_store)
         self.research = ResearchService(self.research_store, embedder=self.embedder, summary_of=self.summaries)
         self.references = References(self.research)
+        placing = config.research
+        if placing is None:
+            from ..config.backend import ResearchConfig
+            placing = ResearchConfig()
+        self.placements = PlacementService(self.research, self.llm, PaperTextAdapter(self.structures), areas=placing.areas,
+                                           max_paper_chars=placing.max_paper_chars, max_reference_chars=placing.max_reference_chars)
         self.studio = studio            # Modelwright; None = not set up (the lab then says so)
         lab = config.lab
         if lab is None:

@@ -35,3 +35,22 @@ def plain(text: str) -> str:
     text = text.replace("---", "—").replace("--", "–").replace("``", "“").replace("''", "”")
     text = re.sub("\x00(\\d+)\x01", lambda m: kept[int(m.group(1))], text)
     return " ".join(text.split())
+
+
+_EATEN = {"\f": r"\f", "\b": r"\b", "\t": r"\t", "\r": r"\r"}
+_EATEN_N = re.compile(r"\n(?=(?:abla|eq|eg|u|ot|i|earrow|otin|leq|geq|mid|parallel|subseteq|exists|ormalsize|olimits|onumber|ewline|warrow)(?![a-z]))")
+
+
+def formula(text: str) -> str:
+    """A formula out of a model's JSON. JSON reads the start of \\frac, \\beta, \\theta, \\rho and \\nabla as a sign of its own when the backslash was
+    not doubled."""
+    return _bare(_EATEN_N.sub(lambda _: r"\n", re.sub("[\f\b\t\r](?=[a-zA-Z])", lambda m: _EATEN[m.group()], text)))
+
+
+def _bare(latex: str) -> str:
+    """Without the signs around it that models add although they are asked not to."""
+    latex = latex.strip()
+    for begin, end in (("$$", "$$"), ("\\[", "\\]"), ("\\(", "\\)"), ("$", "$")):
+        if latex.startswith(begin) and latex.endswith(end) and len(latex) > len(begin) + len(end):
+            return latex[len(begin):-len(end)].strip()
+    return latex

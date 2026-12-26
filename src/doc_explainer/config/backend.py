@@ -70,6 +70,13 @@ class SynthesisConfig:
 
 
 @dataclass
+class ResearchConfig:
+    max_paper_chars: int = _D["research"]["max_paper_chars"]
+    max_reference_chars: int = _D["research"]["max_reference_chars"]
+    areas: list = field(default_factory=lambda: [dict(a) for a in _D["research"]["areas"]])
+
+
+@dataclass
 class BackendConfig:
     knowledge_graph: KnowledgeGraphConfig = field(default_factory=KnowledgeGraphConfig)
     embeddings: EmbeddingConfig = field(default_factory=EmbeddingConfig)
@@ -79,6 +86,7 @@ class BackendConfig:
     modelwright: ModelwrightConfig = field(default_factory=ModelwrightConfig)
     lab: LabConfig = field(default_factory=LabConfig)
     synthesis: SynthesisConfig = field(default_factory=SynthesisConfig)
+    research: ResearchConfig = field(default_factory=ResearchConfig)
 
     @classmethod
     def load(cls, filepath: Optional[str] = None) -> "BackendConfig":
@@ -93,6 +101,7 @@ class BackendConfig:
             modelwright=ModelwrightConfig(**known_keys_only(ModelwrightConfig, data.get("modelwright"))),
             lab=LabConfig(**known_keys_only(LabConfig, data.get("lab"))),
             synthesis=SynthesisConfig(**known_keys_only(SynthesisConfig, data.get("synthesis"))),
+            research=ResearchConfig(**known_keys_only(ResearchConfig, data.get("research"))),
         )
         cfg.logging.level = str(cfg.logging.level).upper()
         return cfg
@@ -118,6 +127,11 @@ class BackendConfig:
             raise ValueError("lab.max_paper_chars must be at least 1000.")
         if self.synthesis.max_paper_chars < 1000:
             raise ValueError("synthesis.max_paper_chars must be at least 1000.")
+        if self.research.max_paper_chars < 1000 or self.research.max_reference_chars < 1000:
+            raise ValueError("research.max_paper_chars and research.max_reference_chars must be at least 1000.")
+        ids = [a.get("id") for a in self.research.areas if isinstance(a, dict) and a.get("name")]
+        if not ids or len(ids) != len(self.research.areas) or not all(ids) or len(set(ids)) < len(ids):
+            raise ValueError("research.areas needs at least one area, each with a name and an id of its own.")
         if not 0 <= self.lab.repair_rounds <= 10:
             raise ValueError("lab.repair_rounds must be between 0 and 10.")
 
