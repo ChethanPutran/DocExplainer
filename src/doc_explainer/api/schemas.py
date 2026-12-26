@@ -272,6 +272,22 @@ class ConceptParams(DocIdParams):
     name: str = Field(min_length=1, max_length=200)
 
 
+class NotSameBody(_Request):
+    other_doc_id: str = Field(min_length=1, max_length=200)
+
+
+class NotSameParams(ConceptParams, NotSameBody):
+    pass
+
+
+class KnownBody(_Request):
+    known: bool
+
+
+class KnownParams(ConceptParams, KnownBody):
+    pass
+
+
 class PrerequisiteParams(ConceptParams):
     max_depth: int = Field(default=3, ge=1, le=10)
 
@@ -606,11 +622,17 @@ class GrowthOut(_Response):
 
 
 # ----------------------------------------------------------------------------- the learner
+class DocumentRef(_Response):
+    doc_id: str
+    title: str
+
+
 class BeliefOut(_Response):
     concept_id: str
     name: str
     p_known: float
     evidence: int
+    carried_from: Optional[DocumentRef] = None     # no evidence here: the starting point comes from this other document of the reader
 
 
 class LearnerOut(_Response):
@@ -618,6 +640,8 @@ class LearnerOut(_Response):
     prior: float
     position: Optional[int] = None
     concepts: List[BeliefOut]
+    total: int = 0                 # concepts in the whole document
+    known_before: int = 0          # of those, how many the reader knows from other documents
 
 
 class ReviewItemOut(_Response):

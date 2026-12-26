@@ -2,7 +2,7 @@
 
 Purpose: what the reader showed to know in one document counts in the next one, so that it is not explained from scratch again.
 
-Status: proposed 2026-12-26, asked for by the owner. Built: section 6 (ISS-0058, ISS-0060; `LearnerFollowsNames` in `adapters.py`). Decisions for the owner are in section 9.
+Status: built 2026-12-26, asked for by the owner; not tried in the running app yet. The proposals of section 9 were followed; the owner can still change them.
 
 ## 1. What exists, what is missing
 - Beliefs are kept for (user, document, concept). A concept without evidence starts from the document's prior, whatever was learned elsewhere.
@@ -33,7 +33,7 @@ through it and need no change. Nothing is stored, so nothing can go stale, and t
 ## 3. When are two concepts the same?
 Joining two different ideas is worse than missing a pair: the reader would be told nothing about something they do not know.
 
-| Match | Trust (to be measured) |
+| Match | Trust |
 |---|---|
 | Same normalised name, and definitions that agree | 0.8 |
 | Same name, one or both without a definition | 0.5 |
@@ -42,17 +42,20 @@ Joining two different ideas is worse than missing a pair: the reader would be to
 | Short forms of up to 4 letters ("RL", "SE") without agreeing definitions | not the same |
 | Only similar in meaning | not the same |
 
-- "Agree" = similarity of the two definitions with the local embedding model, above a limit set in K1.
+- "Agree" = similarity of the two definitions with the local embedding model, of 0.40 or more (K1, below).
 - Across documents, hyphens count as spaces: today "self-attention" and "self attention" are different names. The rule inside a document is not
   changed, because that would change graphs that exist.
+- **Measured** (`scripts/measure_same_concepts.py`, `tests/data_same_concepts.tsv`: 50 pairs that are the same, 70 that are not, all with equal names;
+  all-MiniLM-L6-v2): at 0.40, 80 % of the same pairs are found and 0 of 70 different ones joined; at 0.35, 90 % and 1 %; at 0.30, 94 % and 6 %. The pairs were
+  written for this test, not taken from a library, and 0 of 70 does not prove that fewer than 1 in 50 are wrong. The trust values are judgement, not measured.
 - **The reader has the last word.** "Not the same" on a carried concept is remembered for that pair.
 
 ## 4. Where it lives
 - `core/learner/carry.py`: pure functions for `start` and for choosing the source.
-- A new Protocol of the learner, `SameConcept.elsewhere(user_id, doc_id, concept_id) -> [(doc_id, concept_id, trust)]`. `orchestrator/adapters.py` supplies it
+- A new Protocol of the learner, `SameConcept.elsewhere(user_id, doc_id, concept_id) -> [(doc_id, concept_id, trust)]`. `orchestrator/same_concepts.py` supplies it
   from the knowledge store, **limited to documents of that user**: names of concepts in somebody else's documents must not show through.
 - An index of normalised names for each user, in memory, made again when a graph changes. Definitions are compared only for pairs that share a name.
-- `learner.db` gets the table `not_same` (user, two concepts). `Belief` gets `carried_from` (a document id, or empty).
+- `learner.db` gets the table `not_same` (user, two concepts by document and name). `Belief` gets `carried_from` (a document id, or empty).
 - Setting `learner.carry_over: true` in `backend_config.yaml`. Off = exactly today's behaviour.
 
 `TutorService._with_beliefs` uses the level the reader chose for concepts without evidence. A carried belief is evidence, so it wins over that level.
@@ -71,7 +74,8 @@ Joining two different ideas is worse than missing a pair: the reader would be to
 
 ## 7. API
 `LearnerOut.concepts[]` and `GET .../context` get `carried_from` (`doc_id`, `title`). New: `POST /documents/{id}/concepts/{name}/not-same`
-(`other_doc_id`). Same in JSON-RPC and both SDK clients.
+(`other_doc_id`) and `POST .../concepts/{name}/known` (`known`: true or false). `LearnerOut` says how many concepts there are (`total`) and how many of
+them are known from other documents (`known_before`). Same in JSON-RPC and both SDK clients.
 
 ## 8. Tests
 - Quiz answered in A, same concept in B: B starts higher, by the formula. Own evidence in B: A no longer matters.

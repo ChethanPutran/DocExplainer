@@ -281,3 +281,34 @@ def test_a_protocol_the_server_does_not_serve_is_a_clear_error(tmp_path):
     assert sync_client(rpc_only, "rpc").health().protocols == ["rpc"]
     with pytest.raises(sdk.DocExplainerError):
         sync_client(rpc_only, "rest").health()
+
+
+# ----------------------------------------------------------------------------- knowledge that carries over (D12)
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_a_reader_says_what_they_know_and_what_is_not_the_same(tmp_path, book, protocol):
+    c = sync_client(make_app(tmp_path), protocol)
+    a = c.register_document(book, poll_interval=0.02).doc_id
+    b = c.register_document((BOOK + "\nMore.\n").encode(), filename="b.md", poll_interval=0.02).doc_id
+
+    def atp():
+        return next(x for x in c.get_learner(b).concepts if x.name == "ATP")
+    assert atp().carried_from is None
+    for _ in range(3):
+        c.say_known(a, "ATP", True)
+    assert atp().carried_from.doc_id == a and atp().carried_from.title == "Photosynthesis"
+    assert (c.get_learner(b).known_before, c.get_learner(b).total) == (1, 8)
+    c.not_same_concept(b, "ATP", a)
+    assert atp().carried_from is None and c.get_learner(b).known_before == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+async def test_the_same_with_the_async_client(tmp_path, book, protocol):
+    async with async_client(make_app(tmp_path), protocol) as c:
+        a = (await c.register_document(book, poll_interval=0.02)).doc_id
+        b = (await c.register_document((BOOK + "\nMore.\n").encode(), filename="b.md", poll_interval=0.02)).doc_id
+        for _ in range(3):
+            await c.say_known(a, "ATP", True)
+        assert (await c.get_learner(b)).known_before == 1
+        await c.not_same_concept(b, "ATP", a)
+        assert (await c.get_learner(b)).known_before == 0

@@ -5,14 +5,17 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, List, Optional
 
 from doc_explainer.core.common.knowledge import Concept
+from doc_explainer.core.common.learner import Evidence, EvidenceKind
+from doc_explainer.core.tutor.policy import KNOWN
 from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
-from .schemas import (Ack, AnswerOut, BeliefOut, ConceptOut, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, FeedbackBody,
+from .schemas import (Ack, AnswerOut, BeliefOut, ConceptOut, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentRef, FeedbackBody,
                       GrowthOut, GrowthPointOut, HistoryOut, HistoryPointOut, KnowledgeOut, ReviewItemOut, ReviewOut, LearnerOut, QuizOut, QuizQuestionOut, RelationOut, SectionDependencyOut,
                       SectionKnowledgeOut, SectionOut, SectionTextOut, StructureOut)
 
 MAX_LEARNER_CONCEPTS = 60
+SAYS_YES, SAYS_NO = 0.95, 0.05  # what the reader says about themselves is taken as nearly certain (and blended by the tracker)
 REVIEW_THRESHOLD = 0.6          # retention below this: due for review
 HALF_LIFE_DAYS = 2.0            # memory half-life with one observation; each further observation doubles it, to a cap
 MAX_HALF_LIFE_DAYS = 60.0
@@ -115,10 +118,31 @@ class LearningApi:
         t = self._sys.tracker
         profile, position = t.profile(user_id, doc_id), t.position(user_id, doc_id)
         concepts = sorted(self._sys.knowledge_store.concepts(doc_id, position), key=lambda c: -c.importance)[:MAX_LEARNER_CONCEPTS]
-        beliefs = t.beliefs(user_id, doc_id, [c.id for c in concepts])
-        return LearnerOut(level=profile.level, prior=round(profile.prior, 3), position=position,
-                          concepts=[BeliefOut(concept_id=c.id, name=c.name, p_known=round(beliefs[c.id].p_known, 3), evidence=beliefs[c.id].evidence)
-                                    for c in concepts])
+        everything = self._sys.knowledge_store.concepts(doc_id)
+        beliefs = t.beliefs(user_id, doc_id, [c.id for c in everything])
+        return LearnerOut(level=profile.level, prior=round(profile.prior, 3), position=position, total=len(everything),
+                          known_before=sum(1 for b in beliefs.values() if b.carried_from and b.p_known >= KNOWN),
+                          concepts=[BeliefOut(concept_id=c.id, name=c.name, p_known=round(beliefs[c.id].p_known, 3), evidence=beliefs[c.id].evidence,
+                                              carried_from=self._from(user_id, beliefs[c.id].carried_from)) for c in concepts])
+
+    def _from(self, user_id: str, doc_id: str) -> Optional[DocumentRef]:
+        if not doc_id:
+            return None
+        rec = self._owned(user_id, doc_id)
+        return DocumentRef(doc_id=doc_id, title=rec.get("title") or rec.get("filename", ""))
+
+    def not_same(self, user_id: str, doc_id: str, name: str, other_doc_id: str) -> Ack:
+        """The concept of this name in the other document is another one: nothing is carried over between the two."""
+        self._owned(user_id, doc_id)
+        self._owned(user_id, other_doc_id)
+        self._sys.same.refuse(user_id, doc_id, self._concept(doc_id, name).id, other_doc_id)
+        return Ack()
+
+    def say_known(self, user_id: str, doc_id: str, name: str, known: bool) -> Ack:
+        """The reader's own word about a concept."""
+        self._owned(user_id, doc_id)
+        self._sys.tracker.record(user_id, doc_id, Evidence(EvidenceKind.SELF_REPORT, [self._concept(doc_id, name).id], value=SAYS_YES if known else SAYS_NO))
+        return Ack()
 
     def review(self, user_id: str, doc_id: str, limit: int = 20, now_ts: Optional[float] = None) -> ReviewOut:
         """Concepts the reader has met and is likely to be forgetting, weakest first (spaced repetition)."""
@@ -162,7 +186,9 @@ class LearningApi:
             session_data={"position": position, "level": self._sys.tracker.profile(user_id, doc_id).level,
                           "reading_position": self._sys.tracker.position(user_id, doc_id)},
             document_context={"section": " > ".join(s.section_path(section.id)), "page": section.page_start,
-                              "introduces": [c.name for c in k.introduces], "uses_earlier": [c.name for c in k.uses_earlier]},
+                              "introduces": [c.name for c in k.introduces], "uses_earlier": [c.name for c in k.uses_earlier],
+                              "carried_from": {c.name: self._from(user_id, beliefs[c.id].carried_from).model_dump()
+                                               for c in concepts if beliefs[c.id].carried_from}},
             concept_graph_info={"concepts_so_far": len(graph.concepts), "relations_so_far": len(graph.relations)})
 
     def start_diagnostic(self, user_id: str, doc_id: str, body: DiagnosticBody) -> DiagnosticOut:

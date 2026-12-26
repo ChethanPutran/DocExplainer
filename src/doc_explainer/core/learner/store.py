@@ -5,7 +5,7 @@ import json
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Set
+from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from ..common.learner import Belief, LearnerProfile
 
@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id
     concept_id TEXT, payload TEXT, p_before REAL, p_after REAL);
 CREATE INDEX IF NOT EXISTS events_user ON events (user_id, doc_id, id);
 CREATE TABLE IF NOT EXISTS positions (user_id TEXT, doc_id TEXT, ordinal INTEGER, updated_at REAL, PRIMARY KEY (user_id, doc_id));
+CREATE TABLE IF NOT EXISTS not_same (user_id TEXT, doc_a TEXT, name_a TEXT, doc_b TEXT, name_b TEXT,
+    PRIMARY KEY (user_id, doc_a, name_a, doc_b, name_b));
 """
 
 
@@ -53,6 +55,20 @@ class SqliteLearnerStore:
         with self._lock, self._db:
             self._db.executemany("INSERT OR REPLACE INTO beliefs VALUES (?,?,?,?,?,?)",
                                  [(user_id, doc_id, cid, b.p_known, b.evidence, b.updated_at) for cid, b in beliefs.items()])
+
+    def documents(self, user_id: str) -> List[str]:
+        """Those in which this learner showed something."""
+        with self._lock:
+            return [r[0] for r in self._db.execute("SELECT DISTINCT doc_id FROM beliefs WHERE user_id=? AND evidence>0 ORDER BY doc_id", (user_id,))]
+
+    # ------------------------------------------------------------------ concepts of two documents that the learner says are different
+    def not_same(self, user_id: str) -> Set[Tuple[str, str, str, str]]:
+        with self._lock:
+            return set(self._db.execute("SELECT doc_a, name_a, doc_b, name_b FROM not_same WHERE user_id=?", (user_id,)))
+
+    def add_not_same(self, user_id: str, pair: Tuple[str, str, str, str]) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT OR IGNORE INTO not_same VALUES (?,?,?,?,?)", (user_id, *pair))
 
     # ------------------------------------------------------------------ events (the audit trail)
     def add_events(self, user_id: str, doc_id: str, rows: Sequence[tuple]) -> None:
@@ -115,6 +131,7 @@ class SqliteLearnerStore:
         with self._lock, self._db:
             for table in ("profiles", "beliefs", "events", "positions"):
                 self._db.execute(f"DELETE FROM {table} WHERE doc_id=?", (doc_id,))
+            self._db.execute("DELETE FROM not_same WHERE doc_a=? OR doc_b=?", (doc_id, doc_id))
 
     def delete(self, user_id: str, doc_id: Optional[str] = None) -> None:
         """Forget a learner (for one document, or entirely)."""
@@ -124,3 +141,5 @@ class SqliteLearnerStore:
                     self._db.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
                 else:
                     self._db.execute(f"DELETE FROM {table} WHERE user_id=? AND doc_id=?", (user_id, doc_id))
+            self._db.execute("DELETE FROM not_same WHERE user_id=?" + ("" if doc_id is None else " AND (doc_a=? OR doc_b=?)"),
+                             (user_id,) if doc_id is None else (user_id, doc_id, doc_id))

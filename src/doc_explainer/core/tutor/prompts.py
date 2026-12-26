@@ -51,6 +51,9 @@ def _adapt_block(plan: AdaptationPlan, glossary: Dict[str, str], mode: str) -> s
         lines.append(f"Introduce at most {plan.max_new_terms} new terms in total; do not bring in other jargon.")
     if plan.refresh:
         lines.append(f"Remind the reader of these in a few words: {_names(plan.refresh)}.")
+    if plan.met and mode != "summarize":
+        lines.append(" ".join(f'The reader met {name} in another document they read, "{title}"; you may refer to it.' for name, title in plan.met)
+                     + " Do not say more about those documents: you do not have them.")
     if mode == "summarize":
         lines.append("Summarise; do not teach new material.")
     return "\n".join(lines)

@@ -27,6 +27,8 @@ class Library:
         if req.method == "DELETE" and p == "/v1/documents/d1":
             self.docs.clear()
             return httpx.Response(204)
+        if req.method == "POST" and p.startswith("/v1/documents/d1/concepts/ATP/"):
+            return httpx.Response(200, json={"ok": True})
         if p == "/v1/documents/d1/learner":
             return httpx.Response(200, json={"level": "beginner", "prior": 0.3, "position": 1,
                                              "concepts": [{"concept_id": "c1", "name": "ATP", "p_known": 0.5, "evidence": 1}]})
@@ -71,3 +73,15 @@ def test_the_progress_window_loads_learner_history_and_review(qapp, tmp_path, pu
     wm.show_progress("d1")
     assert pump(lambda: wm.progress_window.concepts.rowCount() == 1)
     assert "Beginner" in wm.progress_window.level.text() and wm.progress_window.review.rowCount() == 1
+
+
+def test_what_the_reader_says_about_a_concept_is_sent_and_shown(qapp, tmp_path, pump):
+    wm, server = setup(tmp_path)
+    wm._registered.add("d1")
+    wm.show_progress("d1")
+    assert pump(lambda: wm.progress_window.concepts.rowCount() == 1)
+    for emit, path in ((lambda: wm.progress_window.not_same.emit("ATP", "d0"), "not-same"), (lambda: wm.progress_window.said_known.emit("ATP", True), "known")):
+        server.requests.clear()
+        emit()
+        assert pump(lambda: ("GET", "/v1/documents/d1/learner") in server.requests)            # loaded again
+        assert ("POST", f"/v1/documents/d1/concepts/ATP/{path}") in server.requests

@@ -560,6 +560,14 @@ class DocExplainerClient(_Base):
     def recommend_concepts(self, doc_id: str, concept: str, limit: int = 5) -> m.ConceptResult:
         return m.ConceptResult.model_validate(self._call("recommendations", doc_id=doc_id, name=concept, limit=limit))
 
+    def not_same_concept(self, doc_id: str, concept: str, other_doc_id: str) -> None:
+        """The concept of this name in the other document is another one: nothing is carried over between the two."""
+        self._call("not_same", doc_id=doc_id, name=concept, other_doc_id=other_doc_id)
+
+    def say_known(self, doc_id: str, concept: str, known: bool) -> None:
+        """Tell the tutor that you know a concept, or that you do not."""
+        self._call("say_known", doc_id=doc_id, name=concept, known=known)
+
     # ---- the learner
     def get_learner(self, doc_id: str) -> m.Learner:
         return m.Learner.model_validate(self._call("learner", doc_id=doc_id))
@@ -989,6 +997,14 @@ class AsyncDocExplainerClient(_Base):
 
     async def recommend_concepts(self, doc_id: str, concept: str, limit: int = 5) -> m.ConceptResult:
         return m.ConceptResult.model_validate(await self._call("recommendations", doc_id=doc_id, name=concept, limit=limit))
+
+    async def not_same_concept(self, doc_id: str, concept: str, other_doc_id: str) -> None:
+        """The concept of this name in the other document is another one: nothing is carried over between the two."""
+        await self._call("not_same", doc_id=doc_id, name=concept, other_doc_id=other_doc_id)
+
+    async def say_known(self, doc_id: str, concept: str, known: bool) -> None:
+        """Tell the tutor that you know a concept, or that you do not."""
+        await self._call("say_known", doc_id=doc_id, name=concept, known=known)
 
     # ---- the learner
     async def get_learner(self, doc_id: str) -> m.Learner:

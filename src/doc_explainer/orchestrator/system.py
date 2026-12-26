@@ -23,6 +23,7 @@ from ..core.tutor import QuizService, SqliteQuizStore, TutorService
 from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, LearnerFollowsNames, PaperTextAdapter, StoreGraph, StructureLoader
 from .ingestion import IngestionPipeline, IngestReport
 from .llm_client import LLMJsonClient
+from .same_concepts import SameConcepts
 
 
 @dataclass
@@ -40,6 +41,7 @@ class SystemConfig:
     # The lab's settings (``config.backend.LabConfig``); None = the packaged defaults. Not imported here: importing the configuration
     # loads .env, which must not happen before the server has read its own settings (ISS-0004, ISS-0054).
     lab: Optional[Any] = None
+    learner: Optional[Any] = None                                # ``config.backend.LearnerConfig``; None = the packaged defaults
 
 
 class System:
@@ -80,7 +82,12 @@ class System:
         self.ingestion = IngestionPipeline(self.indexer, self.knowledge_builder if config.knowledge_enabled else None)
         self.view = KnowledgeView(self.knowledge_store)
         self.graph = StoreGraph(self.knowledge_store)
-        self.tracker = LearnerTracker(self.learner_store, self.graph)
+        learner = config.learner
+        if learner is None:
+            from ..config.backend import LearnerConfig
+            learner = LearnerConfig()
+        self.same = SameConcepts(self.knowledge_store, self.learner_store, self.embedder)
+        self.tracker = LearnerTracker(self.learner_store, self.graph, same=self.same if learner.carry_over else None)
         self.structures = StructureLoader(self.content_store)
         self.knowledge = KnowledgeAdapter(self.view)
         self.learner = LearnerAdapter(self.tracker)

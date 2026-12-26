@@ -25,6 +25,11 @@ class EmbeddingConfig:
 
 
 @dataclass
+class LearnerConfig:
+    carry_over: bool = _D["learner"]["carry_over"]
+
+
+@dataclass
 class LoggingConfig:
     level: str = _D["logging"]["level"]
     log_directory: str = _D["logging"]["log_directory"]
@@ -58,6 +63,7 @@ class LabConfig:
 class BackendConfig:
     knowledge_graph: KnowledgeGraphConfig = field(default_factory=KnowledgeGraphConfig)
     embeddings: EmbeddingConfig = field(default_factory=EmbeddingConfig)
+    learner: LearnerConfig = field(default_factory=LearnerConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     modelwright: ModelwrightConfig = field(default_factory=ModelwrightConfig)
     lab: LabConfig = field(default_factory=LabConfig)
@@ -69,6 +75,7 @@ class BackendConfig:
         cfg = cls(
             knowledge_graph=KnowledgeGraphConfig(**known_keys_only(KnowledgeGraphConfig, data.get("knowledge_graph"))),
             embeddings=EmbeddingConfig(**known_keys_only(EmbeddingConfig, data.get("embeddings"))),
+            learner=LearnerConfig(**known_keys_only(LearnerConfig, data.get("learner"))),
             logging=LoggingConfig(**known_keys_only(LoggingConfig, data.get("logging"))),
             modelwright=ModelwrightConfig(**known_keys_only(ModelwrightConfig, data.get("modelwright"))),
             lab=LabConfig(**known_keys_only(LabConfig, data.get("lab"))),

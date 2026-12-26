@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import json
 import time
+from dataclasses import replace
 from typing import Callable, Dict, Iterable, List, Optional, Protocol, Sequence, Tuple
 
 from ..common.learner import (LEVEL_PRIORS, Belief, BeliefChange, Evidence, EvidenceKind, LearnerProfile, level_for)
-from . import bkt
+from . import bkt, carry
 from . import evidence as ev
 from .store import SqliteLearnerStore
 
@@ -32,8 +33,9 @@ class ConceptGraph(Protocol):
 
 class LearnerTracker:
     def __init__(self, store: SqliteLearnerStore, graph: ConceptGraph, params: bkt.BKTParams = bkt.BKTParams(),
-                 clock: Callable[[], float] = time.time):
-        self.store, self.graph, self.params, self.clock = store, graph, params, clock
+                 clock: Callable[[], float] = time.time, same: Optional[carry.SameConcept] = None):
+        """``same``: knowledge carries over between the reader's documents. None = each document stands alone."""
+        self.store, self.graph, self.params, self.clock, self.same = store, graph, params, clock, same
 
     # ------------------------------------------------------------------ onboarding
     def start(self, user_id: str, doc_id: str, level: str = "intermediate", known_concept_ids: Sequence[str] = (),
@@ -60,7 +62,26 @@ class LearnerTracker:
 
     # ------------------------------------------------------------------ reading beliefs
     def beliefs(self, user_id: str, doc_id: str, concept_ids: Optional[Iterable[str]] = None) -> Dict[str, Belief]:
-        """Current beliefs with forgetting applied. Concepts with no evidence get the learner's prior."""
+        """Current beliefs with forgetting applied. Concepts with no evidence get the learner's prior, or start from what the
+        learner showed about the same concept in another document."""
+        out = self._own(user_id, doc_id, concept_ids)
+        if self.same is None:
+            return out
+        prior = self.profile(user_id, doc_id).prior
+        for cid, b in out.items():
+            carried = self._carried(user_id, doc_id, cid, prior) if b.evidence == 0 else None
+            if carried is not None:                         # (having read about it here counts a little, wherever they start)
+                out[cid] = replace(carried, p_known=max(carried.p_known, b.p_known) if b.p_known > prior else carried.p_known)
+        return out
+
+    def _carried(self, user_id: str, doc_id: str, concept_id: str, prior: float) -> Optional[Belief]:
+        sources = [carry.Source(other, self._own(user_id, other, [cid])[cid], trust)
+                   for other, cid, trust in self.same.elsewhere(user_id, doc_id, concept_id)]
+        source = carry.choose(sources)
+        return carry.start(prior, source) if source else None
+
+    def _own(self, user_id: str, doc_id: str, concept_ids: Optional[Iterable[str]] = None) -> Dict[str, Belief]:
+        """From this document alone."""
         profile = self.profile(user_id, doc_id)
         ids = list(concept_ids) if concept_ids is not None else None
         stored = self.store.get_beliefs(user_id, doc_id, ids)
@@ -82,7 +103,9 @@ class LearnerTracker:
     def record(self, user_id: str, doc_id: str, e: Evidence) -> List[BeliefChange]:
         """Apply one piece of evidence; returns the beliefs that changed."""
         updates: Dict[str, Tuple[float, bool]] = {}      # concept -> (new p, counts as evidence)
-        current = {c: self.beliefs(user_id, doc_id, [c])[c].p_known for c in e.concept_ids}
+        # what does not count as evidence is noted without what was carried over: that must not be kept here for good
+        read = self._own if e.kind is EvidenceKind.READ_SECTION else self.beliefs
+        current = {c: read(user_id, doc_id, [c])[c].p_known for c in e.concept_ids}
 
         def p_of(cid: str) -> float:
             if cid in updates:
@@ -145,7 +168,7 @@ class LearnerTracker:
                               "question_type": e.question_type, "verdict": e.verdict, **e.payload})
         for cid, (p, counts) in updates.items():
             old = stored.get(cid)
-            before = self.beliefs(user_id, doc_id, [cid])[cid].p_known
+            before = (self.beliefs if counts else self._own)(user_id, doc_id, [cid])[cid].p_known
             new_beliefs[cid] = Belief(p, (old.evidence if old else 0) + (1 if counts else 0), now)
             changes.append(BeliefChange(cid, before, p))
             rows.append((now, e.kind.value, cid, payload, before, p))

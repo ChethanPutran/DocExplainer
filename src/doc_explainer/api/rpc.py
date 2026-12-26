@@ -19,7 +19,7 @@ from .rest import authorize, current_user, get_service
 from .schemas import (BalanceBody, IndexParams, LlmBody, LlmModelsParams, UsageParams,
     Ack, ChatParams, NoteEditParams, NoteIdParams, NoteParams, SessionCreateParams, SessionExportParams, SessionIdParams, SessionRenameParams, TimeZoneParams,
     AnswerParams, AskParams, ConceptParams, ContextParams, DiagnosticParams, DocIdParams, ExplainParams, FeedbackParams,
-    JobIdParams, KnowledgeParams, LearningPathParams, NoParams, PrerequisiteParams, ProgressParams, QuizParams, RecommendParams,
+    JobIdParams, KnowledgeParams, KnownParams, LearningPathParams, NoParams, NotSameParams, PrerequisiteParams, ProgressParams, QuizParams, RecommendParams,
     LimitParams, RegisterParams, SectionAtParams, SectionParams, SummarizeParams,
 )
 from .schemas import (CollectionBody, CollectionChangesParams, CollectionIdParams, DependencyIdParams, DependencyParams, PaperBody,
@@ -89,6 +89,8 @@ METHODS: Dict[str, RpcMethod] = {
     "concept.prerequisites":   RpcMethod(PrerequisiteParams, lambda s, u, p: s.learning.prerequisites(u, p.doc_id, p.name, p.max_depth)),
     "concept.learning_path":   RpcMethod(LearningPathParams, lambda s, u, p: s.learning.learning_path(u, p.doc_id, p.name)),
     "concept.recommendations": RpcMethod(RecommendParams, lambda s, u, p: s.learning.recommendations(u, p.doc_id, p.name, p.limit)),
+    "concept.not_same":     RpcMethod(NotSameParams, lambda s, u, p: s.learning.not_same(u, p.doc_id, p.name, p.other_doc_id)),
+    "concept.known":        RpcMethod(KnownParams, lambda s, u, p: s.learning.say_known(u, p.doc_id, p.name, p.known)),
     "learner.get":          RpcMethod(DocIdParams, lambda s, u, p: s.learning.learner(u, p.doc_id)),
     "learner.diagnostic_start":  RpcMethod(DiagnosticParams, lambda s, u, p: s.learning.start_diagnostic(u, p.doc_id, p)),
     "learner.diagnostic_finish": RpcMethod(DocIdParams, lambda s, u, p: s.learning.finish_diagnostic(u, p.doc_id)),

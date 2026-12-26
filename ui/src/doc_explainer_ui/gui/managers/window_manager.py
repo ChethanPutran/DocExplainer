@@ -26,6 +26,7 @@ from doc_explainer_ui.config import UIConfig
 from ..managers.theme_manager import ThemeManager
 from ..managers.shortcut_manager import ShortcutManager
 from ..factories.widget_factory import WidgetFactory
+from ..widgets.sidebar.learn_panel import known_before
 from ..utils.signal_utils import SignalInspector
 from ..models.signals import UISignals
 from ..utils.background import Background, Cancelled
@@ -179,10 +180,19 @@ class WindowManager:
             self.progress_window = ProgressWindow(self.main_window if isinstance(self.main_window, QWidget) else None)
             self.progress_window.practise_requested.connect(lambda: self.practice_quiz(self._progress_doc))
             self.progress_window.refresh_requested.connect(lambda: self.refresh_progress(self._progress_doc))
+            self.progress_window.not_same.connect(lambda name, other: self._about_concept(
+                lambda d: self.client.not_same_concept(d, name, other)))
+            self.progress_window.said_known.connect(lambda name, known: self._about_concept(lambda d: self.client.say_known(d, name, known)))
         self._progress_doc = d
         self.progress_window.show()
         self.progress_window.raise_()
         self.refresh_progress(d)
+
+    def _about_concept(self, call) -> None:
+        """The reader said something about a concept in the progress window: send it, then show what follows from it."""
+        d, window = self._progress_doc, self.progress_window
+        self._bg.run(lambda emit, cancel: call(d), on_done=lambda _: self.refresh_progress(d),
+                     on_error=lambda e: window.set_error(getattr(e, "message", None) or str(e)))
 
     def refresh_progress(self, doc_id: str) -> None:
         window = self.progress_window
@@ -1110,7 +1120,7 @@ class WindowManager:
             panel.set_knowledge(doc.knowledge, doc.sections, doc.concepts)
             if learner:
                 beliefs = [b.model_dump() for b in learner.concepts]
-                panel.set_learner(learner.level, beliefs)
+                panel.set_learner(learner.level, beliefs, known_before(learner.model_dump()))
                 self.main_window.sidebar.recommendations_panel.set_review(beliefs)
 
         self._bg.run(work, on_done=done, on_error=lambda e: self._notify_error("Loading learning status", e))

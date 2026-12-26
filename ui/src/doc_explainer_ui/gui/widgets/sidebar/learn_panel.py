@@ -41,6 +41,12 @@ def _wrapped(text: str = "", style: str = "") -> QLabel:
     return label
 
 
+def known_before(learner: dict) -> str:
+    """What the reader brings along from other documents, or nothing."""
+    known, total = learner.get("known_before", 0), learner.get("total", 0)
+    return f"You already know {known} of the {total} concepts in this document." if known else ""
+
+
 class LearnPanel(QWidget):
     refresh_requested = Signal()
     diagnostic_requested = Signal(str, list)          # level, known topics
@@ -78,11 +84,12 @@ class LearnPanel(QWidget):
         self.build_bar.setRange(0, 100)
         self.stage_label = _wrapped(style="color: #666; font-size: 9pt;")
         self.level_label = _wrapped(style="font-weight: bold;")
+        self.brought_label = _wrapped()
         self.strong_label = _wrapped(style="color: #28a745;")
         self.weak_label = _wrapped(style="color: #dc3545;")
         self.message = _wrapped(style="color: #b35c00;")
         for w in (self.status_label, self.build_bar, self.stage_label, _rule(), self.level_label,
-                  self.strong_label, self.weak_label):
+                  self.brought_label, self.strong_label, self.weak_label):
             box.addWidget(w)
         row = QHBoxLayout()
         self.diagnostic_button = QPushButton("Check my level")
@@ -190,7 +197,8 @@ class LearnPanel(QWidget):
         elif self.message.text() == _NEEDS_GRAPH:
             self.message.setText("")
 
-    def set_learner(self, level: str, beliefs: List[dict]) -> None:
+    def set_learner(self, level: str, beliefs: List[dict], brought_along: str = "") -> None:
+        self.brought_label.setText(brought_along)
         self.level_label.setText(f"Your level: {level}")
         seen = sorted((b for b in beliefs if b.get("evidence", 0) > 0), key=lambda b: b["p_known"])
         weak = [b["name"] for b in seen if b["p_known"] < 0.4][:5]

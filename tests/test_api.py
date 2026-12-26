@@ -589,3 +589,32 @@ def test_a_conversation_exports_as_markdown(client):
     here, there = (client.get(f"/v1/documents/{d}/sessions/{sid}/export", params={"time_zone": z}).json()["markdown"] for z in ("UTC", "Asia/Kolkata"))
     assert here != there and "remember this" in there                    # the same note, 5:30 later
     assert out["filename"] == "My chat.md" and out["markdown"].startswith("# My chat") and "remember this" in out["markdown"]
+
+
+# ----------------------------------------------------------------------------- knowledge that carries over (D12)
+def test_the_learner_says_where_a_start_comes_from_and_the_reader_can_refuse_it(client):
+    a = doc_id(client)
+    b = register(client, "other.md", (BOOK + "\nOne more line.\n").encode())["document"]["doc_id"]
+    path = f"/v1/documents/{a}/concepts/ATP/known"
+    for _ in range(3):                                          # said once, it is not enough to count as known in another document
+        assert client.post(path, json={"known": True}).status_code == 200
+
+    def atp(d):
+        out = client.get(f"/v1/documents/{d}/learner").json()
+        return out, next(c for c in out["concepts"] if c["name"] == "ATP")
+    (first, own), (second, carried) = atp(a), atp(b)
+    assert own["evidence"] == 3 and own["carried_from"] is None and first["known_before"] == 0 and first["total"] == 8
+    assert carried["evidence"] == 0 and carried["carried_from"] == {"doc_id": a, "title": "Photosynthesis"} and second["known_before"] == 1
+    context = client.get(f"/v1/documents/{b}/context", params={"section_id": ordinal(client, b, "Calvin cycle")}).json()
+    assert context["document_context"]["carried_from"]["ATP"]["doc_id"] == a
+
+    refuse = f"/v1/documents/{b}/concepts/ATP/not-same"
+    stranger = {"X-User-Id": "someone-else"}
+    assert client.post(refuse, json={"other_doc_id": a}, headers=stranger).status_code == 404
+    assert client.post(refuse, json={"other_doc_id": "nope"}).status_code == 404
+    assert client.post(f"/v1/documents/{b}/concepts/ghost/not-same", json={"other_doc_id": a}).status_code == 404
+    assert client.post(refuse, json={"other_doc_id": a}).status_code == 200
+    assert atp(b)[1]["carried_from"] is None and atp(b)[0]["known_before"] == 0
+
+    assert client.post(f"/v1/documents/{b}/concepts/ATP/known", json={"known": False}).status_code == 200
+    assert atp(b)[1]["evidence"] == 1 and atp(b)[1]["p_known"] < 0.4 < atp(a)[1]["p_known"]

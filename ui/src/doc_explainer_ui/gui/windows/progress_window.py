@@ -8,10 +8,11 @@ from typing import Dict, List, Optional
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QProgressBar, QPushButton,
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QMenu, QProgressBar, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..utils import clock
+from ..widgets.sidebar.learn_panel import known_before
 
 
 def mastery_series(points: List[dict]) -> List[tuple]:
@@ -76,6 +77,8 @@ class MasteryChart(QWidget):
 class ProgressWindow(QDialog):
     refresh_requested = Signal()
     practise_requested = Signal()
+    not_same = Signal(str, str)                 # concept, the other document: they are two different things
+    said_known = Signal(str, bool)              # concept
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -85,6 +88,7 @@ class ProgressWindow(QDialog):
         self.level = QLabel("")
         self.level.setStyleSheet("font-size: 15pt; font-weight: 600;")
         self.summary = QLabel("")
+        self.summary.setWordWrap(True)
         self.chart = MasteryChart()
         self.concepts = QTableWidget(0, 3)
         self.concepts.setHorizontalHeaderLabels(("Concept", "How well you know it", "Practised"))
@@ -96,6 +100,8 @@ class ProgressWindow(QDialog):
             t.verticalHeader().hide()
             t.setAlternatingRowColors(True)
             t.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.concepts.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.concepts.customContextMenuRequested.connect(self._show_menu)
         self.status = QLabel("")
         refresh, practise, close = QPushButton("Refresh"), QPushButton("Practise what is due"), QPushButton("Close")
         self.practise_button = practise
@@ -117,6 +123,21 @@ class ProgressWindow(QDialog):
         root.addWidget(self.review, 2)
         root.addLayout(row)
 
+    def _show_menu(self, pos) -> None:
+        row = self.concepts.rowAt(pos.y())
+        if row >= 0:
+            self.build_menu(self.concepts.item(row, 0).data(Qt.ItemDataRole.UserRole)).exec(self.concepts.viewport().mapToGlobal(pos))
+
+    def build_menu(self, belief: dict) -> QMenu:
+        """What the reader can say about one concept."""
+        menu, name, source = QMenu(self), belief["name"], belief.get("carried_from")
+        menu.addAction("I know this", lambda: self.said_known.emit(name, True))
+        menu.addAction("I don't know this", lambda: self.said_known.emit(name, False))
+        if source:
+            menu.addSeparator()
+            menu.addAction(f"Not the same as in \u201c{source['title']}\u201d", lambda: self.not_same.emit(name, source["doc_id"]))
+        return menu
+
     def set_error(self, message: str) -> None:
         self.status.setText(f"Could not load your progress: {message}")
 
@@ -135,11 +156,15 @@ class ProgressWindow(QDialog):
         self.level.setText(f"Your level: {str(learner.get('level', '')).capitalize()}")
         known = sum(b["p_known"] >= 0.7 for b in seen)
         self.summary.setText(f"{len(seen)} concepts practised, {known} you know well, "
-                             f"{sum(r['due'] for r in review)} due for review.")
+                             f"{sum(r['due'] for r in review)} due for review. {known_before(learner)}".strip())
         self.chart.set_series(mastery_series(history))
         self.concepts.setRowCount(len(beliefs))
         for r, b in enumerate(beliefs):
-            self.concepts.setItem(r, 0, QTableWidgetItem(b["name"]))
+            source = b.get("carried_from")
+            name = QTableWidgetItem(b["name"] + (f"   (from \u201c{source['title']}\u201d)" if source else ""))
+            name.setData(Qt.ItemDataRole.UserRole, b)
+            name.setToolTip("Right-click to say whether you know it" + (", or that it is not the same thing there" if source else ""))
+            self.concepts.setItem(r, 0, name)
             bar = QProgressBar()
             bar.setRange(0, 100)
             bar.setValue(int(round(b["p_known"] * 100)))
