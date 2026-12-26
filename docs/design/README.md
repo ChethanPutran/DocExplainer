@@ -25,6 +25,9 @@ What is planned and why. Change a document in the same branch as the code it des
 | D18 | [Definitions on hover](d18-hover-definitions.md) | Meaning of a term and where it was introduced, from the knowledge graph |
 | D19 | [EPUB books](d19-epub.md) | A PDF copy with fixed pages, what is kept and what is lost |
 | D20 | [Notes on the page](d20-notes-on-the-page.md) | Notes at a place in a document, their list, comments in a saved PDF |
+| D21 | [Place a paper](d21-place-papers.md) | The reader's guess beside what the paper says, areas, what changed between papers, the map |
+| D22 | [What happened in my field](d22-news.md) | The bell: growth of each area, the most discussed paper, what is close to the reader's papers |
+| D23 | [Quick pass](d23-quick-pass.md) | One page to decide whether a paper deserves more time |
 | - | [Issues](ISSUES.md) | Bugs, gaps and debt (`ISS-NNNN`) |
 
 Planned work that is not a defect is in [`TODO.md`](../../TODO.md).

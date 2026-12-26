@@ -43,7 +43,7 @@ T4 to T6 have **low priority** (owner, 2026-12-26): adding prerequisites by hand
   is saved without a click; existing collections keep their papers and order.
 
 ### Phase 4: graph, progress, roadmap
-- [ ] **T11** Graph tab with editing (R5, R6). The server, API and SDK already give the graph; only the tab is missing. Done when: states visible without relying on colour; cycle attempt explained.
+- [ ] **T11** Graph tab with editing (R5, R6). Designed as the "Read first" view of the map in [D21](docs/design/d21-place-papers.md) (J4). The server, API and SDK already give the graph; only the tab is missing. Done when: states visible without relying on colour; cycle attempt explained.
 - [x] **T12** Progress tab (R11). Done when: matches backend figures.
 - **T13** Collection roadmap (R14). **Dropped** by the owner 2026-12-26: the recommended order with its warnings (T15) is enough. Not built.
 - [ ] **T14** CLAUDE.md, ARCHITECTURE.md, full test run (R15). Done when: all three suites pass.
@@ -105,13 +105,26 @@ B1 can be built at any time; D14 and D15 do not depend on the others; D16 needs 
 ### Compare papers ([D15](docs/design/d15-compare-papers.md))
 - [x] **C1** Cards with checked entries (needs E2), store, API and SDK. Done when: "not stated" and "not read yet" are told apart; the reader's changes survive.
 - [x] **C2** Comparisons, own columns, export. Done when: a new column costs one call for each paper; formulas in CSV are harmless.
-- [ ] **C3** Table in the Research window. Done when: tried on 5 real papers with a live model and the owner's permission, each cell checked. (Built and tested off screen 2026-12-26; the live model is still to be tried.)
+- [ ] **C3** Table in the Research window. Done when: tried on 5 real papers with a live model and the owner's permission, each cell checked. (Built and tested off screen 2026-12-26. Five
+  real papers read with a live model 2026-12-27: 5 requests, 14 to 18 s each; one entry of all had a quote that is not in the paper and was marked. The window itself is still to be tried.)
 
 ### Literature review ([D16](docs/design/d16-literature-review.md))
 - [x] **B1** BibTeX in and out. Done when: a Zotero export goes in and out without loss; keys never change. (Tested with entries written like those of Zotero and Google Scholar, 2026-12-27; not yet with a file of your own.)
 - [x] **B2** Outline. Done when: every chosen paper is placed or named as not used.
 - [x] **B3** Sections with sources and marks, `MarkerFilter` in `core/common`. Done when: a statement without a source is marked; edited text is never overwritten.
 - [ ] **B4** Window and export. Done when: tried on 5 real papers with a live model and the owner's permission, each statement checked. (Built and tested off screen 2026-12-27; the live model is still to be tried.)
+
+### Place a paper, and the map ([D21](docs/design/d21-place-papers.md))
+Approved by the owner 2026-12-27, with the proposals of the design.
+- [ ] **J1** Areas, placements and relations: store, API and SDK, without a model. Done when: relations change neither readiness nor order; deletions do what D21 says.
+- [ ] **J2** Reading a paper for its placement (after C3 was tried). Done when: the guess is never in the request; invented works and quotes are caught.
+- [ ] **J3** Form with guess, comparison and saving. Done when: tried in the running app on 5 real papers with a live model and the owner's permission.
+- [ ] **J4** Map with both views, which also finishes T11. Done when: states are visible without colour; 200 papers stay usable; tried in the running app.
+
+### The bell ([D22](docs/design/d22-news.md)) and the quick pass ([D23](docs/design/d23-quick-pass.md))
+- [ ] **W1** `core/news`: periods, growth, choice, summary; API and SDK. Done when: invented papers and numbers are caught; a period gets one issue.
+- [ ] **W2** Getting the lists, the bell, the window, the setting. Done when: one real issue was compared with arXiv and Hugging Face; tried in the running app.
+- [ ] **Q1** `GET /documents/{id}/glance` and the page with its decisions. Done when: "Undo" restores status, depth and queue; tried in the running app.
 
 ## Smaller additions (proposed 2026-12-26)
 Asked for by the owner. The decisions at the end of each design are the owner's and come before the code. They do not depend on each other.

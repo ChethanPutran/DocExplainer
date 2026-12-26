@@ -105,7 +105,7 @@ delete, papers, roadmap), `groups` (suggestions only, changes nothing), `concept
   whole groups, and saves; new groups become collections, papers for an existing collection go to its end. After a paper is added, a bar offers
   the collection it fits, if there is one, with one button. Neither ever removes or reorders papers.
 - **Collections**, **Progress**: table and chart patterns from `LibraryWindow` and `ProgressWindow`.
-- **Graph**: `QGraphicsView`, columns by depth, colour plus label for state; click for details, drag between nodes to add a dependency.
+- **Graph** (now part of the map in [D21](d21-place-papers.md), section 7): `QGraphicsView`, columns by depth, colour plus label for state; click for details, drag between nodes to add a dependency.
 
 ## 9. Errors and edge cases
 No reference section: say so and offer manual entry. Model failure: stored with a Retry button; everything else keeps working. Duplicate
