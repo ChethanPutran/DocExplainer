@@ -9,9 +9,10 @@ import base64
 import binascii
 from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 from doc_explainer.core.common.enums import ExplanationDepth, ExplanationLevel
+from doc_explainer.core.common.language import is_language
 from doc_explainer.core.research.models import Depth, Priority, State, Status, Strength
 from doc_explainer.core.synthesis.review import MAX_SECTIONS, WORDS
 
@@ -30,6 +31,15 @@ class StyleBody(_Request):
     depth: ExplanationDepth
     description: str = ""
     examples: Optional[List[str]] = None
+
+
+def _a_language(name: str) -> str:
+    if not is_language(name):
+        raise ValueError("the name of a language has only letters, spaces and hyphens")
+    return name
+
+
+_Language = Annotated[str, Field(max_length=40), AfterValidator(_a_language)]           # it goes into the prompt; "" = that of the document
 
 
 class ExplainBody(_Request):
@@ -60,6 +70,7 @@ class ChatBody(_Request):
     level: Optional[ExplanationLevel] = None
     background: str = Field(default="", max_length=500)       # the reader about themselves; for the tutor, not stored
     context: Literal["earlier", "selection"] = "earlier"      # selection = send only ``text`` (fewer tokens)
+    language: _Language = ""
     visualize: bool = False      # also describe a diagram, as a ```visual block in the reply
     image: Optional[str] = Field(default=None, max_length=6_000_000)   # a PNG the question is about, in base64
 
@@ -85,6 +96,7 @@ class LibraryChatBody(_Request):
     session_id: Optional[str] = Field(default=None, max_length=64)     # None = the session used last (or a new one)
     level: Optional[ExplanationLevel] = None
     background: str = Field(default="", max_length=500)
+    language: _Language = ""
     visualize: bool = False
 
 
@@ -265,6 +277,18 @@ class LibrarySessionParams(_Request):
     session_id: str = Field(min_length=1, max_length=64)
 
 
+class SummaryBody(_Request):
+    language: _Language = ""
+
+
+class SessionSummaryParams(SessionIdParams, SummaryBody):
+    pass
+
+
+class LibrarySessionSummaryParams(LibrarySessionParams, SummaryBody):
+    pass
+
+
 class LibrarySessionRenameParams(LibrarySessionParams, SessionRenameBody):
     pass
 
@@ -351,6 +375,7 @@ class RegionsParams(DocIdParams):
 
 class RegionExplainBody(_Request):
     again: bool = False            # ask the model again, though there is an explanation
+    language: _Language = ""
 
 
 class RegionExplainParams(DocIdParams, RegionExplainBody):
@@ -364,6 +389,7 @@ class SectionParams(DocIdParams):
 class QuizBody(_Request):
     section_id: Optional[int] = Field(default=None, ge=0)
     count: int = Field(default=5, ge=1, le=10)
+    language: _Language = ""
 
 
 class QuizParams(DocIdParams, QuizBody):
@@ -382,6 +408,7 @@ class DiagnosticBody(_Request):
     level: str = Field(default="intermediate", pattern="^(beginner|intermediate|advanced|expert)$")
     known_topics: List[str] = Field(default_factory=list, max_length=30)
     questions: int = Field(default=6, ge=1, le=12)
+    language: _Language = ""
 
 
 class DiagnosticParams(DocIdParams, DiagnosticBody):
@@ -814,6 +841,7 @@ class DailyReviewOut(_Response):
 class ReviewQuestionsBody(TimeZoneParams):
     count: int = Field(default=5, ge=1, le=5)
     have: List[str] = Field(default_factory=list, max_length=50)       # questions the reader still has in front of them
+    language: _Language = ""
     anyway: bool = False                                               # nothing is due: ask about what is remembered least
 
 
@@ -1438,9 +1466,6 @@ class SectionFrame(_Request):
     title: str = Field(min_length=1, max_length=200)
     point: str = Field(default="", max_length=1000)
     papers: List[_Id] = Field(default_factory=list, max_length=100)
-
-
-_Language = Annotated[str, Field(max_length=40, pattern=r"^[^\W\d_]*(?:[ \-][^\W\d_]+)*$")]     # goes into the prompt: letters, spaces and hyphens
 
 
 class LiteratureReviewBody(_Request):

@@ -37,6 +37,8 @@ voice:
   output_volume: 0.9
   output_engine: piper         # piper = the Piper neural voice; system = the computer's (eSpeak on Linux); auto = Piper if it works
   piper_voice: en_US-lessac-medium   # a Piper voice name; its .onnx file lives in piper_voices_dir
+  piper_voices: {}             # for answers in other languages, e.g. {German: de_DE-thorsten-medium}; without an entry, an installed voice of
+                               # that language is used
   piper_voices_dir: "~/.doc_explainer/voices"
 
 # Document settings
@@ -62,6 +64,7 @@ reading:
 
 # How answers are pitched (chosen in the chat)
 explanation:
+  language: document   # of answers, quizzes and summaries: document = the language of the document; or the name of one, e.g. Hindi
   level: auto          # for documents without a choice of their own: auto = match what I know; beginner | intermediate | advanced | expert
   background: ""       # about you, e.g. "Physics student, comfortable with linear algebra"; sent with each question to the tutor's model
 

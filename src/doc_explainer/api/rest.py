@@ -15,7 +15,7 @@ from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, Usage
     Ack, ChatBody, ChatResult, ExportOut, HistoryOut, DailyReviewOut, ReviewExportOut, ReviewOut, ReviewQuestionsBody, SearchBody, SearchOut, TermsOut, LiteratureReviewBody, LiteratureReviewChanges, LiteratureReviewFile, LiteratureReviewList, LiteratureReviewOut, OutlineBody, SectionText, WriteBody, CardBody, CardChanges, CardOut, ComparisonBody, ComparisonChanges, ComparisonFile, ComparisonList, ComparisonOut, RegionExplainBody, RegionExplanationOut, RegionsOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
     AnswerBody, AnswerOut, AskBody, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentInfo, DocumentList,
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, KnownBody, LearnerOut, NotSameBody, ProgressBody,
-    QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody,
+    QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody, SummaryBody,
 )
 from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, ReferencesBody, ReferencesOut, ReferencesRead, LibraryChatBody, LibrarySessionCreateBody, PaperBody, PaperChanges,
                       PaperDetail, PaperGraph, PaperList, PaperOut, QueueBody, QueueOut, ReadingTimeBody, ResearchProgress, Status)
@@ -189,8 +189,9 @@ def build_rest_router() -> APIRouter:
 
     @router.post("/documents/{doc_id}/sessions/{session_id}/summary", response_model=NoteOut, status_code=201, tags=["chat"],
                  summary="Have the tutor write a summary of the conversation, kept as a note")
-    def summarize_session(doc_id: str, session_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
-        return svc.summarize_session(user, doc_id, session_id)
+    def summarize_session(doc_id: str, session_id: str, body: Optional[SummaryBody] = None, user: str = Depends(current_user),
+                          svc: DocumentApiService = Depends(get_service)):
+        return svc.summarize_session(user, doc_id, session_id, body.language if body else "")
 
     # ---- the same about several documents: a collection or the whole library
     @router.post("/library/chat/stream", tags=["library"], summary="A question to a collection or the library, as a server-sent event stream")
@@ -240,8 +241,9 @@ def build_rest_router() -> APIRouter:
         return Response(status_code=204)
 
     @router.post("/library/sessions/{session_id}/summary", response_model=NoteOut, status_code=201, tags=["library"])
-    def summarize_library_session(session_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
-        return svc.library.summarize_session(user, session_id)
+    def summarize_library_session(session_id: str, body: Optional[SummaryBody] = None, user: str = Depends(current_user),
+                                  svc: DocumentApiService = Depends(get_service)):
+        return svc.library.summarize_session(user, session_id, body.language if body else "")
 
     @router.get("/library/sessions/{session_id}/export", response_model=ExportOut, tags=["library"])
     def export_library_session(session_id: str, time_zone: Optional[str] = Query(default=None, max_length=64),
@@ -431,7 +433,7 @@ def build_rest_router() -> APIRouter:
                  summary="What its parts mean and where the document says so; made once, then kept")
     def explain_region(doc_id: str, region_id: str, body: RegionExplainBody, user: str = Depends(current_user),
                        svc: DocumentApiService = Depends(get_service)):
-        return svc.regions.explain(user, doc_id, region_id, body.again)
+        return svc.regions.explain(user, doc_id, region_id, body.again, body.language)
 
     @router.get("/documents/{doc_id}/sections/{section_id}/knowledge", response_model=SectionKnowledgeOut, tags=["knowledge"])
     def section_knowledge(doc_id: str, section_id: int, user: str = Depends(current_user),
@@ -489,7 +491,7 @@ def build_rest_router() -> APIRouter:
 
     @router.post("/documents/{doc_id}/quiz", response_model=QuizOut, tags=["learner"])
     def quiz(doc_id: str, body: QuizBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
-        return svc.learning.quiz(user, doc_id, body.section_id, body.count)
+        return svc.learning.quiz(user, doc_id, body.section_id, body.count, body.language)
 
     @router.post("/documents/{doc_id}/quiz/{question_id}/answer", response_model=AnswerOut, tags=["learner"])
     def answer(doc_id: str, question_id: str, body: AnswerBody, user: str = Depends(current_user),

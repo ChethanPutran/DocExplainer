@@ -533,7 +533,7 @@ class DocumentApiService:
         def events() -> Iterator[dict]:
             try:
                 for kind, payload in self._sys.tutor.stream(body.kind, user_id, doc_id, body.text, body.section_id, level, body.context,
-                                                           rec["indexed_pages"] if partial else None, body.visualize, body.image, history, body.background):
+                                                           rec["indexed_pages"] if partial else None, body.visualize, body.image, history, body.background, body.language):
                     if kind == "status":
                         yield {"event": "status", "data": {"stage": payload, "text": STAGE_TEXT.get(str(payload), str(payload))}}
                     elif kind == "delta":
@@ -592,9 +592,9 @@ class DocumentApiService:
         self._owned(user_id, doc_id)
         self._guard(lambda: self._sys.chat.delete_note(user_id, doc_id, session_id, note_id))
 
-    def summarize_session(self, user_id: str, doc_id: str, session_id: str) -> NoteOut:
+    def summarize_session(self, user_id: str, doc_id: str, session_id: str, language: str = "") -> NoteOut:
         """A model-written summary of the conversation, kept as a note of the session."""
         self._owned(user_id, doc_id)
         with charged_to(user_id, "summary", doc_id, session_id):
-            n = self._guard(lambda: self._sys.chat.summarize(user_id, doc_id, session_id))
+            n = self._guard(lambda: self._sys.chat.summarize(user_id, doc_id, session_id, language))
         return note_out(n)

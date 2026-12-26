@@ -11,12 +11,15 @@ from typing import Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 from ..common.dataclasses import ExplanationStyle
 from ..common.enums import ExplanationDepth, ExplanationLevel
 from ..common.explanation import Explanation, ExplanationMetadata
+from ..common.language import OF_ANSWERS, is_foreign
 from ..common.learner import LEVEL_PRIORS
 from ..common.ports import Embedder, Hit, TextLLM, VectorIndex
+from ..common.structure import NodeKind
 from . import prompts
 from .citations import Citation, Sources
 from .policy import AdaptationPlan, FocusConcept, plan_adaptation, with_level
 from .ports import KnowledgeReader, LearnerPort, StructureSource
+from .translate import for_search, vocabulary_of
 from .written import SHORT_QUESTION, Written
 
 PER_DOCUMENT, PASSAGES, MAX_CHARS = 4, 12, 12_000
@@ -74,12 +77,18 @@ class LibraryTutor:
 
     def stream(self, user_id: str, question: str, documents: Sequence[InScope], level: Optional[str] = None, background: str = "",
                visualize: bool = False, history: Sequence[Tuple[str, str]] = (),
-               missing: Sequence[str] = ()) -> Iterator[Tuple[str, object]]:
+               missing: Sequence[str] = (), language: str = "") -> Iterator[Tuple[str, object]]:
         """The events of ``TutorService.stream``; "done" brings a ``LibraryAnswer``. ``missing``: titles that belong to what the reader asks about
         but cannot be searched, so that the model does not speak about them from memory."""
         yield ("status", "searching")
         asked = [t for role, t in history if role == "user"]
-        query = f"{asked[-1]}\n{question}" if asked and len(question.split()) < SHORT_QUESTION else question
+        before = asked[-1] if asked and len(question.split()) < SHORT_QUESTION else ""
+        search = None
+        if language and documents:                                          # (a few of them show in which language the library is)
+            shown = [self.structures.load(d.doc_id) for d in documents[:FEW]]
+            sample = next((n.text for s in shown for n in s.nodes if n.kind is NodeKind.PARAGRAPH and n.text), "")
+            search = for_search(self.llm, question, before, vocabulary_of(shown), documents[0].title, sample)
+        query = search or (f"{before}\n{question}" if before else question)
         found = find_passages(self.vectors, self.embedder.embed([query])[0], documents) if documents else []
         if not found:
             raise NothingToSearch("There is no text to answer from in these documents.")
@@ -94,11 +103,11 @@ class LibraryTutor:
             blocks.append(f'FROM "{d.title}"{f" ({d.byline})" if d.byline else ""}:\n' + (f"What it is about: {about}\n" if about else "")
                           + "\n" + sources.number_hits(hits, 2 * MAX_CHARS, self.structures.load(doc_id), doc_id, d.title))
         silent = [d.title for d in documents if d.doc_id not in by_document]
-        plan = self._plan(user_id, question, [named[d] for d in by_document], level)
+        plan = self._plan(user_id, search or question, [named[d] for d in by_document], level)
         plan.background = " ".join(background.split())
         system, user = prompts.library_prompt(plan, question, blocks, silent[:MAX_NAMED], list(missing)[:MAX_NAMED], history)
         yield ("status", "thinking")
-        started, written = self.clock(), Written(self.llm, system, user + (prompts.VISUAL if visualize else ""))
+        started, written = self.clock(), Written(self.llm, system, user + (prompts.VISUAL if visualize else "") + prompts.in_language(language))
         yield from written.events()
         yield ("status", "finishing")
         explanation = Explanation(
@@ -110,8 +119,9 @@ class LibraryTutor:
             metadata=ExplanationMetadata(estimated_complexity=round(1 - plan.mastery, 3), user_knowledge_matched=False, gap_bridging=False,
                                          processing_time_ms=round((self.clock() - started) * 1000, 1)),
             resources=[])
+        foreign = bool(language) and is_foreign(written.text, vocabulary_of(self.structures.load(d) for d in by_document), OF_ANSWERS)
         yield ("done", LibraryAnswer(written.text, explanation, plan, list(by_document),
-                                     sources.cite(written.text, written.found, self.embedder)))
+                                     sources.cite(written.text, written.found, self.embedder, not foreign)))
 
     def _plan(self, user_id: str, question: str, documents: Sequence[InScope], level: Optional[str]) -> AdaptationPlan:
         """What the reader is believed to know of the concepts the question names, in any of these documents; without that, the middle."""

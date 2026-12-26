@@ -8,6 +8,7 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QToolButton
 
 from doc_explainer_sdk import models as m
+from doc_explainer_ui.config import UIConfig
 from doc_explainer_ui.gui.factories.viewer_factory import ViewerFactory
 from doc_explainer_ui.gui.managers.window_manager import WindowManager
 from doc_explainer_ui.gui.models.signals import UISignals
@@ -167,6 +168,7 @@ def test_a_failure_is_said_on_the_card_and_can_be_tried_again(qapp, picture):
 def make_wm(client):
     wm = object.__new__(WindowManager)
     wm.client, wm._bg, wm._registered = client, Background(), {"d1"}
+    wm.config = UIConfig()
     wm.logger = SimpleNamespace(info=lambda *a, **k: None, warning=lambda *a, **k: None)
     return wm
 

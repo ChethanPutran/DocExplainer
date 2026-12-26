@@ -19,7 +19,7 @@ class RegionsApi:
         return RegionsOut(regions=[RegionOut(id=r.id, kind=r.kind, page=r.page, bbox=list(r.bbox), label=r.label, text=r.text)
                                    for r in self._of(self._owned(user_id, doc_id), page)])
 
-    def explain(self, user_id: str, doc_id: str, region_id: str, again: bool = False) -> RegionExplanationOut:
+    def explain(self, user_id: str, doc_id: str, region_id: str, again: bool = False, language: str = "") -> RegionExplanationOut:
         rec = self._owned(user_id, doc_id)
         parts = region_id.split("-")
         page = int(parts[1]) if len(parts) == 4 and parts[1].isdecimal() and len(parts[1]) < 7 else 0
@@ -29,7 +29,7 @@ class RegionsApi:
         if rec.get("indexed_pages") and region.page > rec["indexed_pages"]:
             raise ServiceError("not_processed", f"Page {region.page} is not processed yet. Process it first, then ask again.")
         with charged_to(user_id, "chat", doc_id):
-            answer = self._guard(lambda: self._sys.regions.explain(doc_id, region, lambda: found.picture_of(rec["path"], region), found.VERSION, again))
+            answer = self._guard(lambda: self._sys.regions.explain(doc_id, region, lambda: found.picture_of(rec["path"], region), found.VERSION, again, language))
         return RegionExplanationOut(id=region.id, kind=region.kind, page=region.page, label=region.label, **answer)
 
     def _of(self, rec: dict, page: int) -> List[found.Region]:

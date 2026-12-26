@@ -114,7 +114,7 @@ class ChatService:
         if not self.store.delete_note(session_id, note_id):
             raise ChatError("note_not_found", f"Note {note_id!r} not found.")
 
-    def summarize(self, user_id: str, doc_id: str, session_id: str) -> Note:
+    def summarize(self, user_id: str, doc_id: str, session_id: str, language: str = "") -> Note:
         """Write a summary of the session as a note. Needs at least one exchange."""
         _, messages, _ = self.history(user_id, doc_id, session_id)
         if not any(m.role == "assistant" for m in messages):
@@ -123,7 +123,7 @@ class ChatService:
             raise ChatError("not_ready", "No language model is available to write the summary.")
         transcript = "\n\n".join(f"{'READER' if m.role == 'user' else 'TUTOR'}: {m.text}" for m in messages)[-12_000:]
         try:
-            text = "".join(self.llm.stream_text(_SUMMARY_SYSTEM, transcript)).strip()
+            text = "".join(self.llm.stream_text(_SUMMARY_SYSTEM + (f" Write the notes in {language}." if language else ""), transcript)).strip()
         except LLMError:
             raise
         if not text:

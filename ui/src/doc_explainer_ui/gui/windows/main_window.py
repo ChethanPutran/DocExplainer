@@ -9,7 +9,7 @@ from ..widgets.common.find_bar import FindBar
 from PySide6.QtCore import Qt, QTimer
 
 from ..factories import WidgetFactory, ViewerFactory
-from ..widgets.voice.piper_engine import engine_factory
+from ..widgets.voice.piper_engine import engine_factory, voice_for
 from ..widgets import BaseDocumentViewer, Sidebar, SentenceSpeaker, VoiceInput, MainToolbar
 from ..models.signals import UISignals
 from doc_explainer_ui.config import UIConfig
@@ -244,6 +244,9 @@ class MainWindow(QMainWindow):
         chat.send_requested.connect(self._ask_from_input)
         chat.level_chosen.connect(lambda level: self._current_doc_id() and wm.save_level(self._current_doc_id(), level))
         chat.background_changed.connect(lambda text: wm.save_background(text))
+        chat.language_chosen.connect(lambda setting: wm.save_language(setting))
+        chat.set_language(self.config.explanation.language)
+        chat.voice_for = lambda language: voice_for(self.config.voice, language)
         chat.stop_requested.connect(lambda: wm.stop_chat())
         chat.citation_clicked.connect(self._show_citation)
         chat.new_session_requested.connect(lambda: self._with_doc(wm.new_session))

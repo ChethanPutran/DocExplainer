@@ -16,6 +16,7 @@ from ..common.dataclasses import ExplanationStyle
 from ..common.enums import ExplanationDepth, ExplanationLevel
 from ..common.explanation import Explanation, ExplanationMetadata
 from ..common.knowledge import Concept
+from ..common.language import OF_ANSWERS, is_foreign
 from ..common.learner import LEVEL_PRIORS
 from ..common.ports import Embedder, Hit, TextLLM, VectorIndex
 from ..common.structure import DocumentStructure, Node, NodeKind
@@ -24,6 +25,7 @@ from .citations import Citation, Sources
 from .policy import AdaptationPlan, FocusConcept, plan_adaptation, with_level
 from .ports import KnowledgeReader, LearnerPort, StructureSource
 from .resources import in_document_resources
+from .translate import for_search, vocabulary_of
 from .web_resources import web_resources
 from .written import SHORT_QUESTION, Written
 
@@ -76,7 +78,7 @@ class TutorService:
                level: Optional[str] = None, context: str = "earlier",
                max_page: Optional[int] = None, visualize: bool = False,
                image: Optional[str] = None, history: Sequence[Tuple[str, str]] = (),
-               background: str = "") -> Iterator[Tuple[str, object]]:
+               background: str = "", language: str = "") -> Iterator[Tuple[str, object]]:
         """kind: explain | summarize | ask.
 
         ``context``: "earlier" = also use what the reader has read before; "selection" = only ``text`` (fewer tokens).
@@ -84,6 +86,7 @@ class TutorService:
         ``image``: a picture the reader cut out of the page (PNG, base64); ``text`` is what they ask about it.
         ``history``: the conversation before this, as (role, text); only questions use it.
         ``level``: the level the reader chose; None = what we believe. ``background``: what they say about themselves.
+        ``language``: of the answer; "" = that of the document.
         """
         if kind not in ("explain", "summarize", "ask"):
             raise ValueError(f"Unknown request kind {kind!r}")
@@ -94,9 +97,16 @@ class TutorService:
         if max_page:
             position = min(position, max((n.ordinal for n in structure.nodes
                                           if n.kind is not NodeKind.SECTION and n.page_start <= max_page), default=0))
-        focus = self._focus(user_id, doc_id, structure, section, position, text)
+        asked = [t for role, t in history if role == "user"]
+        known = vocabulary_of([structure]) if language and context != "selection" and kind != "summarize" else set()
+        before = asked[-1] if asked and len(text.split()) < SHORT_QUESTION else ""
+        search = None
+        if kind == "ask" and known:
+            sample = next((n.text for n in structure.nodes if n.kind is NodeKind.PARAGRAPH and n.text and n.ordinal <= position), "")
+            search = for_search(self.llm, text, before, known, structure.title, sample)
+        focus = self._focus(user_id, doc_id, structure, section, position, search or text)
         if kind == "ask":   # what the reader asks says what they know: record it BEFORE pitching the answer
-            self.learner.question_asked(user_id, doc_id, text, [f.id for f in focus[:3]])
+            self.learner.question_asked(user_id, doc_id, search or text, [f.id for f in focus[:3]])
         plan = self._plan(user_id, doc_id, focus, kind, level)
         plan.background = " ".join(background.split())
         hits: List[Hit] = []
@@ -109,8 +119,7 @@ class TutorService:
         else:
             yield ("status", "searching")
             glossary = self.knowledge.glossary(doc_id, position, [c.id for c in plan.define])
-            asked = [t for role, t in history if role == "user"]
-            hits = self._retrieve(doc_id, f"{asked[-1]}\n{text}" if kind == "ask" and asked and len(text.split()) < SHORT_QUESTION else text, position)
+            hits = self._retrieve(doc_id, search or (f"{before}\n{text}" if kind == "ask" and before else text), position)
             if kind == "explain":
                 around = []
                 if section.kind is NodeKind.SECTION:
@@ -125,12 +134,13 @@ class TutorService:
             user += prompts.VISUAL
         if image:
             user += prompts.PICTURE
+        user += prompts.in_language(language)
         yield ("status", "thinking")
         started, written = self.clock(), Written(self.llm, system, user, image)
         yield from written.events()
         yield ("status", "finishing")
         answer = self._answer(doc_id, structure, section, position, plan, focus, hits, written.text, written.follow_ups, kind, started)
-        answer.citations = sources.cite(answer.text, written.found, self.embedder)
+        answer.citations = sources.cite(answer.text, written.found, self.embedder, not (known and is_foreign(answer.text, known, OF_ANSWERS)))
         yield ("done", answer)
 
     def _collect(self, events: Iterable[Tuple[str, object]]) -> Answer:
