@@ -228,6 +228,7 @@ class MainWindow(QMainWindow):
         chat.level_chosen.connect(lambda level: self._current_doc_id() and wm.save_level(self._current_doc_id(), level))
         chat.background_changed.connect(lambda text: wm.save_background(text))
         chat.stop_requested.connect(lambda: wm.stop_chat())
+        chat.citation_clicked.connect(self._show_citation)
         chat.new_session_requested.connect(lambda: self._with_doc(wm.new_session))
         chat.session_selected.connect(lambda sid: self._with_doc(wm.select_session, sid))
         chat.rename_session_requested.connect(lambda sid, title: self._with_doc(wm.rename_session, sid, title))
@@ -428,6 +429,23 @@ class MainWindow(QMainWindow):
                 where = f"page {page}" + (f": {title}" if title else "")
                 self.statusBar().showMessage(("Jumped to " if moved else "This section is on ") + where, 5000)
                 return
+
+    def _show_citation(self, citation: dict):
+        """The reader clicked the source of a statement in the chat: show it in the document the chat is about."""
+        viewer = self.tabs.currentWidget()
+        if not isinstance(viewer, BaseDocumentViewer):
+            return
+        page, section = citation.get("page"), citation.get("section", "")
+        where = ", ".join(x for x in (f"page {page}" if page else "", section) if x) or "this document"
+
+        def found(there: bool):
+            if there:
+                self.statusBar().showMessage(f"Source: {where}", 5000)
+                return
+            viewer.go_to_section(page or 1, section.split(" > ")[-1])
+            self.statusBar().showMessage(f"The passage could not be marked. It is in: {where}", 8000)
+
+        viewer.show_passage(page or 1, citation.get("passage", ""), citation.get("sentence", ""), found)
 
     def _fill_recent_menu(self):
         menu = self.toolbar.recent_menu

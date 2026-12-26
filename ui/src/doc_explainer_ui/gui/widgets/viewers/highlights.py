@@ -11,18 +11,29 @@ import os
 from pathlib import Path
 from typing import List
 
+from PySide6.QtCore import QTimer
 from PySide6.QtGui import QColor, QPageSize, QPdfWriter, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QTextEdit
+
+from .passage import find_passage
 
 logger = logging.getLogger(__name__)
 
 COLOURS = {"yellow": "#ffeb3b", "green": "#8ee07a", "blue": "#7fc8ff", "pink": "#ff9ecb", "orange": "#ffb74d"}
 ALPHA = 120
+CITED, CITED_ALPHA = "#7c4dff", (40, 85)         # the source of an answer: its paragraph and its sentence. Not a colour of the reader
+CITED_MS = 10_000                                # how long it is marked
 
 
 def qcolour(name: str) -> QColor:
     colour = QColor(COLOURS.get(name, COLOURS["yellow"]))
     colour.setAlpha(ALPHA)
+    return colour
+
+
+def cited_colour(strong: bool) -> QColor:
+    colour = QColor(CITED)
+    colour.setAlpha(CITED_ALPHA[strong])
     return colour
 
 
@@ -59,6 +70,22 @@ class Highlights:
 
     _highlights: list
     _store = None
+    _cited: list = []            # the source of an answer, marked for a while; never saved
+    _cited_timer = None
+
+    def _mark_cited(self, marks: list) -> None:
+        if self._cited_timer is None:
+            self._cited_timer = QTimer(self)
+            self._cited_timer.setSingleShot(True)
+            self._cited_timer.timeout.connect(self.clear_cited)
+        self._cited = marks
+        self._repaint_highlights()
+        self._cited_timer.start(CITED_MS)
+
+    def clear_cited(self) -> None:
+        if self._cited:
+            self._cited = []
+            self._repaint_highlights()
 
     def _load_highlights(self, path: str) -> None:
         try:
@@ -128,7 +155,32 @@ class TextHighlights(Highlights):
             extra.cursor = self._cursor_for(widget.document(), item)
             extra.format.setBackground(qcolour(item["color"]))
             extras.append(extra)
+        for item in self._cited:
+            extra = QTextEdit.ExtraSelection()
+            extra.cursor = self._cursor_for(widget.document(), item)
+            extra.format.setBackground(cited_colour(item["strong"]))
+            extras.append(extra)
         widget.setExtraSelections(extras)
+
+    def show_passage(self, page: int, passage: str, sentence: str, found) -> None:
+        widget = self._text_widget()
+        text = widget.toPlainText()
+        there = find_passage(text, passage, sentence)
+        if there is None:
+            found(False)
+            return
+
+        def units(at: int) -> int:
+            """Qt counts UTF-16 units: a letter like \U0001d465 is two."""
+            return len(text[:at].encode("utf-16-le")) // 2
+
+        self._mark_cited([{"start": units(r[0]), "end": units(r[1]), "strong": bool(strong)}
+                          for strong, r in enumerate(there[:2]) if r is not None])
+        view, bar = widget.viewport().height(), widget.verticalScrollBar()
+        start = QTextCursor(widget.document())
+        start.setPosition(self._cited[-1]["start"])
+        bar.setValue(bar.value() + widget.cursorRect(start).top() - view // 3)         # (the reader's own cursor stays)
+        found(True)
 
     def export_highlighted(self, path: str) -> None:
         document = self._text_widget().document().clone()

@@ -177,6 +177,10 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 - Usage (D07; Settings > Usage, `windows/usage_page.py`): `core/usage` keeps `usage.db`, one line for each model request (ids, tokens, cost; no text), written by
   `LLMJsonClient` through `orchestrator/metering.py`. A new call into the model from the service needs `charged_to(user, activity, doc, session)` around it, a
   stream `within(...)`. AIRouter reports `usage.total_cost`; there is no API for the balance, so the reader types it.
+- Citations (D08): `core/tutor/citations.py` numbers the passages of a prompt (`[P3, page 4]`), takes the model's markers (`[[P3]]`) out of the stream and
+  finds the sentence closest to the statement (local embeddings). Sent as `ChatResult.citations`, kept in `meta.citations`; the text never has markers.
+  The chat shows links; `viewer.show_passage()` marks paragraph and sentence for 10 s (`viewers/passage.py` compares letters and digits only; the
+  page script in `web_viewer.py` does the same, change both).
 - Sound devices: `widgets/voice/audio_devices.py`. Always go through the sound server (`pulse`), never the audio library's default
   device. `voice.input_device: auto` = the microphone of the Bluetooth headset sound plays through.
 - Colours: text and background both come from `gui/styles/style_sheet.py` (object names, properties). Never fix one of them in a widget.

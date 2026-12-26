@@ -354,9 +354,19 @@ class AnswerResult(_Model):
 
 
 # ----------------------------------------------------------------------------- conversations
+class Citation(_Model):
+    """A statement of an answer and the passage of the document it rests on."""
+    at: int                        # position in the text of the answer, behind the statement
+    page: Optional[int] = None     # None: the document has no pages
+    section: str = ""
+    passage: str                   # the paragraph
+    sentence: str = ""             # the part of it closest to the statement
+
+
 class ChatResult(ExplanationResult):
     session_id: str = ""
     message_id: int = 0
+    citations: List[Citation] = Field(default_factory=list)
 
 
 class Session(_Model):
@@ -375,7 +385,7 @@ class Message(_Model):
     text: str
     kind: str                   # ask | explain | summarize
     created_at: float
-    meta: dict = Field(default_factory=dict)       # follow_ups, section_id, concept_ids, resources
+    meta: dict = Field(default_factory=dict)       # follow_ups, section_id, concept_ids, resources, citations
 
 
 class Note(_Model):

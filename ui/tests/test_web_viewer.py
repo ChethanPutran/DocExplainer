@@ -259,3 +259,23 @@ def test_closing_a_page_and_leaving_the_app_does_not_crash(tmp_path, site):
             "v.clear(); v.deleteLater(); app.processEvents(); print('left')")
     done = subprocess.run([sys.executable, "-c", code, path], capture_output=True, text=True, timeout=60)
     assert done.returncode == 0 and "left" in done.stdout, done.stderr[-500:]
+
+
+def test_the_source_of_an_answer_is_marked_on_the_live_page(show, pump):
+    v, answers = show("/one"), []
+    v.show_passage(1, "Agents remember. The word energy is here again.", "The word energy is here again.", answers.append)
+    assert pump(lambda: answers) and answers == [True]
+    marked = "['dx-cited-0', 'dx-cited-1'].map(n => [...(CSS.highlights.get(n) || [])].map(String).join()).join('|')"
+    assert js(v, pump, marked) == "Agents remember. The word energy is here again|The word energy is here again"
+    assert js(v, pump, "scrollY") > 500 and v.highlights() == []
+    v.show_passage(1, "Nobody wrote this sentence on the page.", "", answers.append)
+    assert pump(lambda: len(answers) == 2) and answers[1] is False
+
+
+def test_a_source_asked_for_while_the_page_loads_is_marked_afterwards(show, pump):
+    v, answers = show("/one"), []
+    headings, v._headings, v._text = v._headings, [], ""
+    v.show_passage(1, "Agents remember. The word energy is here again.", "", answers.append)
+    assert not pump(lambda: answers, timeout=0.3)
+    v._read_contents()
+    assert pump(lambda: answers) and answers == [True] and v._headings == headings

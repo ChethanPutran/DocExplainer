@@ -1,6 +1,6 @@
 from abc import abstractmethod
 from dataclasses import dataclass
-from typing import List, NamedTuple, Optional, Tuple
+from typing import Callable, List, NamedTuple, Optional, Tuple
 
 from PySide6.QtCore import QBuffer, QByteArray, QEvent, QIODevice, QObject, QPoint, QRect, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPixmap
@@ -317,6 +317,11 @@ class BaseDocumentViewer(BaseWidget):
     def go_to_section(self, page: int, title: str) -> bool:
         """Scroll to a section's heading (``title``) on ``page``. The default only knows the page."""
         return self.go_to_page(page)
+
+    def show_passage(self, page: int, passage: str, sentence: str, found: Callable[[bool], None]) -> None:
+        """Scroll to a passage an answer rests on and mark it for a while, the sentence more strongly. ``found`` is told
+        whether it is there (a web page answers later)."""
+        found(False)
 
     def section_at_position(self, sections) -> "Optional[int]":
         """For viewers without pages: the id of the section the reader is in, from ``(id, title)`` pairs. None = use the page."""

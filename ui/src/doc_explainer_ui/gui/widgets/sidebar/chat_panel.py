@@ -10,17 +10,18 @@ finish_reply, ...) and listens to its signals.
 """
 from __future__ import annotations
 
+import html
 import re
 import time
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QKeyEvent, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPlainTextEdit,
                                QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from .math_render import rich_text
+from .math_render import mark_links, rich_text
 from .visual import render, split_visual
 from ...styles.icons import ALERT, icon
 from ...utils import clock
@@ -121,16 +122,20 @@ class MessageBubble(QFrame):
     """One message. The assistant's grows while it streams and gets follow-up questions underneath when it is done."""
     follow_up_clicked = Signal(str)
     save_requested = Signal(str)
+    citation_clicked = Signal(dict)
 
     def __init__(self, role: str, text: str = "", created_at: Optional[float] = None):
         super().__init__()
-        self.role, self._text = role, ""
+        self.role, self._text, self._citations = role, "", []
         user = role == "user"
         self.setProperty("speaker", "user" if user else "tutor")
         self._box = QVBoxLayout(self)
         self._box.setContentsMargins(10, 6, 10, 6)
         self.who = who = _label("You" if user else "Tutor", "font-size: 8pt; font-weight: bold;", muted=True)
         self.body = _label("", markdown=not user)
+        self.body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.LinksAccessibleByMouse)
+        self.body.linkActivated.connect(self._follow)
+        self.body.linkHovered.connect(self._describe)
         who.setWordWrap(False)
         self._created = created_at or clock.now().timestamp()
         self.time = _label("", "font-size: 8pt;", muted=True)
@@ -166,8 +171,8 @@ class MessageBubble(QFrame):
 
     def changeEvent(self, e: QEvent) -> None:
         super().changeEvent(e)
-        if e.type() == QEvent.Type.PaletteChange and hasattr(self, "extras") and "$" in self._text:
-            self.set_text(self._text)                       # equations are pictures in the colour of the text
+        if e.type() == QEvent.Type.PaletteChange and hasattr(self, "extras") and ("$" in self._text or self._citations):
+            self.set_text(self._text, self._citations)      # equations are pictures in the colour of the text
 
     @property
     def text(self) -> str:
@@ -193,16 +198,37 @@ class MessageBubble(QFrame):
         self.copy_button.setToolTip("Copied")
         self._copied.start(COPIED_MS)
 
-    def set_text(self, text: str) -> None:
-        self._text = text
+    def _cited(self, link: str) -> Optional[dict]:
+        number = link[len("cite:"):] if link.startswith("cite:") else ""
+        return self._citations[int(number)] if number.isdecimal() and int(number) < len(self._citations) else None
+
+    def _follow(self, link: str) -> None:
+        citation = self._cited(link)
+        if citation is not None:
+            self.citation_clicked.emit(citation)
+
+    def _describe(self, link: str) -> None:
+        """What is behind the link the mouse is on."""
+        citation = self._cited(link)
+        words = [citation.get("section", ""), citation.get("sentence") or citation.get("passage", "")[:300]] if citation else []
+        self.body.setToolTip("".join(f"<p>{html.escape(w)}</p>" for w in words if w))
+
+    def set_text(self, text: str, citations: Sequence[dict] = ()) -> None:
+        """``citations``: the passages the answer rests on, each with the position (``at``) its link goes to."""
+        self._text, self._citations = text, list(citations) if text else []
         self.copy_button.setEnabled(bool(text.strip()))
         shown = text if text else ("" if self.role == "user" else "…")
         if self.role != "user":
+            if self._citations:
+                shown = mark_links(shown, [c["at"] for c in self._citations])
             shown, source, complete = split_visual(shown)
             self._show_diagram(source, complete)
             font = self.body.font()
             size = font.pointSizeF() if font.pointSizeF() > 0 else 10.0
-            typeset = rich_text(shown, size, self.body.palette().windowText().color().name())
+            colour = self.body.palette().windowText().color().name()
+            links = [f'&nbsp;<a href="cite:{i}" style="color: {colour}; font-size: {size * 0.85:.1f}pt;">'
+                     f'{"p.&nbsp;" + str(c["page"]) if c.get("page") else "source"}</a>' for i, c in enumerate(self._citations)]
+            typeset = rich_text(shown, size, colour, links)
             self.body.setTextFormat(Qt.TextFormat.RichText if typeset else Qt.TextFormat.MarkdownText)
             shown = typeset or shown
         self.body.setText(shown)
@@ -280,6 +306,7 @@ class ChatPanel(QWidget):
     speaker_toggled = Signal(bool)
     level_chosen = Signal(str)                 # auto | beginner | intermediate | advanced | expert
     background_changed = Signal(str)
+    citation_clicked = Signal(dict)            # the passage a statement of an answer rests on
 
     def __init__(self, parent=None, speaker=None):
         super().__init__(parent)
@@ -544,6 +571,7 @@ class ChatPanel(QWidget):
             bubble = self._add_bubble(m["role"], m["text"], m.get("created_at"))
             if m["role"] == "assistant":
                 meta = m.get("meta") or {}
+                bubble.set_text(m["text"], meta.get("citations") or [])
                 bubble.show_level(meta.get("level", ""))
                 bubble.finish(meta.get("follow_ups", []), [], [])
         self.set_notes(notes)
@@ -571,6 +599,7 @@ class ChatPanel(QWidget):
         bubble = MessageBubble(role, text, created_at)
         bubble.follow_up_clicked.connect(self._send_text)
         bubble.save_requested.connect(self.note_add_requested.emit)
+        bubble.citation_clicked.connect(self.citation_clicked.emit)
         self.thread.addWidget(bubble)
         self._scroll_down()
         return bubble
@@ -661,7 +690,7 @@ class ChatPanel(QWidget):
         reply, payload = self._reply, self._done_payload
         self._abort_reply()
         if reply is not None and payload is not None:
-            reply.set_text(payload.get("text") or self._full)   # the stored, complete text replaces the progressive one
+            reply.set_text(payload.get("text") or self._full, payload.get("citations") or [])   # the stored, complete text replaces the progressive one
             exp = payload.get("explanation") or {}
             reply.show_level((exp.get("style") or {}).get("level", ""))
             reply.finish(exp.get("follow_up_questions", []), exp.get("known_concepts_used", []), exp.get("unknown_concepts_explained", []))

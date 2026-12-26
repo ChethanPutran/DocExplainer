@@ -400,9 +400,19 @@ class ExplanationResult(_Response):
     processing_time_ms: float = 0.0
 
 
+class CitationOut(_Response):
+    """A statement of an answer and the passage of the document it rests on."""
+    at: int                        # position in the text of the answer, behind the statement
+    page: Optional[int] = None     # None: the document has no pages
+    section: str = ""
+    passage: str                   # the paragraph
+    sentence: str = ""             # the part of it closest to the statement
+
+
 class ChatResult(ExplanationResult):
     session_id: str = ""
     message_id: int = 0
+    citations: List[CitationOut] = Field(default_factory=list)
 
 
 class DocumentInfo(_Response):

@@ -50,6 +50,8 @@ Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](doc
 ## Usage and citations
 - [x] **U1** What the model cost: total, by document, conversation, activity, model and day; what is left of a balance (D07). Done when: the
   reported cost of answers and streams is recorded; estimates are marked; nothing about the text is stored.
+- [x] **U2** Links from an answer to the passage it rests on (D08). Done when: a click shows the paragraph marked and its best sentence more
+  strongly, in every viewer; a marker for a passage that was not given never becomes a link; copies, voice and exports have no markers.
 
 ## Later: learn the explanation level from feedback
 Asked for by the owner; to be done after the research journey. Write a design first.

@@ -11,7 +11,7 @@ import io
 import logging
 import re
 from functools import lru_cache
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from PySide6.QtGui import QTextDocument
 
@@ -84,8 +84,18 @@ def _equation(tex: str, display: bool, size: float, colour: str) -> str:
     return f'<br><span>&nbsp;&nbsp;&nbsp;{joined}</span><br>' if display else joined
 
 
-def rich_text(markdown: str, size: float = 10.0, colour: str = "#000000") -> Optional[str]:
-    """HTML for a markdown reply that contains equations; None if it has none (show the markdown as it is)."""
+def mark_links(text: str, places: Sequence[int]) -> str:
+    """``text`` with an invisible mark where link 0, 1, ... goes. Never inside an equation or a code block: behind it."""
+    blocks = [m.span() for m in _MATH.finditer(text)]
+    where = [next((end for start, end in blocks if start < at < end), min(max(at, 0), len(text))) for at in places]
+    for i in sorted(range(len(where)), key=lambda i: (where[i], i), reverse=True):
+        text = f"{text[:where[i]]}\u2064{i}\u2064{text[where[i]:]}"
+    return text
+
+
+def rich_text(markdown: str, size: float = 10.0, colour: str = "#000000", links: Sequence[str] = ()) -> Optional[str]:
+    """HTML for a markdown reply that contains equations or links (``mark_links``); None if it has none (show the markdown as it
+    is). ``links``: the HTML of each."""
     found: List[Tuple[str, bool]] = []
 
     def take(m: re.Match) -> str:
@@ -96,11 +106,12 @@ def rich_text(markdown: str, size: float = 10.0, colour: str = "#000000") -> Opt
         return f"\x02{len(found) - 1}\x02".replace("\x02", "\u2063")       # invisible marks survive markdown
 
     text = _MATH.sub(take, markdown)
-    if not found:
+    if not found and not links:
         return None
     document = QTextDocument()
     document.setMarkdown(text)
-    return re.sub("\u2063(\\d+)\u2063", lambda m: _equation(*found[int(m.group(1))], size, colour), document.toHtml())
+    page = re.sub("\u2064(\\d+)\u2064", lambda m: links[int(m.group(1))] if int(m.group(1)) < len(links) else "", document.toHtml())
+    return re.sub("\u2063(\\d+)\u2063", lambda m: _equation(*found[int(m.group(1))], size, colour), page)
 
 
 _WORDS = [(r"\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}", r" \1 over \2 "), (r"\\sqrt\{([^{}]*)\}", r" square root of \1 "),

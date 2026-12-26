@@ -9,7 +9,8 @@ from PySide6.QtGui import QKeySequence, QPixmap, QImage, QPainter, QPen, QColor,
 
 from .document_viewer import DocumentViewer
 from ..base.base_viewer import OutlineItem
-from .highlights import COLOURS, Highlights, qcolour
+from .highlights import COLOURS, Highlights, cited_colour, qcolour
+from .passage import find_passage
 from ...base.exceptions import ViewerError
 from ...styles.icons import icon, inline
 from ...utils.layouts import clear_layout
@@ -138,6 +139,8 @@ class PDFViewer(Highlights, DocumentViewer):
             page, first, last = self._selection
             for word in self._page_words(page)[first:last + 1]:
                 by_page.setdefault(page, []).append((fitz.Rect(word[:4]), QColor(66, 133, 244, 90)))
+        for page, first, last, strong in self._cited:
+            by_page.setdefault(page, []).extend((rect, cited_colour(strong)) for rect in self._line_rects(page, first, last))
         return by_page
 
     def _paint_hits(self):
@@ -395,16 +398,59 @@ class PDFViewer(Highlights, DocumentViewer):
         if not self._selection:
             return
         page, first, last = self._selection
-        lines = {}                                       # one bar per line, not one box per word
-        for w in self._page_words(page)[first:last + 1]:
-            rect = fitz.Rect(w[:4])
-            lines[w[5:7]] = lines[w[5:7]] | rect if w[5:7] in lines else rect
-        item = {"page": page, "color": colour, "rects": [[round(v, 2) for v in r] for r in lines.values()],
+        item = {"page": page, "color": colour, "rects": [[round(v, 2) for v in r] for r in self._line_rects(page, first, last)],
                 "text": self.get_selected_text()}
         keep = [h for h in self.highlights() if h["page"] != page or h["rects"] != item["rects"]]
         self._highlights = keep + [item]
         self._selection = None
         self._changed()
+
+    def _line_rects(self, page: int, first: int, last: int) -> list:
+        """One bar per line, not one box per word."""
+        lines = {}
+        for w in self._page_words(page)[first:last + 1]:
+            rect = fitz.Rect(w[:4])
+            lines[w[5:7]] = lines[w[5:7]] | rect if w[5:7] in lines else rect
+        return list(lines.values())
+
+    def show_passage(self, page: int, passage: str, sentence: str, found) -> None:
+        index, shown = page - 1, self._shown_pages()
+        marks = []
+        for pages in ([index], [index - 1, index, index + 1]):            # it can go over a page break
+            there, complete = self._passage_on([i for i in pages if 0 <= i < shown], passage, sentence)
+            marks = there or marks
+            if complete:
+                break
+        if not marks:
+            found(False)
+            return
+        self._mark_cited(marks)
+        top = [self._line_rects(p, first, last)[0].y0 for p, first, last, _ in marks]
+        place, sentence_at = (marks[0][0], top[0]), next(((m[0], y) for m, y in zip(marks, top) if m[3]), None)
+        half = self.scroll_area.viewport().height() / 2
+        if sentence_at and (sentence_at[0] != place[0] or (sentence_at[1] - place[1]) * self.zoom > half):
+            place = sentence_at                                          # a long paragraph: its beginning would hide the sentence
+        self.go_to_place((place[0] + 1, place[1]))
+        found(True)
+
+    def _passage_on(self, pages: list, passage: str, sentence: str) -> tuple:
+        """([(page index, first word, last word, is it the sentence)] for each page with a part of the passage, is all of it there)."""
+        words = [(p, n, w[4]) for p in pages for n, w in enumerate(self._page_words(p))]
+        starts, text = [], ""
+        for _, _, word in words:
+            starts.append(len(text))
+            text += word + " "
+        there = find_passage(text, passage, sentence)
+        marks = []
+        for strong, part in enumerate(there[:2] if there else ()):
+            if part is None:
+                continue
+            on = {}
+            for (p, n, word), at in zip(words, starts):
+                if at < part[1] and at + len(word) > part[0]:
+                    on.setdefault(p, []).append(n)
+            marks += [(p, numbers[0], numbers[-1], bool(strong)) for p, numbers in on.items()]
+        return marks, there is not None and there.complete
 
     def highlight_at(self, pos) -> int:
         """Index of the highlight under a point of the scroll area's viewport, else -1."""
@@ -554,7 +600,7 @@ class PDFViewer(Highlights, DocumentViewer):
         if self.doc:
             self.doc.close()
             self.doc = None
-        self._words, self._selection, self._hits, self._rects = {}, None, [], []
+        self._words, self._selection, self._hits, self._rects, self._cited = {}, None, [], [], []
 
         self._clear_pages()
         self.current_path = ""

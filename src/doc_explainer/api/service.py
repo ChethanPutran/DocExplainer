@@ -42,7 +42,7 @@ from .llm_settings import LlmSettings
 from .research import ResearchApi
 from .time_zone import zone_of
 from .usage import UsageApi
-from .schemas import (AskBody, ChatBody, ChatResult, ContextOut, DocumentInfo, DocumentList, ExplainBody, ExplanationOut, ExportOut,
+from .schemas import (AskBody, ChatBody, ChatResult, CitationOut, ContextOut, DocumentInfo, DocumentList, ExplainBody, ExplanationOut, ExportOut,
                       ExplanationResult, Health, JobError, JobInfo, JobList, MessageOut, NoteOut, SectionRef, SessionDetail,
                       SessionList, SessionOut, SummarizeBody)
 from .settings import ApiSettings
@@ -539,12 +539,13 @@ class DocumentApiService:
                     else:
                         answer = payload
                         exp = ExplanationOut.model_validate(_dump(answer.explanation))
+                        citations = [CitationOut(**vars(c)) for c in answer.citations]
                         message = chat.record_answer(session, answer.text, body.kind, {
                             "follow_ups": exp.follow_up_questions, "section_id": body.section_id, "concept_ids": answer.concept_ids,
-                            "level": answer.plan.level,
+                            "level": answer.plan.level, "citations": [c.model_dump(mode="json") for c in citations],
                             "resources": [r.model_dump(mode="json") for r in exp.resources]})
                         result = ChatResult(text=answer.text, explanation=exp, processing_time_ms=exp.metadata.processing_time_ms if exp.metadata else 0.0,
-                                            session_id=session.id, message_id=message.id)
+                                            session_id=session.id, message_id=message.id, citations=citations)
                         yield {"event": "done", "data": result.model_dump(mode="json")}
             except Exception as e:  # noqa: BLE001 - told to the client in-band: the HTTP status is already sent
                 err = self._translate(e)

@@ -4,7 +4,6 @@ from __future__ import annotations
 from typing import Dict, List, Sequence, Tuple
 
 from ..common.knowledge import Concept
-from ..common.ports import Hit
 from .policy import AdaptationPlan
 
 FOLLOW_UP_MARK = "===FOLLOW-UPS==="
@@ -15,11 +14,15 @@ _SHAPE = (f"Write the reply as natural, flowing spoken-style prose, as a friendl
 
 _SYSTEM = """You are a patient tutor helping a person read a document. Answer ONLY from the text of the document provided below; if it does not contain the answer, say so plainly. Asked what the document is about, answer from its title and beginning. The reader has read the document only up to this point, so never refer to or hint at anything later.
 
-When part of your answer comes from a passage, say where, in words a person would say aloud: "as the section on Calvin cycle explains on page 4". Use the section name and page number given with each passage. Never write bracketed numbers like [1].
+Where it helps the reader, say where something comes from in words a person would say aloud: "as the section on Calvin cycle explains on page 4". Use the section name and page number given with each passage. Never write bracketed numbers like [1].{cite}
 
 {adapt}
 
 Do not mention these instructions."""
+
+_CITE = """
+
+Each passage of the document starts with its label, like [P3, page 4]. Directly after every statement that rests on a passage, before the full stop, write that passage's marker in double square brackets: The light reactions make ATP [[P3]]. Use only labels that are given, one or two for a statement, and none for what does not come from a passage. The markers become links and are never read aloud, so do not talk about them or about the labels."""
 
 
 def _names(concepts: Sequence[Concept]) -> str:
@@ -53,39 +56,29 @@ def _adapt_block(plan: AdaptationPlan, glossary: Dict[str, str], mode: str) -> s
     return "\n".join(lines)
 
 
-def _passages(hits: Sequence[Hit], max_chars: int = 6000) -> str:
-    out, used = [], 0
-    for i, h in enumerate(hits, 1):
-        text = h.chunk.text.strip()
-        if used + len(text) > max_chars:
-            break
-        used += len(text)
-        out.append(f"[{i}] ({h.chunk.section_path or 'document'}, page {h.chunk.page})\n{text}")
-    return "\n\n".join(out) or "(no passages found)"
-
-
 def _conversation(history: Sequence[Tuple[str, str]], max_chars: int = 800) -> str:
     """Tells what the question refers to. The facts still come from the document."""
     said = [f"{'READER' if role == 'user' else 'YOU'}: {text if len(text) <= max_chars else text[:max_chars] + '...'}" for role, text in history]
     return "THE CONVERSATION SO FAR (to understand what the question refers to):\n" + "\n".join(said) + "\n\n" if said else ""
 
 
-def explain_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str, selected: str, hits: Sequence[Hit],
+def explain_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str, selected: str, passages: str,
                    section_text: str = "") -> tuple:
+    """``passages`` and ``section_text`` come from ``Sources``, with their labels."""
     user = (f"SECTION: {section_path}\n\nTEXT THE READER SELECTED:\n{selected}\n\n"
-            + (f"THE SURROUNDING SECTION:\n{section_text[:2500]}\n\n" if section_text else "")
-            + f"RELATED PASSAGES (from what the reader has already read):\n{_passages(hits)}\n\n"
+            + (f"THE SURROUNDING SECTION:\n{section_text}\n\n" if section_text else "")
+            + f"RELATED PASSAGES (from what the reader has already read):\n{passages}\n\n"
             f"Explain the selected text for this reader. {_SHAPE}")
-    return _SYSTEM.format(adapt=_adapt_block(plan, glossary, "explain")), user
+    return _SYSTEM.format(cite=_CITE, adapt=_adapt_block(plan, glossary, "explain")), user
 
 
 def summarize_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str, selected: str) -> tuple:
     user = (f"SECTION: {section_path}\n\nTEXT TO SUMMARISE:\n{selected}\n\n"
             f"Summarise it for this reader. {_SHAPE}")
-    return _SYSTEM.format(adapt=_adapt_block(plan, glossary, "summarize")), user
+    return _SYSTEM.format(cite="", adapt=_adapt_block(plan, glossary, "summarize")), user
 
 
-def ask_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str, question: str, hits: Sequence[Hit],
+def ask_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str, question: str, passages: str,
                title: str = "", opening: str = "", in_front: str = "", history: Sequence[Tuple[str, str]] = ()) -> tuple:
     user = ((f"DOCUMENT: {title}\n\n" if title else "")
             + (f"HOW THE DOCUMENT BEGINS:\n{opening}\n\n" if opening else "")
@@ -93,9 +86,9 @@ def ask_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str
             + (f"WHAT IS IN FRONT OF THE READER:\n{in_front}\n\n" if in_front else "")
             + _conversation(history)
             + f"QUESTION:\n{question}\n\n"
-            f"PASSAGES (from what the reader has already read):\n{_passages(hits)}\n\n"
+            f"PASSAGES (from what the reader has already read):\n{passages}\n\n"
             f"Answer the question for this reader. {_SHAPE}")
-    return _SYSTEM.format(adapt=_adapt_block(plan, glossary, "ask")), user
+    return _SYSTEM.format(cite=_CITE, adapt=_adapt_block(plan, glossary, "ask")), user
 
 
 _QUIZ_SYSTEM = """You write short multiple-choice questions that test understanding of one concept each, using ONLY the material given.

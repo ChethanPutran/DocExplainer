@@ -110,6 +110,7 @@ class TextViewer(TextHighlights, TextOutline, DocumentViewer):
     
     def clear(self) -> bool:
         """Clear document"""
+        self._cited = []
         self.text_edit.setExtraSelections([])
         self.text_edit.clear()
         self.content = ""
