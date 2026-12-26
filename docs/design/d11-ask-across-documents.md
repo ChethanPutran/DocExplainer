@@ -2,7 +2,7 @@
 
 Purpose: one question to a collection or to the whole library, answered from several documents, with a link to the passage in each.
 
-Status: built 2026-12-26 on `feat/ask-library` (A1 to A3), with the proposals of section 9. Not yet tried in the running app or with the real model.
+Status: built 2026-12-26 on `feat/ask-library` (A1 to A3), with the proposals of section 9. Tried in the running app with the real model 2026-12-27.
 Differences from the text below:
 - Searching 50 documents of 60 passages each takes about 110 ms, so the loop stays.
 - Passages stand in one block for each document, under its title; the labels stay `[P3]`, as for one document.
@@ -12,6 +12,8 @@ Differences from the text below:
 - There is no toolbar button: with one more, the names of the buttons no longer fit on a screen 1920 pixels wide. The ways in are Ctrl+Shift+K and buttons in the
   Library, Research and search windows.
 - An exported conversation names the sources under each answer.
+- The model is told which documents were searched only in part, and which part, so that it does not say "the paper does not explain this" (ISS-0072). The window "What was
+  searched" makes all their pages searchable at one click. That is local work and costs no request; documents with a knowledge graph are left out, because theirs would.
 
 ## 1. What exists, what is missing
 | Piece | Today | Needed |

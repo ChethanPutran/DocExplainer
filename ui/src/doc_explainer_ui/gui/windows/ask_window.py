@@ -17,15 +17,21 @@ STATES = {"used": "Used in the answer", "searched": "Searched: nothing was chose
 _KEY = Qt.ItemDataRole.UserRole
 
 
+def is_partly(c: dict) -> bool:
+    return c["state"] in ("used", "searched") and c["searched_pages"] < c["pages"]
+
+
 def state_of(c: dict) -> str:
     """What a question could see of one document."""
-    part = f" (pages 1 to {c['searched_pages']} of {c['pages']})" if c["state"] in ("used", "searched") and c["searched_pages"] < c["pages"] else ""
+    done = c["searched_pages"]
+    part = f" ({'page 1' if done == 1 else f'pages 1 to {done}'} of {c['pages']})" if is_partly(c) else ""
     return STATES.get(c["state"], c["state"]) + part
 
 
 class CoverageDialog(QDialog):
     """Which documents an answer could rest on."""
     open_requested = Signal(dict)           # one of the documents
+    all_pages_requested = Signal(list)      # doc_ids of those searched only in part
 
     def __init__(self, coverage: List[dict], parent=None):
         super().__init__(parent)
@@ -39,7 +45,13 @@ class CoverageDialog(QDialog):
         self.open_button = QPushButton("Open")
         self.open_button.setEnabled(False)
         close = QPushButton("Close")
+        self.partly = [c["doc_id"] for c in coverage if is_partly(c)]
+        self.all_button = QPushButton("Make all pages searchable")
+        self.all_button.setToolTip("Reads the remaining pages on this computer. No request to the model.")
+        self.all_button.setVisible(bool(self.partly))
+        self.all_button.clicked.connect(self._all_pages)
         row = QHBoxLayout()
+        row.addWidget(self.all_button)
         row.addStretch()
         row.addWidget(self.open_button)
         row.addWidget(close)
@@ -50,6 +62,10 @@ class CoverageDialog(QDialog):
         self.list.itemDoubleClicked.connect(lambda _: self._open())
         self.open_button.clicked.connect(self._open)
         close.clicked.connect(self.close)
+
+    def _all_pages(self) -> None:
+        self.all_pages_requested.emit(self.partly)
+        self.close()
 
     def _open(self) -> None:
         item = self.list.currentItem()

@@ -2,7 +2,7 @@
 
 Purpose: a table with one row for each paper and columns such as method, data, results and limitations, in which each cell links to its source.
 
-Status: built 2026-12-26 with the proposals of section 8. Not yet tried with a live model (C3). What differs from the plan is in section 10.
+Status: built 2026-12-26 with the proposals of section 8. Tried with a live model on five papers 2026-12-27 (C3). What differs from the plan is in section 10.
 
 ## 1. Main decision: one card for each paper, tables made from cards
 Each paper is read once, into a **card**. A comparison only puts cards side by side.

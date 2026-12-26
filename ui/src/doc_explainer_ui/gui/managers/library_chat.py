@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import threading
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, Sequence
 
 from PySide6.QtWidgets import QWidget
 
@@ -157,7 +157,37 @@ class LibraryChat:
     def _show_coverage(self, coverage: list) -> None:
         dialog = CoverageDialog(coverage, self.window)
         dialog.open_requested.connect(self._open)
+        dialog.all_pages_requested.connect(self.process_all)
         dialog.exec()
+
+    def process_all(self, doc_ids: Sequence[str]) -> None:
+        """Make every page of these searchable. A document with a knowledge graph is left out: more pages of it cost model requests."""
+        say = self.panel.set_status
+
+        def work(emit, cancel):
+            documents = [d for d in self.client.list_documents() if d.doc_id in doc_ids]
+            free, failed, finished = [d for d in documents if d.knowledge == "none"], [], []
+            for n, d in enumerate(free, 1):
+                emit(f"Making all pages searchable, {n} of {len(free)}: {d.title}")
+                try:
+                    finished.append(self._wm._wait_for(self.client.index_pages(d.doc_id, d.pages), lambda job: None, cancel))
+                except Cancelled:
+                    raise
+                except Exception as e:  # noqa: BLE001 (one that fails does not stop the others)
+                    failed.append(f"{d.title}: {getattr(e, 'message', None) or e}")
+            return finished, failed, [d.title for d in documents if d.knowledge != "none"]
+
+        def done(result):
+            finished, failed, left = result
+            for d in finished:
+                self._wm._structures.pop(d.doc_id, None)
+                self._wm._remember_pages(d)
+            text = f"All pages of {len(finished)} document{'s' * (len(finished) != 1)} can be searched now. Ask again." if finished else ""
+            text += f" Not done: {'; '.join(failed)}" if failed else ""
+            text += f" Left out, because more pages cost model requests: {'; '.join(left)}. Open it and use \"Process pages\"." if left else ""
+            say(text.strip())
+        say("Making all pages searchable")
+        self._bg.run(work, on_done=done, on_error=self._problem("Making the pages searchable"), on_progress=say)
 
     def _open(self, c: dict) -> None:
         if c.get("doc_id") and c["state"] != "not_ready":

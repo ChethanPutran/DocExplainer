@@ -201,7 +201,34 @@ def test_a_paper_that_was_not_searched_can_be_opened(desk, pump):
         dialog.list.setCurrentRow(row)
         dialog.open_button.click()
     assert pump(lambda: len(did) == 2) and did == ["d1", ("p2", "1706.03762", "")]
-    assert "pages 1 to 3 of 9" in CoverageDialog([seen(done=3)]).list.item(0).text()
+    assert "pages 1 to 3 of 9" in CoverageDialog([seen(done=3)]).list.item(0).text() and "(page 1 of 9)" in CoverageDialog([seen(done=1)]).list.item(0).text()
+
+
+def test_all_pages_become_searchable_without_a_request_to_the_model(desk, pump):
+    chat, asked = start(desk, pump), []
+    names = {"d1": ("Whales", "none"), "d2": ("Trains", "ready"), "d3": ("Broken", "none"), "d4": ("Whole", "none")}
+
+    def document(d, done=2):
+        return {"doc_id": d, "title": names[d][0], "filename": "f", "size_bytes": 1, "uploaded_at": "", "knowledge": names[d][1], "pages": 9, "indexed_pages": done}
+
+    def serve(req):
+        if req.method == "GET":
+            return httpx.Response(200, json={"documents": [document(d) for d in names]})
+        d = req.url.path.split("/")[3]
+        asked.append((d, json.loads(req.content)))
+        if d == "d3":
+            return httpx.Response(500, json={"error": {"code": "processing_failed", "message": "The file is gone."}})
+        return httpx.Response(202, json={"job_id": "j", "state": "succeeded", "filename": "f", "created_at": "", "document": document(d, 9)})
+    chat.client = DocExplainerClient("http://t", http_client=httpx.Client(transport=httpx.MockTransport(serve)))
+    dialog = CoverageDialog([seen(done=2), seen(doc="d2", done=2), seen("searched", "d3", done=2), seen(doc="d4"), seen("not_opened", "", 0, 0)])
+    dialog.all_pages_requested.connect(chat.process_all)
+    dialog.all_button.click()
+    assert pump(lambda: "Ask again" in chat.panel.status_label.text())
+    assert asked == [("d1", {"up_to_page": 9}), ("d3", {"up_to_page": 9})]                     # d2 has a knowledge graph: that would cost requests
+    text = chat.panel.status_label.text()
+    assert "All pages of 1 document can" in text and "Broken: The file is gone." in text and "cost model requests: Trains" in text
+    assert desk.wm._pages["d1"] == (9, 9)
+    assert CoverageDialog([seen(), seen("not_read", done=2)]).all_button.isHidden()
 
 
 # ----------------------------------------------------------------------------- conversations

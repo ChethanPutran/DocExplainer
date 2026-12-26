@@ -49,13 +49,20 @@ class LibraryApi:
             unread = body.only_read and upto is None
             if not unread:
                 byline = ", ".join(x for x in (paper.get("authors", ""), str(paper.get("year") or "")) if x)
-                search.append(InScope(d, title, byline, upto))
+                search.append(InScope(d, title, byline, upto, self._part(rec, body.only_read)))
             coverage.append(CoverageOut(doc_id=d, paper_id=paper.get("id", ""), title=title, state="not_read" if unread else "searched",
                                         pages=rec.get("pages", 0), searched_pages=rec.get("indexed_pages", 0) or rec.get("pages", 0)))
         for p in papers:
             if p["doc_id"] not in records:
                 coverage.append(CoverageOut(doc_id=p["doc_id"], paper_id=p["id"], title=p["title"], state="not_ready" if p["doc_id"] else "not_opened"))
         return search, coverage
+
+    @staticmethod
+    def _part(rec: dict, only_read: bool) -> str:
+        if only_read:
+            return "as far as the reader has read"
+        done, pages = rec.get("indexed_pages", 0), rec.get("pages", 0)
+        return ("page 1" if done == 1 else f"pages 1 to {done}") + f" of {pages}" if 0 < done < pages else ""
 
     @staticmethod
     def _why_not(coverage: List[CoverageOut], only_read: bool) -> str:

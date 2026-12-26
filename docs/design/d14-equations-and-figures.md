@@ -2,7 +2,7 @@
 
 Purpose: click an equation to see what each symbol means and where the paper says so; click a figure to see what it shows.
 
-Status: built 2026-12-26 (E1 to E3, and the app part of E4). Not tried with a live model or by hand in the running app; section 10 says what differs.
+Status: built 2026-12-26 (E1 to E3, and the app part of E4). Two equations tried with a live model in the running app 2026-12-27, figures not; section 10 says what differs.
 
 ## 1. What exists, what is missing
 - Snip sends a rectangle to a model that can see, with a question. The reader draws the rectangle and gets prose without links to definitions.
