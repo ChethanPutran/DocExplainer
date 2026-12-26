@@ -1,10 +1,11 @@
 """Text and background in the chat come from the same theme, so nothing is white on white."""
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QListWidget, QListWidgetItem
+from PySide6.QtWidgets import QListWidget, QListWidgetItem, QWidget
 
 from doc_explainer_ui.gui.managers import ThemeManager
 from doc_explainer_ui.gui.styles.theme import SepiaTheme
+from doc_explainer_ui.gui.widgets.common.undo_bar import UndoBar
 from doc_explainer_ui.gui.widgets.sidebar.chat_panel import ChatPanel, MessageBubble
 
 
@@ -49,6 +50,19 @@ def test_replies_follow_ups_and_notes_can_be_read_in_every_theme(themes, theme):
         area = w.parentWidget().grab(w.geometry())
         assert contrast(type("Area", (), {"grab": lambda self, a=area: a})()) >= 4.5, (theme, w)
     assert all(contrast(card) >= 4.5 for card in cards)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark", "high_contrast", "sepia"])
+def test_what_was_deleted_can_be_read_in_every_theme(themes, theme):
+    themes.set_theme(theme)
+    page = QWidget()
+    page.resize(400, 200)
+    bar = UndoBar(page)
+    bar.offer("Note deleted.", lambda: None)
+    page.show()
+    area = bar.grab(bar.label.geometry())
+    assert contrast(type("Area", (), {"grab": lambda self: area})()) >= 4.5
+    assert page.rect().contains(bar.geometry())
 
 
 def test_equations_follow_a_change_of_theme(themes):

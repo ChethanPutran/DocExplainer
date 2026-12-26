@@ -161,6 +161,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   each typed question (`ChatBody.image`, PNG base64, not stored) until removed. It is answered by `llm.vision_model`, else the
   provider's `vision_model` (airouter: tencent/hy4-flash; the text model cannot see), else the main model.
 - Highlights (`widgets/viewers/highlights.py`): five colours in every viewer, stored in `~/.doc_explainer/highlights/<content hash>.json`;
+  one may hold a `note` (D20; no way to write one in the app yet). No action may drop a note without asking or Undo (`widgets/common/undo_bar.py`);
   "Save highlighted PDF" writes a copy (real annotations for PDFs), never the original.
 - Contents panel (left dock, toolbar "Contents", F9; `widgets/common/contents_panel.py`): page pictures or the table of contents.
   Viewers supply `outline()`, `place()`, `go_to_outline()`, `page_picture()`; a PDF without contents gets the server's headings.

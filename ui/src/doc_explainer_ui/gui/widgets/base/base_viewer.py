@@ -296,7 +296,12 @@ class BaseDocumentViewer(BaseWidget):
         at = self.highlight_at(pos)
         if at >= 0:
             menu.addAction("Remove this highlight", lambda: self.remove_highlight(at))
-        menu.addAction("Clear highlights").triggered.connect(self.clear_highlights)
+        notes = len(self.notes())
+        clear = menu.addAction("Clear highlights...")
+        clear.setEnabled(len(self.highlights()) > notes)
+        clear.triggered.connect(self.ask_clear)
+        if notes:
+            menu.addAction("Delete all notes...").triggered.connect(self.ask_delete_notes)
         save = menu.addAction("Save highlighted PDF...")
         save.setEnabled(bool(self.highlights()))
         save.triggered.connect(self.ask_export)
