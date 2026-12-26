@@ -77,6 +77,11 @@ _BY_CODE = {
     "job_not_active": InvalidRequestError,
     "nothing_to_summarize": InvalidRequestError,
     "empty_summary": ProcessingError,
+    "paper_not_found": NotFoundError,
+    "collection_not_found": NotFoundError,
+    "dependency_not_found": NotFoundError,
+    "dependency_cycle": InvalidRequestError,
+    "paper_exists": InvalidRequestError,
     "internal_error": ServerError,
 }
 

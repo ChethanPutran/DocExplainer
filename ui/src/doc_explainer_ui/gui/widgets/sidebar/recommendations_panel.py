@@ -12,6 +12,8 @@ from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
+from ...utils.layouts import clear_layout
+
 DOC_SCHEME = "doc://"
 
 
@@ -89,10 +91,7 @@ class RecommendationsPanel(QWidget):
 
     # ------------------------------------------------------------------ drawing
     def _clear_body(self) -> None:
-        while self.body.count():
-            item = self.body.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+        clear_layout(self.body)
 
     def _section_title(self, text: str) -> QLabel:
         label = QLabel(text)

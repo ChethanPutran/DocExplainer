@@ -20,6 +20,7 @@ from ..common.learner import LEVEL_PRIORS
 from ..common.ports import Embedder, Hit, TextLLM, VectorIndex
 from ..common.structure import DocumentStructure, Node, NodeKind
 from . import prompts
+from .citations import Citation, MarkerFilter, Sources
 from .policy import AdaptationPlan, FocusConcept, plan_adaptation, with_level
 from .ports import KnowledgeReader, LearnerPort, StructureSource
 from .resources import in_document_resources
@@ -42,6 +43,7 @@ class Answer:
     position: int
     section_id: str
     concept_ids: List[str] = field(default_factory=list)
+    citations: List[Citation] = field(default_factory=list)
 
 
 class TutorService:
@@ -98,6 +100,7 @@ class TutorService:
         plan = self._plan(user_id, doc_id, focus, kind, level)
         plan.background = " ".join(background.split())
         hits: List[Hit] = []
+        sources = Sources(structure)
         path = self._path(structure, section)
         if context == "selection":
             system, user = prompts.selection_prompt(plan, kind, text)
@@ -109,35 +112,40 @@ class TutorService:
             asked = [t for role, t in history if role == "user"]
             hits = self._retrieve(doc_id, f"{asked[-1]}\n{text}" if kind == "ask" and asked and len(text.split()) < SHORT_QUESTION else text, position)
             if kind == "explain":
-                around = ""
+                around = []
                 if section.kind is NodeKind.SECTION:
-                    around = "\n\n".join(n.text for n in structure.own_content(section.id)
-                                         if n.text and (not max_page or n.page_start <= max_page))
-                system, user = prompts.explain_prompt(plan, glossary, path, text, hits, around[:2500])
+                    around = [n for n in structure.own_content(section.id) if n.text and (not max_page or n.page_start <= max_page)]
+                around = sources.number(around, IN_FRONT_CHARS)
+                system, user = prompts.explain_prompt(plan, glossary, path, text, sources.number_hits(hits), around)
             else:
-                system, user = prompts.ask_prompt(plan, glossary, path, text, hits, structure.title, *self._in_front(structure, section, position), history)
+                opening, in_front = self._in_front(structure, section, position)
+                opening, in_front = sources.number(opening, OPENING_CHARS), sources.number(in_front, IN_FRONT_CHARS)
+                system, user = prompts.ask_prompt(plan, glossary, path, text, sources.number_hits(hits), structure.title, opening, in_front, history)
         if visualize:
             user += prompts.VISUAL
         if image:
             user += prompts.PICTURE
         yield ("status", "thinking")
-        started, splitter, writing = self.clock(), FollowUpSplitter(prompts.FOLLOW_UP_MARK), False
-        for piece in self.llm.stream_text(system, user, **({"image": image} if image else {})):
-            for out in splitter.feed(piece):
-                if not writing:
-                    writing = True
-                    yield ("status", "writing")
-                yield ("delta", out)
-        for out in splitter.finish_text():
-            if not writing:
-                writing = True
+        started, splitter, markers, body = self.clock(), FollowUpSplitter(prompts.FOLLOW_UP_MARK), MarkerFilter(), ""
+
+        def written() -> Iterator[str]:
+            for piece in self.llm.stream_text(system, user, **({"image": image} if image else {})):
+                yield from map(markers.feed, splitter.feed(piece))
+            yield from map(markers.feed, splitter.finish_text())
+            yield markers.finish()
+
+        for out in filter(None, written()):
+            if not body:
                 yield ("status", "writing")
+            body += out
             yield ("delta", out)
-        body, follow_ups = splitter.result()
         if not body.strip():
             raise ValueError("The model's reply had no text.")
         yield ("status", "finishing")
-        yield ("done", self._answer(doc_id, structure, section, position, plan, focus, hits, body, follow_ups, kind, started))
+        answer = self._answer(doc_id, structure, section, position, plan, focus, hits, body, splitter.result()[1], kind, started)
+        before = len(body) - len(body.lstrip())                 # the text of the answer starts after it
+        answer.citations = sources.cite(answer.text, [(max(0, at - before), n) for at, n in markers.found], self.embedder)
+        yield ("done", answer)
 
     def _collect(self, events: Iterable[Tuple[str, object]]) -> Answer:
         answer = None
@@ -178,17 +186,9 @@ class TutorService:
         return structure, section, position
 
     @staticmethod
-    def _in_front(structure: DocumentStructure, section: Node, position: int) -> Tuple[str, str]:
+    def _in_front(structure: DocumentStructure, section: Node, position: int) -> Tuple[List[Node], List[Node]]:
         """(how the document begins, what is in front of the reader). "What is this about?" resembles no passage, so search
         alone cannot answer it. Nothing after ``position`` is in it, and nothing is in it twice."""
-        def text(nodes, limit):
-            out = ""
-            for n in nodes:
-                out += ("\n\n" if out else "") + n.text
-                if len(out) >= limit:
-                    break
-            return out[:limit]
-
         seen = [n for n in structure.nodes if n.text and n.ordinal <= position and n.kind not in (NodeKind.SECTION, NodeKind.SENTENCE)]
         if section.kind is not NodeKind.SECTION:
             here = []
@@ -197,9 +197,8 @@ class TutorService:
         else:
             own = {n.id for n in structure.own_content(section.id)}
             here = [n for n in seen if n.id in own]
-        in_front = text(here, IN_FRONT_CHARS)
         opening = [n for n in seen if n not in here]
-        return (text(opening, OPENING_CHARS) if not here or (opening and opening[0].ordinal < here[0].ordinal) else ""), in_front
+        return (opening if not here or (opening and opening[0].ordinal < here[0].ordinal) else []), here
 
     def _path(self, structure: DocumentStructure, section: Node) -> str:
         return " > ".join(structure.section_path(section.id)) or structure.title

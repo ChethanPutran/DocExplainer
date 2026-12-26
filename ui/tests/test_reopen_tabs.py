@@ -142,3 +142,52 @@ def test_the_setting_turns_it_off_and_a_file_on_the_command_line_is_opened(start
     again.main_window.close()
     start.config.startup.open_last_docs = False
     assert names(start()) == []
+
+
+def test_a_document_that_is_open_is_not_opened_twice(start, files, pump):
+    wm = start()
+    w, told = wm.main_window, []
+    w.signals.document_opened.connect(lambda d, p: told.append((d, p)))
+    book, notes = str(files / "book.pdf"), str(files / "notes.txt")
+    wm.download_document_async = lambda link, on_done, on_error, on_progress=None: on_done(book)
+    w.open_link("https://x.org/book.pdf")
+    w.open_document(notes)
+    w.open_link("https://x.org/book.pdf")
+    assert names(wm) == ["book.pdf", "notes.txt"] and w.tabs.currentIndex() == 0
+    assert "already open" in w.statusBar().currentMessage() and not told                 # it is still being processed
+    w.tabs.widget(0).set_doc_id("d1")
+    w.open_document(book)
+    assert told == [("d1", book)] and w.tabs.count() == 2
+    w._close_tab(0)
+    w.open_document(book)
+    assert names(wm) == ["notes.txt", "book.pdf"]                                        # closed: it opens again
+
+
+def test_opening_a_document_again_retries_one_that_was_not_processed(start, files):
+    wm = start()
+    w, calls, notes = wm.main_window, [], str(files / "notes.txt")
+    wm.register_document_async = lambda p, **k: calls.append(k)
+    w.open_document(notes)
+    w.open_document(notes)
+    assert len(calls) == 1                                                               # still being processed
+    for n, end in enumerate((lambda k: k["on_cancelled"](), lambda k: k["on_error"]("The service is down")), 2):
+        end(calls[-1])
+        w.open_document(notes)
+        assert len(calls) == n and w.tabs.count() == 1 and w.tabs.widget(0).tab_state == "wait"
+    calls[-1]["on_done"]("d1")
+    assert w.tabs.widget(0).doc_id == "d1"
+
+
+def test_the_theme_chosen_in_the_toolbar_is_there_at_the_next_start(start, qapp, tmp_path, monkeypatch):
+    from doc_explainer_ui import config as settings
+    from doc_explainer_ui.gui.managers.theme_manager import ThemeManager
+    monkeypatch.setattr(settings, "CONFIG_FILE", tmp_path / "ui_config.yaml")
+    w = start().main_window
+    w.theme_manager = ThemeManager(qapp)
+    w.theme_manager.set_theme("light")
+    w.toolbar.theme_action.trigger()
+    try:
+        assert UIConfig.load(str(tmp_path / "ui_config.yaml")).theme.name == "dark"
+    finally:
+        w.theme_manager.set_theme("light")
+        w.config.theme.name = "light"

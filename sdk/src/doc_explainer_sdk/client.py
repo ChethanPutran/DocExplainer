@@ -375,6 +375,108 @@ class DocExplainerClient(_Base):
         """The models a provider offers, with prices where it lists them."""
         return [m.LlmModel.model_validate(x) for x in self._call("llm_models", provider=provider)["models"]]
 
+    def usage(self, days: int = 0, time_zone: Optional[str] = None) -> m.UsageReport:
+        """What the language model cost: in total and by day, document, conversation, activity and model. ``days``: today and
+        the days before it, 0 = everything. ``time_zone`` ("Asia/Kolkata"): where the reader's days begin."""
+        return m.UsageReport.model_validate(self._call("usage", days=days, time_zone=time_zone))
+
+    def set_balance(self, amount: Optional[float]) -> None:
+        """Note how many US dollars are left in the provider's account now, as its website says; None = forget it. ``usage`` then
+        tells what is left as it is spent."""
+        self._call("set_balance", amount=amount)
+
+    # ---- research journey
+    def research_papers(self, collection_id: Optional[str] = None, status: Optional[str] = None) -> List[m.Paper]:
+        """The papers of the reader, or of one collection in learning order."""
+        return [m.Paper.model_validate(x) for x in (self._call("research_papers", collection_id=collection_id, status=status))["papers"]]
+
+    def add_paper(self, *, doc_id: Optional[str] = None, title: Optional[str] = None, authors: Optional[str] = None,
+                  year: Optional[int] = None, arxiv_id: Optional[str] = None, doi: Optional[str] = None, url: Optional[str] = None,
+                  pages: Optional[int] = None, status: Optional[str] = None, depth: Optional[str] = None, priority: Optional[str] = None,
+                  deadline: Optional[str] = None) -> m.Paper:
+        """Add a paper by title, or from a document of the library (``doc_id``). One that is already there is completed, not repeated."""
+        return m.Paper.model_validate(self._call("add_paper", doc_id=doc_id, title=title, authors=authors, year=year, arxiv_id=arxiv_id,
+            doi=doi, url=url, pages=pages, status=status, depth=depth, priority=priority, deadline=deadline))
+
+    def get_paper(self, paper_id: str) -> m.PaperDetail:
+        """A paper, what it builds on and what builds on it."""
+        return m.PaperDetail.model_validate(self._call("get_paper", paper_id=paper_id))
+
+    def update_paper(self, paper_id: str, *, title: Optional[str] = None, authors: Optional[str] = None, year: Optional[int] = None,
+                     arxiv_id: Optional[str] = None, doi: Optional[str] = None, url: Optional[str] = None, pages: Optional[int] = None,
+                     status: Optional[str] = None, depth: Optional[str] = None, priority: Optional[str] = None,
+                     deadline: Optional[str] = None) -> m.Paper:
+        """Change what is given; an empty text clears a field."""
+        return m.Paper.model_validate(self._call("update_paper", paper_id=paper_id, title=title, authors=authors, year=year,
+            arxiv_id=arxiv_id, doi=doi, url=url, pages=pages, status=status, depth=depth, priority=priority, deadline=deadline))
+
+    def add_reading_time(self, paper_id: str, seconds: float) -> m.Paper:
+        """The reader has just read for so long (up to an hour at a time). Starts a paper that was waiting."""
+        return m.Paper.model_validate(self._call("add_reading_time", paper_id=paper_id, seconds=seconds))
+
+    def delete_paper(self, paper_id: str) -> None:
+        """Forget a paper, its dependencies and its reading time. Its document stays."""
+        self._call("delete_paper", paper_id=paper_id)
+
+    def set_dependency(self, paper_id: str, prerequisite_id: str, *, strength: Optional[str] = None, state: Optional[str] = None,
+                       waived: Optional[bool] = None, reason: Optional[str] = None) -> m.Dependency:
+        """``paper_id`` builds on ``prerequisite_id``. Refused if it would close a cycle."""
+        return m.Dependency.model_validate(self._call("set_dependency", paper_id=paper_id, prerequisite_id=prerequisite_id,
+            strength=strength, state=state, waived=waived, reason=reason))
+
+    def remove_dependency(self, paper_id: str, prerequisite_id: str) -> None:
+        """Forget a dependency."""
+        self._call("remove_dependency", paper_id=paper_id, prerequisite_id=prerequisite_id)
+
+    def paper_graph(self, collection_id: Optional[str] = None) -> m.PaperGraph:
+        """Papers in reading order, with their dependencies."""
+        return m.PaperGraph.model_validate(self._call("paper_graph", collection_id=collection_id))
+
+    def reading_queue(self) -> List[m.QueueItem]:
+        """The reading queue in the reader's own order."""
+        return [m.QueueItem.model_validate(x) for x in (self._call("reading_queue"))["items"]]
+
+    def enqueue(self, paper_ids: List[str]) -> List[m.QueueItem]:
+        """Add papers at the end, in reading order; returns the queue."""
+        return [m.QueueItem.model_validate(x) for x in (self._call("enqueue", paper_ids=list(paper_ids)))["items"]]
+
+    def reorder_queue(self, paper_ids: List[str]) -> List[m.QueueItem]:
+        """Set the order; dependencies do not change. Returns the queue."""
+        return [m.QueueItem.model_validate(x) for x in (self._call("reorder_queue", paper_ids=list(paper_ids)))["items"]]
+
+    def dequeue(self, paper_id: str) -> List[m.QueueItem]:
+        """Take a paper out of the queue; returns the queue."""
+        return [m.QueueItem.model_validate(x) for x in (self._call("dequeue", paper_id=paper_id))["items"]]
+
+    def list_collections(self, time_zone: Optional[str] = None) -> List[m.Collection]:
+        """The collections, each with its progress."""
+        return [m.Collection.model_validate(x) for x in (self._call("list_collections", time_zone=time_zone))["collections"]]
+
+    def add_collection(self, name: str, *, description: Optional[str] = None, objective: Optional[str] = None,
+                       target_date: Optional[str] = None) -> m.Collection:
+        """A new, empty collection."""
+        return m.Collection.model_validate(self._call("add_collection", name=name, description=description, objective=objective,
+            target_date=target_date))
+
+    def update_collection(self, collection_id: str, *, name: Optional[str] = None, description: Optional[str] = None,
+                          objective: Optional[str] = None, target_date: Optional[str] = None,
+                          paper_ids: Optional[List[str]] = None) -> m.Collection:
+        """Change what is given; ``paper_ids`` replaces the papers and their learning order."""
+        return m.Collection.model_validate(self._call("update_collection", collection_id=collection_id, name=name, description=description,
+            objective=objective, target_date=target_date, paper_ids=paper_ids))
+
+    def delete_collection(self, collection_id: str) -> None:
+        """Delete a collection; its papers stay."""
+        self._call("delete_collection", collection_id=collection_id)
+
+    def suggest_groups(self) -> m.GroupSuggestions:
+        """Where the papers that are in no collection could go. Worked out on the server, which changes nothing."""
+        return m.GroupSuggestions.model_validate(self._call("suggest_groups"))
+
+    def research_progress(self, time_zone: Optional[str] = None) -> m.ResearchProgress:
+        """Progress over all papers, each counted once. ``time_zone`` ("Asia/Kolkata"): where the reader's weeks begin."""
+        return m.ResearchProgress.model_validate(self._call("research_progress", time_zone=time_zone))
+
     def index_pages(self, doc_id: str, up_to_page: int) -> m.Job:
         """Process a partly indexed document up to ``up_to_page``; returns the background job."""
         return m.Job.model_validate(self._call("index_pages", doc_id=doc_id, up_to_page=up_to_page))
@@ -391,9 +493,9 @@ class DocExplainerClient(_Base):
         """How your belief in each concept changed, oldest first."""
         return [m.HistoryPoint.model_validate(i) for i in (self._call("history", doc_id=doc_id, limit=limit))["points"]]
 
-    def export_session(self, doc_id: str, session_id: str) -> m.Export:
-        """A conversation and its notes as Markdown."""
-        return m.Export.model_validate(self._call("export_session", doc_id=doc_id, session_id=session_id))
+    def export_session(self, doc_id: str, session_id: str, time_zone: Optional[str] = None) -> m.Export:
+        """A conversation and its notes as Markdown, with the times in ``time_zone`` (the server's when left out)."""
+        return m.Export.model_validate(self._call("export_session", doc_id=doc_id, session_id=session_id, time_zone=time_zone))
 
     def get_growth(self, doc_id: str) -> List[m.GrowthPoint]:
         return [m.GrowthPoint.model_validate(p) for p in self._call("growth", doc_id=doc_id)["points"]]
@@ -652,6 +754,109 @@ class AsyncDocExplainerClient(_Base):
         """The models a provider offers, with prices where it lists them."""
         return [m.LlmModel.model_validate(x) for x in (await self._call("llm_models", provider=provider))["models"]]
 
+    async def usage(self, days: int = 0, time_zone: Optional[str] = None) -> m.UsageReport:
+        """What the language model cost: in total and by day, document, conversation, activity and model. ``days``: today and
+        the days before it, 0 = everything. ``time_zone`` ("Asia/Kolkata"): where the reader's days begin."""
+        return m.UsageReport.model_validate(await self._call("usage", days=days, time_zone=time_zone))
+
+    async def set_balance(self, amount: Optional[float]) -> None:
+        """Note how many US dollars are left in the provider's account now, as its website says; None = forget it. ``usage`` then
+        tells what is left as it is spent."""
+        await self._call("set_balance", amount=amount)
+
+    # ---- research journey
+    async def research_papers(self, collection_id: Optional[str] = None, status: Optional[str] = None) -> List[m.Paper]:
+        """The papers of the reader, or of one collection in learning order."""
+        return [m.Paper.model_validate(x) for x in (await self._call("research_papers", collection_id=collection_id,
+            status=status))["papers"]]
+
+    async def add_paper(self, *, doc_id: Optional[str] = None, title: Optional[str] = None, authors: Optional[str] = None,
+                        year: Optional[int] = None, arxiv_id: Optional[str] = None, doi: Optional[str] = None, url: Optional[str] = None,
+                        pages: Optional[int] = None, status: Optional[str] = None, depth: Optional[str] = None,
+                        priority: Optional[str] = None, deadline: Optional[str] = None) -> m.Paper:
+        """Add a paper by title, or from a document of the library (``doc_id``). One that is already there is completed, not repeated."""
+        return m.Paper.model_validate(await self._call("add_paper", doc_id=doc_id, title=title, authors=authors, year=year,
+            arxiv_id=arxiv_id, doi=doi, url=url, pages=pages, status=status, depth=depth, priority=priority, deadline=deadline))
+
+    async def get_paper(self, paper_id: str) -> m.PaperDetail:
+        """A paper, what it builds on and what builds on it."""
+        return m.PaperDetail.model_validate(await self._call("get_paper", paper_id=paper_id))
+
+    async def update_paper(self, paper_id: str, *, title: Optional[str] = None, authors: Optional[str] = None, year: Optional[int] = None,
+                           arxiv_id: Optional[str] = None, doi: Optional[str] = None, url: Optional[str] = None,
+                           pages: Optional[int] = None, status: Optional[str] = None, depth: Optional[str] = None,
+                           priority: Optional[str] = None, deadline: Optional[str] = None) -> m.Paper:
+        """Change what is given; an empty text clears a field."""
+        return m.Paper.model_validate(await self._call("update_paper", paper_id=paper_id, title=title, authors=authors, year=year,
+            arxiv_id=arxiv_id, doi=doi, url=url, pages=pages, status=status, depth=depth, priority=priority, deadline=deadline))
+
+    async def add_reading_time(self, paper_id: str, seconds: float) -> m.Paper:
+        """The reader has just read for so long (up to an hour at a time). Starts a paper that was waiting."""
+        return m.Paper.model_validate(await self._call("add_reading_time", paper_id=paper_id, seconds=seconds))
+
+    async def delete_paper(self, paper_id: str) -> None:
+        """Forget a paper, its dependencies and its reading time. Its document stays."""
+        await self._call("delete_paper", paper_id=paper_id)
+
+    async def set_dependency(self, paper_id: str, prerequisite_id: str, *, strength: Optional[str] = None, state: Optional[str] = None,
+                             waived: Optional[bool] = None, reason: Optional[str] = None) -> m.Dependency:
+        """``paper_id`` builds on ``prerequisite_id``. Refused if it would close a cycle."""
+        return m.Dependency.model_validate(await self._call("set_dependency", paper_id=paper_id, prerequisite_id=prerequisite_id,
+            strength=strength, state=state, waived=waived, reason=reason))
+
+    async def remove_dependency(self, paper_id: str, prerequisite_id: str) -> None:
+        """Forget a dependency."""
+        await self._call("remove_dependency", paper_id=paper_id, prerequisite_id=prerequisite_id)
+
+    async def paper_graph(self, collection_id: Optional[str] = None) -> m.PaperGraph:
+        """Papers in reading order, with their dependencies."""
+        return m.PaperGraph.model_validate(await self._call("paper_graph", collection_id=collection_id))
+
+    async def reading_queue(self) -> List[m.QueueItem]:
+        """The reading queue in the reader's own order."""
+        return [m.QueueItem.model_validate(x) for x in (await self._call("reading_queue"))["items"]]
+
+    async def enqueue(self, paper_ids: List[str]) -> List[m.QueueItem]:
+        """Add papers at the end, in reading order; returns the queue."""
+        return [m.QueueItem.model_validate(x) for x in (await self._call("enqueue", paper_ids=list(paper_ids)))["items"]]
+
+    async def reorder_queue(self, paper_ids: List[str]) -> List[m.QueueItem]:
+        """Set the order; dependencies do not change. Returns the queue."""
+        return [m.QueueItem.model_validate(x) for x in (await self._call("reorder_queue", paper_ids=list(paper_ids)))["items"]]
+
+    async def dequeue(self, paper_id: str) -> List[m.QueueItem]:
+        """Take a paper out of the queue; returns the queue."""
+        return [m.QueueItem.model_validate(x) for x in (await self._call("dequeue", paper_id=paper_id))["items"]]
+
+    async def list_collections(self, time_zone: Optional[str] = None) -> List[m.Collection]:
+        """The collections, each with its progress."""
+        return [m.Collection.model_validate(x) for x in (await self._call("list_collections", time_zone=time_zone))["collections"]]
+
+    async def add_collection(self, name: str, *, description: Optional[str] = None, objective: Optional[str] = None,
+                             target_date: Optional[str] = None) -> m.Collection:
+        """A new, empty collection."""
+        return m.Collection.model_validate(await self._call("add_collection", name=name, description=description, objective=objective,
+            target_date=target_date))
+
+    async def update_collection(self, collection_id: str, *, name: Optional[str] = None, description: Optional[str] = None,
+                                objective: Optional[str] = None, target_date: Optional[str] = None,
+                                paper_ids: Optional[List[str]] = None) -> m.Collection:
+        """Change what is given; ``paper_ids`` replaces the papers and their learning order."""
+        return m.Collection.model_validate(await self._call("update_collection", collection_id=collection_id, name=name,
+            description=description, objective=objective, target_date=target_date, paper_ids=paper_ids))
+
+    async def delete_collection(self, collection_id: str) -> None:
+        """Delete a collection; its papers stay."""
+        await self._call("delete_collection", collection_id=collection_id)
+
+    async def suggest_groups(self) -> m.GroupSuggestions:
+        """Where the papers that are in no collection could go. Worked out on the server, which changes nothing."""
+        return m.GroupSuggestions.model_validate(await self._call("suggest_groups"))
+
+    async def research_progress(self, time_zone: Optional[str] = None) -> m.ResearchProgress:
+        """Progress over all papers, each counted once. ``time_zone`` ("Asia/Kolkata"): where the reader's weeks begin."""
+        return m.ResearchProgress.model_validate(await self._call("research_progress", time_zone=time_zone))
+
     async def index_pages(self, doc_id: str, up_to_page: int) -> m.Job:
         """Process a partly indexed document up to ``up_to_page``; returns the background job."""
         return m.Job.model_validate(await self._call("index_pages", doc_id=doc_id, up_to_page=up_to_page))
@@ -668,9 +873,9 @@ class AsyncDocExplainerClient(_Base):
         """How your belief in each concept changed, oldest first."""
         return [m.HistoryPoint.model_validate(i) for i in (await self._call("history", doc_id=doc_id, limit=limit))["points"]]
 
-    async def export_session(self, doc_id: str, session_id: str) -> m.Export:
-        """A conversation and its notes as Markdown."""
-        return m.Export.model_validate(await self._call("export_session", doc_id=doc_id, session_id=session_id))
+    async def export_session(self, doc_id: str, session_id: str, time_zone: Optional[str] = None) -> m.Export:
+        """A conversation and its notes as Markdown, with the times in ``time_zone`` (the server's when left out)."""
+        return m.Export.model_validate(await self._call("export_session", doc_id=doc_id, session_id=session_id, time_zone=time_zone))
 
     async def get_growth(self, doc_id: str) -> List[m.GrowthPoint]:
         return [m.GrowthPoint.model_validate(p) for p in (await self._call("growth", doc_id=doc_id))["points"]]

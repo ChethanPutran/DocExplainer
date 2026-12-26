@@ -56,7 +56,9 @@ class LLMFactory:
                 base = cls._shared[key] = wrapper_class(**kwargs)  # the one real initialisation
             else:
                 logger.info("Sharing the existing %s client for '%s'", provider, instance_name)
-        return base.fork(instance_name)
+        wrapper = base.fork(instance_name)
+        wrapper.provider = provider
+        return wrapper
 
     @classmethod
     def clear_shared(cls) -> None:

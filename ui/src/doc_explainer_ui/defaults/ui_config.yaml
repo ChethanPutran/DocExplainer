@@ -10,8 +10,8 @@ window:
 
 # Theme settings
 theme:
-  name: "light"  # the theme applied at start-up: light, dark
-  mode: "light"  # options: light, dark, high_contrast, sepia
+  name: "light"  # the theme applied at start-up: light, dark, high_contrast, sepia
+  mode: "light"  # not used; kept so that older files still load
   font_size: 10
   font_family: "Segoe UI"
 
@@ -20,6 +20,10 @@ sidebar:
   width: 350
   visible: true
   position: "right"  # options: left, right
+
+# Times
+time:
+  zone: auto           # auto = the computer's; or a name such as Asia/Kolkata. Every time in the app is shown in it
 
 # Voice settings
 voice:
@@ -41,6 +45,8 @@ documents:
   max_recent_files: 10
   auto_save_interval: 5  # minutes
   default_path: "~/Documents"
+  live_viewers: 3              # documents kept in memory, the one in front included; the others open again where you were
+  page_memory_mb: 64           # pages of a PDF kept drawn although they are out of sight, for each document
   max_download_mb: 50          # largest file "Open link" will fetch; copies are kept in <cache.location>/downloads
 
 # How much of a long PDF / slide deck is processed when you open it

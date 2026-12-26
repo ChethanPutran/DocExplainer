@@ -12,18 +12,27 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ValidationError
 
+from doc_explainer.core.usage import charged_to
+
 from .errors import ServiceError
 from .rest import authorize, current_user, get_service
-from .schemas import (IndexParams, LlmBody, LlmModelsParams, 
-    Ack, ChatParams, NoteEditParams, NoteIdParams, NoteParams, SessionCreateParams, SessionIdParams, SessionRenameParams,
+from .schemas import (BalanceBody, IndexParams, LlmBody, LlmModelsParams, UsageParams,
+    Ack, ChatParams, NoteEditParams, NoteIdParams, NoteParams, SessionCreateParams, SessionExportParams, SessionIdParams, SessionRenameParams, TimeZoneParams,
     AnswerParams, AskParams, ConceptParams, ContextParams, DiagnosticParams, DocIdParams, ExplainParams, FeedbackParams,
     JobIdParams, KnowledgeParams, LearningPathParams, NoParams, PrerequisiteParams, ProgressParams, QuizParams, RecommendParams,
     LimitParams, RegisterParams, SectionAtParams, SectionParams, SummarizeParams,
 )
+from .schemas import (CollectionBody, CollectionChangesParams, CollectionIdParams, DependencyIdParams, DependencyParams, PaperBody,
+                      PaperChangesParams, PaperFilterParams, PaperGraphParams, PaperIdParams, QueueBody, ReadingTimeParams)
 from .service import DocumentApiService
 
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL = -32700, -32600, -32601, -32602, -32603
 MAX_BATCH = 20
+
+
+def _set_llm(service: DocumentApiService, user: str, p: LlmBody) -> dict:
+    with charged_to(user, "settings"):                  # trying a model is a request too
+        return service.llm.select(p.provider, p.model, p.vision_model, p.reasoning_level)
 
 
 @dataclass(frozen=True)
@@ -37,7 +46,9 @@ METHODS: Dict[str, RpcMethod] = {
     "document.register":    RpcMethod(RegisterParams, lambda s, u, p: s.register_document_b64(
                                 u, p.filename, p.content_b64, p.build_graph, p.pages)),
     "llm.get":              RpcMethod(NoParams, lambda s, u, p: s.llm.describe()),
-    "llm.set":              RpcMethod(LlmBody, lambda s, u, p: s.llm.select(p.provider, p.model, p.vision_model, p.reasoning_level)),
+    "llm.set":              RpcMethod(LlmBody, lambda s, u, p: _set_llm(s, u, p)),
+    "usage.set_balance":    RpcMethod(BalanceBody, lambda s, u, p: (s.usage.set_balance(p.amount), Ack())[1]),
+    "usage.get":            RpcMethod(UsageParams, lambda s, u, p: s.usage.report(u, p.days, p.time_zone)),
     "llm.models":           RpcMethod(LlmModelsParams, lambda s, u, p: {"models": s.llm.models(p.provider)}),
     "document.index":       RpcMethod(IndexParams, lambda s, u, p: s.index_pages(u, p.doc_id, p.up_to_page)),
     "document.list":        RpcMethod(NoParams, lambda s, u, p: s.list_documents(u)),
@@ -68,7 +79,7 @@ METHODS: Dict[str, RpcMethod] = {
     "document.delete_knowledge": RpcMethod(DocIdParams, lambda s, u, p: (s.delete_knowledge(u, p.doc_id), Ack())[1]),
     "learner.review":       RpcMethod(LimitParams, lambda s, u, p: s.learning.review(u, p.doc_id, p.limit)),
     "learner.history":      RpcMethod(LimitParams, lambda s, u, p: s.learning.history(u, p.doc_id, p.limit)),
-    "session.export":       RpcMethod(SessionIdParams, lambda s, u, p: s.export_session(u, p.doc_id, p.session_id)),
+    "session.export":       RpcMethod(SessionExportParams, lambda s, u, p: s.export_session(u, p.doc_id, p.session_id, p.time_zone)),
     "document.structure":   RpcMethod(DocIdParams, lambda s, u, p: s.learning.structure(u, p.doc_id)),
     "document.knowledge":   RpcMethod(KnowledgeParams, lambda s, u, p: s.learning.knowledge(u, p.doc_id, p.upto)),
     "document.section_knowledge": RpcMethod(SectionParams, lambda s, u, p: s.learning.section_knowledge(u, p.doc_id, p.section_id)),
@@ -83,6 +94,26 @@ METHODS: Dict[str, RpcMethod] = {
     "learner.progress":     RpcMethod(ProgressParams, lambda s, u, p: s.learning.progress(u, p.doc_id, p.section_id)),
     "quiz.new":             RpcMethod(QuizParams, lambda s, u, p: s.learning.quiz(u, p.doc_id, p.section_id, p.count)),
     "quiz.answer":          RpcMethod(AnswerParams, lambda s, u, p: s.learning.answer(u, p.doc_id, p.question_id, p.choice)),
+    "research.papers":      RpcMethod(PaperFilterParams, lambda s, u, p: s.research.papers(u, p.collection_id, p.status)),
+    "research.add_paper":   RpcMethod(PaperBody, lambda s, u, p: s.research.add_paper(u, p)),
+    "research.paper":       RpcMethod(PaperIdParams, lambda s, u, p: s.research.paper(u, p.paper_id)),
+    "research.update_paper": RpcMethod(PaperChangesParams, lambda s, u, p: s.research.update_paper(u, p.paper_id, p)),
+    "research.add_reading_time": RpcMethod(ReadingTimeParams, lambda s, u, p: s.research.add_reading_time(u, p.paper_id, p.seconds)),
+    "research.delete_paper": RpcMethod(PaperIdParams, lambda s, u, p: (s.research.delete_paper(u, p.paper_id), Ack())[1]),
+    "research.set_dependency": RpcMethod(DependencyParams, lambda s, u, p: s.research.set_dependency(u, p.paper_id, p.prerequisite_id, p)),
+    "research.remove_dependency": RpcMethod(DependencyIdParams, lambda s, u, p: (
+                                s.research.remove_dependency(u, p.paper_id, p.prerequisite_id), Ack())[1]),
+    "research.graph":       RpcMethod(PaperGraphParams, lambda s, u, p: s.research.graph(u, p.collection_id)),
+    "research.queue":       RpcMethod(NoParams, lambda s, u, p: s.research.queue(u)),
+    "research.enqueue":     RpcMethod(QueueBody, lambda s, u, p: s.research.enqueue(u, p.paper_ids)),
+    "research.reorder":     RpcMethod(QueueBody, lambda s, u, p: s.research.reorder(u, p.paper_ids)),
+    "research.dequeue":     RpcMethod(PaperIdParams, lambda s, u, p: s.research.dequeue(u, p.paper_id)),
+    "research.collections": RpcMethod(TimeZoneParams, lambda s, u, p: s.research.collections(u, p.time_zone)),
+    "research.add_collection": RpcMethod(CollectionBody, lambda s, u, p: s.research.add_collection(u, p)),
+    "research.update_collection": RpcMethod(CollectionChangesParams, lambda s, u, p: s.research.update_collection(u, p.collection_id, p)),
+    "research.groups":      RpcMethod(NoParams, lambda s, u, p: s.research.suggest_groups(u)),
+    "research.delete_collection": RpcMethod(CollectionIdParams, lambda s, u, p: (s.research.delete_collection(u, p.collection_id), Ack())[1]),
+    "research.progress":    RpcMethod(TimeZoneParams, lambda s, u, p: s.research.progress(u, p.time_zone)),
 }
 
 

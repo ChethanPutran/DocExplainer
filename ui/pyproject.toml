@@ -21,6 +21,7 @@ dependencies = [
     "scipy>=1.10",                    # taking the rumble out of the microphone's sound
     "matplotlib>=3.7",                 # equations in the chat window
     "PyYAML>=6.0",
+    "tzdata; sys_platform == 'win32'",  # time zones, which other systems bring along
     "python-dotenv>=1.0.0",
     # Voice input / output
     "SpeechRecognition>=3.10.0",

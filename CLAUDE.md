@@ -49,6 +49,7 @@ core/knowledge   temporal knowledge graph, built section by section, only earlie
 core/learner     learner model: BKT per concept, evidence, diagnostic planner
 core/tutor       adaptation policy, prompts, streamed answers, quizzes, in-document + web resources
 core/chat        sessions, messages, notes, summaries (per user AND document)
+core/research    the reader's papers: prerequisites, readiness, reading queue, collections, time estimates (D03)
 core/llm         provider wrappers + LLMFactory (shared clients, shared rate limiter)
 orchestrator     composition root: adapters, IngestionPipeline, System, LLMJsonClient
 api              FastAPI service: jobs, REST, JSON-RPC (one service layer), SSE streaming, http log
@@ -93,9 +94,14 @@ Key ideas
   answer's own (`Sidebar._on_verdict`); a click is weak evidence of knowledge, "Check what I know" starts a quiz.
 - Tabs come back at the next start (`startup.open_last_docs`): `MainWindow.remember_tabs` notes them and each viewer's `place()` in `recent.json`
   every few seconds and on closing; `WindowManager.open_at_start` reopens them (`resume_at`, `go_to_place`), without dialogs.
+- Memory (D06): `managers/viewer_lifecycle.py` keeps `documents.live_viewers` viewers (LRU); other tabs are a `SleepingTab` with a `ViewerState`, built again
+  when looked at. `tabs.widget(i)` can therefore CHANGE: callbacks that live longer than a moment keep `viewer.tab` (`TabHandle`), never the viewer, and
+  whatever a viewer must keep goes into `ViewerState`. PDFs draw only pages in sight (`_clean` holds the drawn ones, `_size` works for all).
 - Web pages (D05): `viewers/web_viewer.py` shows the live page (Qt WebEngine) when `source.url` lies next to the saved copy; the copy is what the
   service gets, and what is shown offline. A link followed in the tab makes the new page its document (`MainWindow._follow_page`), without a
   knowledge graph. `AA_ShareOpenGLContexts` must be set before `QApplication`; a page must be deleted before the shared profile.
+- Times: `time.zone` (Settings > General; `auto` = the computer's). Every time shown goes through `gui/utils/clock.py`; the service gets `time_zone` for
+  what it writes itself (exported chats, reading weeks). Stored times are UTC. A document has one tab: `MainWindow._go_to_open`.
 - Every chat message shows its time (`created_at` for stored ones) and has a copy button (the text as written, no diagram data).
 - Qt gotcha: `deleteLater`'d widgets must not be reused (create placeholders fresh). Workers touch only the hub QObject.
 
@@ -161,6 +167,20 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   The AI Tutor closes with its own button, the toolbar's (right end) or Ctrl+B.
 - Reasoning: `llm.reasoning_level` (null = the model's own way), set in Settings > Model for the main model only. Models that take
   fewer levels are listed in `providers.airouter.reasoning_levels`. The model table sorts by input, output or total cost.
+- Research (toolbar, Ctrl+R; `windows/research_window.py`): queue (drag to order; can show one collection), all papers, collections (own order), progress. Every change goes
+  through `WindowManager._research`, which reloads everything afterwards. `utils/reading_clock.py` counts reading time (app in front,
+  something moved in the last 2 minutes) and saves it each minute for documents that are papers.
+- Suggested papers (`utils/paper_suggestions.py`): Semantic Scholar and OpenAlex are asked by the UI, ONLY when one of the two suggest buttons is
+  pressed, with that paper's arXiv id, DOI or title and nothing else (allowed by the owner 2026-12-26 for these buttons, not for anything else).
+- Groups of papers (D03 section 4): `core/research/grouping.py` compares papers that are in no collection with the local embedding model (title, abstract if
+  opened); `GET /research/groups` only suggests. "Group my papers" and the bar after adding a paper save what the reader confirms (`WindowManager.save_groups`).
+- Usage (D07; Settings > Usage, `windows/usage_page.py`): `core/usage` keeps `usage.db`, one line for each model request (ids, tokens, cost; no text), written by
+  `LLMJsonClient` through `orchestrator/metering.py`. A new call into the model from the service needs `charged_to(user, activity, doc, session)` around it, a
+  stream `within(...)`. AIRouter reports `usage.total_cost`; there is no API for the balance, so the reader types it.
+- Citations (D08): `core/tutor/citations.py` numbers the passages of a prompt (`[P3, page 4]`), takes the model's markers (`[[P3]]`) out of the stream and
+  finds the sentence closest to the statement (local embeddings). Sent as `ChatResult.citations`, kept in `meta.citations`; the text never has markers.
+  The chat shows links; `viewer.show_passage()` marks paragraph and sentence for 10 s (`viewers/passage.py` compares letters and digits only; the
+  page script in `web_viewer.py` does the same, change both).
 - Sound devices: `widgets/voice/audio_devices.py`. Always go through the sound server (`pulse`), never the audio library's default
   device. `voice.input_device: auto` = the microphone of the Bluetooth headset sound plays through.
 - Colours: text and background both come from `gui/styles/style_sheet.py` (object names, properties). Never fix one of them in a widget.
@@ -171,7 +191,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 
 ## Where things are stored
 - Server data: `~/.doc_explainer/server/` — `uploads/`, `documents.json`, `jobs.json`, and `system/` with `structure.db`,
-  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`. (`server/memory` is a leftover.)
+  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`, `usage.db`. (`server/memory` is a leftover.)
 - Logs: `~/.doc_explainer/logs/` — `app.log`, and `http_logs.log` (server requests: method, path, status, ms, bytes; no bodies, headers
   or queries). The UI writes its own `http_logs.log` (requests it sends) in the same folder.
 - Config: `~/.doc_explainer/config/`. UI extras: `recent.json`, `cache/`.
@@ -179,7 +199,8 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 ## API surface (REST `/v1`, JSON-RPC `/rpc`; the SDK's `OPERATIONS` table drives both)
 Documents, jobs (`pause|resume|cancel`), structure/knowledge/growth/concepts, learner/diagnostic/quiz/feedback/progress,
 chat: `POST /documents/{id}/chat/stream` (SSE: session, status, delta, done|error), `/chat` (one piece), sessions + notes +
-`/sessions/{sid}/summary`. JSON-RPC cannot stream: the SDK replays a non-streamed turn as events.
+`/sessions/{sid}/summary`. Research: `/v1/research/...` (papers, dependencies, graph, queue, collections, progress; `api/research.py`).
+JSON-RPC cannot stream: the SDK replays a non-streamed turn as events.
 Add an operation in `sdk/src/doc_explainer_sdk/protocols.py` + `client.py` (sync AND async: a parity test enforces it),
 `api/schemas.py`, `api/rest.py`, `api/rpc.py`, `api/service.py`, and the error table in `api/errors.py` (+ SDK `_BY_CODE`).
 

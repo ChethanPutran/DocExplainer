@@ -76,6 +76,12 @@ class MainToolbar(QToolBar):
         self.library_action.setStatusTip("All documents on the server: open or delete them")
         self.addAction(self.library_action)
 
+        # The reader's papers
+        self.research_action = QAction(icon("research"), "Research", self)
+        self.research_action.setStatusTip("Your papers: what to read next, collections and progress (Ctrl+R)")
+        self.research_action.setShortcut("Ctrl+R")
+        self.addAction(self.research_action)
+
         self.addSeparator()
         
         # View actions

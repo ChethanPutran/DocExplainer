@@ -12,6 +12,8 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
                                QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
+from ..utils import clock
+
 COLUMNS = ("Title", "Type", "Size", "Added", "Sections", "Concepts", "AI tutor")
 KNOWLEDGE_TEXT = {"ready": "Ready", "partial": "Partly ready", "failed": "Unavailable", "none": "Not built"}
 
@@ -100,7 +102,7 @@ class LibraryWindow(QDialog):
         self.table.setRowCount(len(self._shown))
         for r, d in enumerate(self._shown):
             cells = (d.get("title") or d.get("filename", ""), os.path.splitext(d.get("filename", ""))[1].lstrip(".").upper(),
-                     human_size(d.get("size_bytes", 0)), (d.get("uploaded_at", "") or "")[:16].replace("T", " "),
+                     human_size(d.get("size_bytes", 0)), clock.stamp(d.get("uploaded_at")),
                      str(d.get("sections", 0)), str(d.get("concepts", 0)),
                      KNOWLEDGE_TEXT.get(d.get("knowledge", "none"), d.get("knowledge", "")))
             for c, text in enumerate(cells):

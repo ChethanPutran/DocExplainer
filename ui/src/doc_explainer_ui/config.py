@@ -100,6 +100,11 @@ class SidebarConfig:
 
 
 @dataclass
+class TimeConfig:
+    zone: str = _D["time"]["zone"]                             # auto | Asia/Kolkata | ...
+
+
+@dataclass
 class VoiceConfig:
     enabled: bool = _D["voice"]["enabled"]
     input_device: str = _D["voice"]["input_device"]
@@ -120,6 +125,8 @@ class DocumentConfig:
     max_recent_files: int = _D["documents"]["max_recent_files"]
     auto_save_interval: int = _D["documents"]["auto_save_interval"]
     default_path: str = _D["documents"]["default_path"]
+    live_viewers: int = _D["documents"]["live_viewers"]
+    page_memory_mb: int = _D["documents"]["page_memory_mb"]
     max_download_mb: int = _D["documents"]["max_download_mb"]
 
 
@@ -172,7 +179,7 @@ class ServerConfig:
     user_id: str = _D["server"]["user_id"]
 
 
-_SECTIONS = {"window": WindowConfig, "theme": ThemeConfig, "sidebar": SidebarConfig, "voice": VoiceConfig,
+_SECTIONS = {"window": WindowConfig, "theme": ThemeConfig, "sidebar": SidebarConfig, "time": TimeConfig, "voice": VoiceConfig,
              "documents": DocumentConfig, "indexing": IndexingConfig, "explanation": ExplanationConfig, "cache": CacheConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "system": SystemConfig,
              "server": ServerConfig}
 
@@ -182,6 +189,7 @@ class UIConfig:
     window: WindowConfig = field(default_factory=WindowConfig)
     theme: ThemeConfig = field(default_factory=ThemeConfig)
     sidebar: SidebarConfig = field(default_factory=SidebarConfig)
+    time: TimeConfig = field(default_factory=TimeConfig)
     voice: VoiceConfig = field(default_factory=VoiceConfig)
     documents: DocumentConfig = field(default_factory=DocumentConfig)
     indexing: IndexingConfig = field(default_factory=IndexingConfig)

@@ -185,6 +185,35 @@ def test_without_a_connection_the_saved_copy_is_shown(qapp, pump, tmp_path):
     v.clear()
 
 
+def test_a_page_that_was_put_away_keeps_its_highlights_when_the_site_moved_it(show, pump, site, monkeypatch, tmp_path):
+    monkeypatch.setattr("doc_explainer_ui.gui.widgets.viewers.highlights.HighlightStore.folder", tmp_path / "highlights")
+    v = show("/one")
+    v._highlights = [{"start": 0, "end": 6, "text": "Agents", "before": "", "color": "green"}]
+    v._changed()
+    state = v.state()
+    state.url = site + "/one?lang=en"                       # where a script of the site led; the copy names the first address
+    for run, kept in ((object(), 1), (None, 0)):            # None: a page without a copy, reached by a link
+        state.run = run
+        back = ViewerFactory.create_viewer(state.path, signals=UISignals())
+        assert back.restore(state) and back.url() == state.url
+        assert len(back.highlights()) == kept and (back._store is not None) == bool(kept)
+        back.clear()
+        back.deleteLater()
+
+
+def test_a_page_stays_while_its_copy_is_fetched_although_an_earlier_one_arrives(qapp):
+    asked, tabs = {}, SimpleNamespace(indexOf=lambda v: 0)
+    window = SimpleNamespace(tabs=tabs, window_manager=SimpleNamespace(
+        download_document_async=lambda url, on_done, on_error: asked.update({url: on_error})))
+    viewer = SimpleNamespace(url=lambda: "other", saving="")
+    mw.MainWindow._follow_page(window, viewer, "https://a")
+    mw.MainWindow._follow_page(window, viewer, "https://b")
+    asked["https://a"](OSError("late"))
+    assert viewer.saving == "https://b"
+    asked["https://b"](OSError("gone"))
+    assert not viewer.saving
+
+
 def test_the_tab_becomes_the_document_of_the_page_that_was_followed(qapp, pump, site, tmp_path):
     config = UIConfig()
     config.voice.enabled = config.voice.output_enabled = False
@@ -230,3 +259,23 @@ def test_closing_a_page_and_leaving_the_app_does_not_crash(tmp_path, site):
             "v.clear(); v.deleteLater(); app.processEvents(); print('left')")
     done = subprocess.run([sys.executable, "-c", code, path], capture_output=True, text=True, timeout=60)
     assert done.returncode == 0 and "left" in done.stdout, done.stderr[-500:]
+
+
+def test_the_source_of_an_answer_is_marked_on_the_live_page(show, pump):
+    v, answers = show("/one"), []
+    v.show_passage(1, "Agents remember. The word energy is here again.", "The word energy is here again.", answers.append)
+    assert pump(lambda: answers) and answers == [True]
+    marked = "['dx-cited-0', 'dx-cited-1'].map(n => [...(CSS.highlights.get(n) || [])].map(String).join()).join('|')"
+    assert js(v, pump, marked) == "Agents remember. The word energy is here again|The word energy is here again"
+    assert js(v, pump, "scrollY") > 500 and v.highlights() == []
+    v.show_passage(1, "Nobody wrote this sentence on the page.", "", answers.append)
+    assert pump(lambda: len(answers) == 2) and answers[1] is False
+
+
+def test_a_source_asked_for_while_the_page_loads_is_marked_afterwards(show, pump):
+    v, answers = show("/one"), []
+    headings, v._headings, v._text = v._headings, [], ""
+    v.show_passage(1, "Agents remember. The word energy is here again.", "", answers.append)
+    assert not pump(lambda: answers, timeout=0.3)
+    v._read_contents()
+    assert pump(lambda: answers) and answers == [True] and v._headings == headings

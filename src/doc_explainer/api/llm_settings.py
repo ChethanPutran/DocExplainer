@@ -11,9 +11,10 @@ import dataclasses
 import os
 import struct
 import threading
+import time
 import zlib
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, List, Optional
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
 
 import httpx
 import yaml
@@ -24,6 +25,9 @@ from .errors import ServiceError
 # server has read its own settings, which must not change just because a model page exists.
 if TYPE_CHECKING:
     from doc_explainer.config.llm import LLMConfig
+
+
+_PRICES_KEPT, _ASK_AGAIN = 6 * 3600, 300           # seconds
 
 
 def _real_client(cfg: "LLMConfig") -> Any:
@@ -91,6 +95,7 @@ class LlmSettings:
         self._sys, self._build = system, build
         self._path = Path(config_path).expanduser() if config_path else None
         self._lock = threading.Lock()
+        self._prices: Dict[str, Tuple[float, dict]] = {}       # provider -> (when to ask again, {model: (in, out)})
 
     @property
     def path(self) -> Path:
@@ -129,6 +134,30 @@ class LlmSettings:
             return sorted((m for m in listed if m), key=lambda m: m["id"])
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as e:
             raise ServiceError("processing_failed", f"Could not get the model list of {provider}: {str(e)[:200]}")
+
+    def price_of(self, provider: str, model: str) -> Optional[Tuple[float, float]]:
+        """US dollars for a million tokens in and out, from the provider's list; None = not known. Lists are kept for some hours."""
+        profile = self._config().providers.get(provider)
+        if profile is None:
+            return None
+        if not profile.get("api_key_env"):
+            return 0.0, 0.0                             # runs on this computer
+        until, prices = self._prices.get(provider, (0.0, {}))
+        if time.monotonic() >= until:
+            try:
+                prices = {m["id"]: (m["input_price"], m["output_price"]) for m in self.models(provider)
+                          if m["input_price"] is not None and m["output_price"] is not None}
+                until = time.monotonic() + _PRICES_KEPT
+            except ServiceError:                        # an estimate can wait; the old list is better than none
+                until = time.monotonic() + _ASK_AGAIN
+            self._prices[provider] = until, prices
+        return prices.get(model)
+
+    def account_pages(self) -> dict:
+        """Where the provider in use shows the balance and its own list of requests ("" = not known)."""
+        cfg = self._config()
+        profile = cfg.providers.get(cfg.provider) or {}
+        return {"provider": cfg.provider, "credits_url": profile.get("credits_url") or "", "logs_url": profile.get("logs_url") or ""}
 
     def _profile(self, provider: str) -> dict:
         profile = self._config().providers.get(provider)

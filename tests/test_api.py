@@ -586,4 +586,6 @@ def test_a_conversation_exports_as_markdown(client):
     sid = client.post(f"/v1/documents/{d}/sessions", json={"title": "My chat"}).json()["id"]
     client.post(f"/v1/documents/{d}/sessions/{sid}/notes", json={"text": "remember this", "kind": "note"})
     out = client.get(f"/v1/documents/{d}/sessions/{sid}/export").json()
+    here, there = (client.get(f"/v1/documents/{d}/sessions/{sid}/export", params={"time_zone": z}).json()["markdown"] for z in ("UTC", "Asia/Kolkata"))
+    assert here != there and "remember this" in there                    # the same note, 5:30 later
     assert out["filename"] == "My chat.md" and out["markdown"].startswith("# My chat") and "remember this" in out["markdown"]

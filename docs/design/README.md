@@ -10,6 +10,9 @@ What is planned and why. Change a document in the same branch as the code it des
 | D03 | [Research journey: design](d03-research-design.md) | Data, algorithms, API, screens |
 | D04 | [Explanation levels and feedback](d04-explanation-levels.md) | Level, background, what feedback does |
 | D05 | [Web pages](d05-web-pages.md) | Pages as in a browser, links inside the app |
+| D06 | [Viewer lifecycle and memory](d06-viewer-lifecycle.md) | Which documents are in memory, what is kept of the others |
+| D07 | [What the language model costs](d07-usage.md) | Ledger of requests, report, what is left |
+| D08 | [From an answer to its passage](d08-citations.md) | Sources of an answer, links in the chat, marks in the document |
 | - | [Issues](ISSUES.md) | Bugs, gaps and debt (`ISS-NNNN`) |
 
 Planned work that is not a defect is in [`TODO.md`](../../TODO.md).

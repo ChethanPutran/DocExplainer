@@ -16,8 +16,10 @@ from ..core.common.structure import DocumentStructure
 from ..core.indexing import (ChromaVectorIndex, Indexer, JsonContentStore, SentenceTransformerEmbedder, SqliteStructureStore)
 from ..core.knowledge import (Canonicalizer, ConceptExtractor, KnowledgeView, SqliteKnowledgeStore, TemporalKnowledgeBuilder)
 from ..core.learner import LearnerTracker, SqliteLearnerStore
+from ..core.research import ResearchService, SqliteResearchStore
+from ..core.usage import UsageLedger
 from ..core.tutor import QuizService, SqliteQuizStore, TutorService
-from .adapters import KnowledgeAdapter, LearnerAdapter, StoreGraph, StructureLoader
+from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, StoreGraph, StructureLoader
 from .ingestion import IngestionPipeline, IngestReport
 from .llm_client import LLMJsonClient
 
@@ -53,8 +55,9 @@ class System:
             return LLMFactory.create(config.llm_provider, instance_name="system", model_name=model, **kwargs)
 
         seeing = config.llm_vision_model
+        self.usage = UsageLedger(d / "usage.db")
         self.llm = llm or LLMJsonClient(create(config.llm_model),
-                                        create(seeing) if seeing and seeing != config.llm_model else None)
+                                        create(seeing) if seeing and seeing != config.llm_model else None, usage=self.usage)
         # storage
         self.vectors = ChromaVectorIndex(d / "vectors")
         self.structure_store = SqliteStructureStore(d / "structure.db")
@@ -63,6 +66,7 @@ class System:
         self.learner_store = SqliteLearnerStore(d / "learner.db")
         self.quiz_store = SqliteQuizStore(d / "quiz.db")
         self.chat_store = SqliteChatStore(d / "chat.db")
+        self.research_store = SqliteResearchStore(d / "research.db")
         # services
         self.indexer = Indexer(self.embedder, self.vectors, self.structure_store, self.content_store)
         self.knowledge_builder = TemporalKnowledgeBuilder(ConceptExtractor(self.llm), Canonicalizer(self.embedder), self.knowledge_store)
@@ -76,11 +80,13 @@ class System:
         self.tutor = TutorService(self.llm, self.embedder, self.vectors, self.knowledge, self.learner, self.structures)
         self.quiz = QuizService(self.llm, self.embedder, self.vectors, self.knowledge, self.learner, self.quiz_store)
         self.chat = ChatService(self.chat_store, self.llm)
+        self.summaries = DocumentSummary(self.content_store)
+        self.research = ResearchService(self.research_store, embedder=self.embedder, summary_of=self.summaries)
 
     # ------------------------------------------------------------------ the language model
     def try_llm(self, wrapper, image: Optional[str] = None) -> None:
         """One tiny request to a model not yet in use; raises if it does not answer."""
-        "".join(LLMJsonClient(wrapper).stream_text("You are checking a connection.", "Reply with the word OK.", image=image))
+        "".join(LLMJsonClient(wrapper, usage=self.usage).stream_text("You are checking a connection.", "Reply with the word OK.", image=image))
 
     def use_llm(self, wrapper, vision=None) -> None:
         self.llm.use(wrapper, vision)
@@ -92,12 +98,15 @@ class System:
     def ingest(self, path, doc_id: str, build_knowledge: bool = True, progress=None, cancelled=None,
                up_to_page: Optional[int] = None, after_page: int = 0) -> IngestReport:
         self.structures.forget(doc_id)
+        self.summaries.forget(doc_id)
         return self.ingestion.run(path, doc_id, build_knowledge, progress, cancelled, up_to_page, after_page)
 
     def remove(self, doc_id: str) -> None:
         self.ingestion.remove(doc_id)
         self.structures.forget(doc_id)
+        self.summaries.forget(doc_id)
         self.chat.forget_document(doc_id)
+        self.research.forget_document(doc_id)
 
     def structure(self, doc_id: str) -> DocumentStructure:
         return self.structures.load(doc_id)

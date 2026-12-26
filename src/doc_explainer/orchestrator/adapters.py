@@ -7,7 +7,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from ..core.common.knowledge import Concept, RelationType
 from ..core.common.learner import Belief, BeliefChange, Evidence, EvidenceKind, LearnerProfile
-from ..core.common.structure import DocumentStructure
+from ..core.common.structure import DocumentStructure, NodeKind
 from ..core.indexing import JsonContentStore
 from ..core.knowledge import KnowledgeView, SqliteKnowledgeStore, normalize_name
 from ..core.learner import Candidate, LearnerTracker, classify_question, plan_diagnostic
@@ -156,6 +156,44 @@ class StructureLoader:
                 self._cache.pop(next(iter(self._cache)))
             self._cache[doc_id] = self.content.load(doc_id)
         return self._cache[doc_id]
+
+    def forget(self, doc_id: str) -> None:
+        self._cache.pop(doc_id, None)
+
+
+class DocumentSummary:
+    """What a document says it is about, for the research journey: its abstract, else its first long paragraph. Documents are large and
+    this is short, so it is kept."""
+    CHARS, LONG = 1200, 200
+    _ABSTRACT = re.compile(r"^\W*abstract\b\W*", re.I)
+
+    def __init__(self, content: JsonContentStore):
+        self.content = content
+        self._cache: Dict[str, str] = {}
+
+    def __call__(self, doc_id: str) -> str:
+        if doc_id not in self._cache:
+            if not self.content.exists(doc_id):         # not processed yet: ask again next time
+                return ""
+            self._cache[doc_id] = self._find(self.content.load(doc_id))
+        return self._cache[doc_id]
+
+    def _find(self, structure: DocumentStructure) -> str:
+        after_heading, first_long = False, ""
+        for node in structure.nodes:
+            text = node.text or node.title
+            if node.page_start <= 2 and self._ABSTRACT.match(text):         # further on it is a word like any other
+                rest = self._ABSTRACT.sub("", text).strip()
+                if len(rest) >= self.LONG:
+                    return rest[:self.CHARS]
+                after_heading = True
+            elif node.kind is NodeKind.PARAGRAPH and len(text) >= self.LONG:
+                if after_heading:
+                    return text[:self.CHARS]
+                first_long = first_long or text[:self.CHARS]
+            if first_long and node.page_start > 2:
+                break
+        return first_long
 
     def forget(self, doc_id: str) -> None:
         self._cache.pop(doc_id, None)

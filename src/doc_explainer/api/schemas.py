@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import base64
 import binascii
-from typing import Any, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from doc_explainer.core.common.enums import ExplanationDepth, ExplanationLevel
+from doc_explainer.core.research.models import Depth, Priority, State, Status, Strength
 
 
 class _Request(BaseModel):
@@ -148,6 +149,76 @@ class LlmModels(_Response):
     models: List[LlmModel] = Field(default_factory=list)
 
 
+class BalanceBody(_Request):
+    amount: Optional[float] = Field(default=None, ge=0, le=1_000_000)  # US dollars left now; None = forget it
+
+
+class UsageParams(_Request):
+    days: int = Field(default=0, ge=0, le=3660)                        # today and the days before it; 0 = everything
+    time_zone: Optional[str] = Field(default=None, max_length=64)      # where the reader's days begin
+
+
+class UsageAmount(_Response):
+    cost: float = 0.0                    # US dollars
+    estimated: float = 0.0               # the part of it worked out from listed prices, because the provider did not report it
+    requests: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    unpriced: int = 0                    # requests whose cost is not known at all
+
+
+class UsageDay(UsageAmount):
+    day: str                             # such as 2026-12-31
+
+
+class UsageActivity(UsageAmount):
+    activity: str                        # chat, summary, knowledge, quiz, settings or other
+
+
+class UsageModel(UsageAmount):
+    provider: str = ""
+    model: str = ""
+
+
+class UsagePart(UsageAmount):
+    kind: str                            # session, deleted_session or activity
+    session_id: str = ""
+    activity: str = ""
+    title: str = ""
+
+
+class UsageDocument(UsageAmount):
+    kind: str                            # document, deleted (all deleted ones together) or none (not for a document)
+    doc_id: str = ""
+    title: str = ""
+    parts: List[UsagePart] = Field(default_factory=list)
+
+
+class Balance(_Response):
+    """What is left in the account of the provider in use. US dollars."""
+    given: float                         # what the reader read on the provider's website, and when
+    given_at: float
+    left: float                          # that, without what was spent since
+    elsewhere: Optional[float] = None    # spent outside this app between the last two balances given; None = not known
+    a_day: Optional[float] = None        # recent spending; None = not recorded for long enough
+    days_left: Optional[float] = None
+    a_question: Optional[float] = None   # what a chat question cost lately
+    questions_left: Optional[int] = None
+
+
+class UsageReport(_Response):
+    since: float = 0.0                   # the first request that was recorded; 0 = none yet
+    total: UsageAmount = Field(default_factory=UsageAmount)
+    days: List[UsageDay] = Field(default_factory=list)           # every day of the period, oldest first
+    documents: List[UsageDocument] = Field(default_factory=list)     # these three: the most expensive first
+    activities: List[UsageActivity] = Field(default_factory=list)
+    models: List[UsageModel] = Field(default_factory=list)
+    provider: str = ""                   # the one in use, with its own pages about the account
+    credits_url: str = ""
+    logs_url: str = ""
+    balance: Optional[Balance] = None    # None = the reader has not given one
+
+
 class SectionAtParams(DocIdParams):
     page: int = Field(ge=0)
     position: int = Field(ge=0)
@@ -273,6 +344,14 @@ class NoParams(_Request):
     pass
 
 
+class TimeZoneParams(_Request):
+    time_zone: Optional[str] = Field(default=None, max_length=64)      # such as Asia/Kolkata; the server's when left out
+
+
+class SessionExportParams(SessionIdParams, TimeZoneParams):
+    pass
+
+
 # ----------------------------------------------------------------------------- responses
 class ExplanationStyleOut(_Response):
     level: str
@@ -321,9 +400,19 @@ class ExplanationResult(_Response):
     processing_time_ms: float = 0.0
 
 
+class CitationOut(_Response):
+    """A statement of an answer and the passage of the document it rests on."""
+    at: int                        # position in the text of the answer, behind the statement
+    page: Optional[int] = None     # None: the document has no pages
+    section: str = ""
+    passage: str                   # the paragraph
+    sentence: str = ""             # the part of it closest to the statement
+
+
 class ChatResult(ExplanationResult):
     session_id: str = ""
     message_id: int = 0
+    citations: List[CitationOut] = Field(default_factory=list)
 
 
 class DocumentInfo(_Response):
@@ -587,3 +676,203 @@ class AnswerOut(_Response):
 
 class Ack(_Response):
     ok: bool = True
+
+
+# ----------------------------------------------------------------------------- research journey
+# An empty text clears a field; a field that is left out does not change.
+_Id = Annotated[str, Field(min_length=1, max_length=64)]
+
+
+class PaperChanges(_Request):
+    title: Optional[str] = Field(default=None, max_length=500)
+    authors: Optional[str] = Field(default=None, max_length=2000)
+    year: Optional[int] = Field(default=None, ge=0, le=3000)
+    arxiv_id: Optional[str] = Field(default=None, max_length=40)
+    doi: Optional[str] = Field(default=None, max_length=200)
+    url: Optional[str] = Field(default=None, max_length=2000, pattern=r"^(https?://\S+)?$")
+    pages: Optional[int] = Field(default=None, ge=0, le=100000)
+    status: Optional[Status] = None
+    depth: Optional[Depth] = None
+    priority: Optional[Priority] = None
+    deadline: Optional[str] = Field(default=None, max_length=10)       # YYYY-MM-DD
+
+
+class PaperBody(PaperChanges):
+    doc_id: Optional[str] = Field(default=None, max_length=64)         # the title and the length are then read from the document
+
+
+class DependencyBody(_Request):
+    strength: Optional[Strength] = None                                # required, unless said otherwise
+    state: Optional[State] = None
+    waived: Optional[bool] = None
+    reason: Optional[str] = Field(default=None, max_length=2000)
+
+
+class QueueBody(_Request):
+    paper_ids: List[_Id] = Field(min_length=1, max_length=1000)
+
+
+class CollectionBody(_Request):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=5000)
+    objective: str = Field(default="", max_length=5000)
+    target_date: str = Field(default="", max_length=10)
+
+
+class CollectionChanges(_Request):
+    name: Optional[str] = Field(default=None, max_length=200)
+    description: Optional[str] = Field(default=None, max_length=5000)
+    objective: Optional[str] = Field(default=None, max_length=5000)
+    target_date: Optional[str] = Field(default=None, max_length=10)
+    paper_ids: Optional[List[_Id]] = Field(default=None, max_length=1000)     # replaces the papers and their order
+
+
+class PaperIdParams(_Request):
+    paper_id: _Id
+
+
+class PaperChangesParams(PaperChanges, PaperIdParams):
+    pass
+
+
+class ReadingTimeBody(_Request):
+    seconds: float = Field(gt=0, le=3600)                              # reported every minute or so, not once a day
+
+
+class ReadingTimeParams(ReadingTimeBody, PaperIdParams):
+    pass
+
+
+class DependencyIdParams(PaperIdParams):
+    prerequisite_id: _Id
+
+
+class DependencyParams(DependencyBody, DependencyIdParams):
+    pass
+
+
+class PaperFilterParams(_Request):
+    collection_id: Optional[_Id] = None
+    status: Optional[Status] = None
+
+
+class PaperGraphParams(_Request):
+    collection_id: Optional[_Id] = None
+
+
+class CollectionIdParams(_Request):
+    collection_id: _Id
+
+
+class CollectionChangesParams(CollectionChanges, CollectionIdParams):
+    pass
+
+
+class PaperOut(_Response):
+    id: str
+    title: str
+    authors: str = ""
+    year: int = 0                        # 0 = not known
+    arxiv_id: str = ""
+    doi: str = ""
+    url: str = ""
+    doc_id: str = ""                     # empty until the paper is opened in the app
+    pages: int = 0
+    words: int = 0
+    difficulty: float = 1.0
+    status: str
+    depth: str
+    priority: str
+    deadline: str = ""
+    queue_position: int = 0              # 0 = not in the queue
+    completed_at: float = 0.0
+    created_at: float = 0.0
+    readiness: str                       # ready | blocked | in_progress | completed. Blocked is advice, not a lock
+    blocked_by: List[str] = Field(default_factory=list)
+    unlocks: int = 0                     # unfinished papers waiting for this one, directly or not
+    estimated_minutes: float = 0.0
+    estimate_is_rough: bool = False      # the length is a guess
+    spent_minutes: float = 0.0
+    collections: List[str] = Field(default_factory=list)
+
+
+class DependencyOut(_Response):
+    paper_id: str
+    prerequisite_id: str
+    strength: str                        # required | recommended | optional. Only required blocks
+    reason: str = ""
+    teaches: str = ""
+    evidence: str = ""
+    confidence: float = 1.0
+    source: str = "user"                 # user | ai
+    state: str = "accepted"              # suggested | accepted | rejected
+    waived: bool = False
+
+
+class PaperDetail(_Response):
+    paper: PaperOut
+    prerequisites: List[DependencyOut] = Field(default_factory=list)
+    dependents: List[DependencyOut] = Field(default_factory=list)
+
+
+class PaperGraph(_Response):
+    papers: List[PaperOut] = Field(default_factory=list)            # in reading order
+    dependencies: List[DependencyOut] = Field(default_factory=list)
+
+
+class QueueItemOut(_Response):
+    paper: PaperOut
+    recommended_rank: int                # its place by dependencies, priority and deadline
+    read_first: List[str] = Field(default_factory=list)          # prerequisites that stand further down in the queue
+
+
+class ResearchProgress(_Response):
+    total: int = 0                       # without the skipped ones; a paper in several collections counts once
+    completed: int = 0
+    in_progress: int = 0
+    remaining: int = 0
+    blocked: int = 0
+    skipped: int = 0
+    percent: float = 0.0
+    spent_minutes: float = 0.0
+    remaining_minutes: float = 0.0
+    weekly_minutes: List[float] = Field(default_factory=list)    # oldest first; the last is the current week
+    projected_date: str = ""             # empty = nothing left, or too little reading to judge by
+
+
+class CollectionOut(_Response):
+    id: str
+    name: str
+    description: str = ""
+    objective: str = ""
+    target_date: str = ""
+    created_at: float = 0.0
+    paper_ids: List[str] = Field(default_factory=list)           # in the reader's learning order
+    recommended_order: List[str] = Field(default_factory=list)   # the same papers by dependencies, priority and deadline
+    read_first: Dict[str, List[str]] = Field(default_factory=dict)   # paper -> prerequisites that stand after it
+    progress: ResearchProgress
+
+
+class SuggestedGroup(_Response):
+    collection_id: str = ""              # empty = a new collection
+    name: str
+    paper_ids: List[str] = Field(default_factory=list)           # in reading order
+
+
+class GroupSuggestions(_Response):
+    """Where the papers that are in no collection could go."""
+    groups: List[SuggestedGroup] = Field(default_factory=list)
+    ungrouped: List[str] = Field(default_factory=list)           # papers that fit nowhere
+    title_only: int = 0                  # how many of them were compared by title only
+
+
+class PaperList(_Response):
+    papers: List[PaperOut] = Field(default_factory=list)
+
+
+class QueueOut(_Response):
+    items: List[QueueItemOut] = Field(default_factory=list)
+
+
+class CollectionList(_Response):
+    collections: List[CollectionOut] = Field(default_factory=list)

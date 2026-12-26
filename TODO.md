@@ -15,9 +15,9 @@ the app working.
 Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](docs/design/d03-research-design.md).
 
 ### Phase 1: papers, queue and collections by hand
-- [ ] **T1** `models.py`, `store.py` (R3, R7, R8, R15). Done when: papers unique per user by arXiv id, DOI, title; users isolated.
-- [ ] **T2** `graph.py`, `estimate.py`, `progress.py` (R3, R4, R11, R12). Done when: cycles refused with path; readiness, order, distinct totals and projections tested.
-- [ ] **T3** `service.py`, System wiring, REST/RPC/SDK for papers, dependencies, queue, collections (R4, R5, R7, R8, R15). Done when: parity test passes; document delete keeps the paper.
+- [x] **T1** `models.py`, `store.py` (R3, R7, R8, R15). Done when: papers unique per user by arXiv id, DOI, title; users isolated.
+- [x] **T2** `graph.py`, `estimate.py`, `progress.py` (R3, R4, R11, R12). Done when: cycles refused with path; readiness, order, distinct totals and projections tested.
+- [x] **T3** `service.py`, System wiring, REST/RPC/SDK for papers, dependencies, queue, collections (R4, R5, R7, R8, R15). Done when: parity test passes; document delete keeps the paper.
 
 ### Phase 2: prerequisites and completion
 - [ ] **T4** `references.py` (R1). Done when: splits numbered and author-year lists from real parsed PDFs; finds arXiv ids and DOIs.
@@ -27,14 +27,31 @@ Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](doc
 
 ### Phase 3: reading assistant, queue and collections in the app
 - [ ] **T8** Reading Assistant tab (R2, R13). Done when: all actions in the notes; no dialogs.
-- [ ] **T9** `ResearchWindow` with Queue; time tracking on the reading timer (R8, R9). Done when: drag order persists; idle time not counted.
-- [ ] **T10** Collections tab, completion bar (R7, R10). Done when: paper in two collections shown once in totals.
+- [x] **T9** `ResearchWindow` with Queue; time tracking on the reading timer (R8, R9). Done when: drag order persists; idle time not counted.
+- [x] **T10** Collections tab, completion bar (R7, R10). Done when: paper in two collections shown once in totals.
+
+- [x] **T15** A collection as a queue of its own: recommended order, warnings, topic selector on the queue (R7, R8). Done when: ordering one
+  topic leaves the others in place.
+
+- [x] **T16** Add a paper by its link: details filled in from the page. Done when: arXiv, DOI and common paper sites work; failures are explained.
+
+- [x] **T17** Suggest prerequisite and follow-up papers for a paper, from public citation indexes (R1). Done when: nothing is sent without a
+  click; ticked papers are added and linked in the right direction; a circle is refused and explained.
+
+- [x] **T18** Suggest how to group papers into collections, and a collection for a new paper (R7). Done when: works on this computer only; nothing
+  is saved without a click; existing collections keep their papers and order.
 
 ### Phase 4: graph, progress, roadmap
 - [ ] **T11** Graph tab with editing (R5, R6). Done when: states visible without relying on colour; cycle attempt explained.
-- [ ] **T12** Progress tab (R11). Done when: matches backend figures.
+- [x] **T12** Progress tab (R11). Done when: matches backend figures.
 - [ ] **T13** Collection roadmap (R14). Done when: uses only papers already known to the app; result can be edited.
 - [ ] **T14** CLAUDE.md, ARCHITECTURE.md, full test run (R15). Done when: all three suites pass.
+
+## Usage and citations
+- [x] **U1** What the model cost: total, by document, conversation, activity, model and day; what is left of a balance (D07). Done when: the
+  reported cost of answers and streams is recorded; estimates are marked; nothing about the text is stored.
+- [x] **U2** Links from an answer to the passage it rests on (D08). Done when: a click shows the paragraph marked and its best sentence more
+  strongly, in every viewer; a marker for a passage that was not given never becomes a link; copies, voice and exports have no markers.
 
 ## Later: learn the explanation level from feedback
 Asked for by the owner; to be done after the research journey. Write a design first.

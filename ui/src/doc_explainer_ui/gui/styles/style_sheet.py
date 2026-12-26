@@ -98,11 +98,13 @@ class StyleSheet:
             border: none; width: 16px; background: transparent; }}
 
         QCheckBox, QRadioButton {{ spacing: 8px; background: transparent; }}
-        QCheckBox::indicator, QRadioButton::indicator {{ width: 16px; height: 16px; border: 1px solid {t.text_secondary};
+        QCheckBox::indicator, QRadioButton::indicator, QAbstractItemView::indicator {{ width: 16px; height: 16px; border: 1px solid {t.text_secondary};
                                                         background: {t.background_secondary}; }}
-        QCheckBox::indicator {{ border-radius: 4px; }}
+        QCheckBox::indicator, QAbstractItemView::indicator {{ border-radius: 4px; }}
         QRadioButton::indicator {{ border-radius: 9px; }}
-        QCheckBox::indicator:checked, QRadioButton::indicator:checked {{ background: {t.accent_primary}; border-color: {t.accent_primary}; }}
+        QCheckBox::indicator:checked, QRadioButton::indicator:checked, QAbstractItemView::indicator:checked {{ background: {t.accent_primary}; border-color: {t.accent_primary}; }}
+        QAbstractItemView::indicator:indeterminate {{ border-color: {t.accent_primary}; background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+            stop:0.34 {t.background_secondary}, stop:0.35 {t.accent_primary}, stop:0.65 {t.accent_primary}, stop:0.66 {t.background_secondary}); }}
         QCheckBox::indicator:hover, QRadioButton::indicator:hover {{ border-color: {t.accent_primary}; }}
 
         QGroupBox {{ border: 1px solid {t.border_color}; border-radius: {r}px; margin-top: 12px; padding: 12px 8px 8px 8px; }}

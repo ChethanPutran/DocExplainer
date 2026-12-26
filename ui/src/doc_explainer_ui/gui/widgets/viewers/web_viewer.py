@@ -19,13 +19,14 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QSizePolicy, QT
 
 from ..base.base_viewer import OutlineItem, _WheelZoom
 from .document_viewer import DocumentViewer
-from .highlights import COLOURS, Highlights
+from .highlights import CITED_MS, COLOURS, Highlights, cited_colour
 from ...styles.icons import icon
 from ...utils.url_download import source_of
 
 logger = logging.getLogger(__name__)
 STAY_MS = 1500                      # a page only passed through is not fetched and processed
 ASK_MS = 150
+CACHE_BYTES = 32 * 1024 * 1024      # in memory; pictures and scripts that several pages of a site share
 _profile = None
 
 
@@ -84,8 +85,53 @@ _SCRIPT = r"""
     const inside = main ? all.filter(h => main.contains(h)) : all;
     return inside.length ? inside : all;
   };
+  const letters = text => {                        // as in passage.py
+    let out = ''; const places = [];
+    for (let i = 0; i < text.length; ) {
+      const ch = String.fromCodePoint(text.codePointAt(i));
+      for (const c of ch.normalize('NFKC').toLowerCase()) if (/[\p{L}\p{N}]/u.test(c)) { out += c; for (let k = 0; k < c.length; k++) places.push(i); }
+      i += ch.length;
+    }
+    return {text: out, places};
+  };
+  const find = (text, wanted) => {
+    const anchor = 30;
+    if (wanted.length < 12) return null;
+    const at = text.indexOf(wanted);
+    if (at >= 0) return [at, at + wanted.length];
+    if (wanted.length < 2 * anchor) return null;
+    const start = text.indexOf(wanted.slice(0, anchor));
+    if (start < 0) return null;
+    const end = text.indexOf(wanted.slice(-anchor), start);
+    return end >= 0 && end + anchor - start <= 1.5 * wanted.length + 200 ? [start, end + anchor]
+      : [start, Math.min(text.length, start + wanted.length)];
+  };
   window.dx = {
     ranges: [],
+    cited(passage, sentence, colours, ms) {
+      const t = texts(), all = letters(t.all), part = letters(sentence).text;
+      const whole = find(all.text, letters(passage).text);
+      let inner = null;
+      if (whole) {
+        const inside = all.text.slice(whole[0], whole[1]), at = part ? inside.indexOf(part) : -1;
+        inner = at >= 0 ? [at, at + part.length] : find(inside, part);
+        if (inner) inner = inner.map(n => n + whole[0]);
+      } else inner = find(all.text, part);
+      const marked = [whole, inner].map(f => f && range(t, all.places[f[0]], all.places[f[1] - 1] + 1));
+      const first = marked[1] || marked[0];
+      if (!first) return false;
+      if (!this.citedSheet) {
+        this.citedSheet = new CSSStyleSheet();
+        this.citedSheet.replaceSync(colours.map((c, i) => `::highlight(dx-cited-${i}) {background-color: ${c};}`).join('\n'));
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, this.citedSheet];
+      }
+      const clear = () => marked.forEach((_, i) => CSS.highlights.delete('dx-cited-' + i));
+      clear(); clearTimeout(this.citedTimer);
+      marked.forEach((r, i) => { if (r) { const h = new Highlight(r); h.priority = 10 + i; CSS.highlights.set('dx-cited-' + i, h); } });
+      this.citedTimer = setTimeout(clear, ms);
+      scrollTo({top: Math.max(0, first.getBoundingClientRect().top + scrollY - innerHeight / 3), behavior: 'instant'});
+      return true;
+    },
     state() {
       const s = getSelection(), has = s.rangeCount && !s.isCollapsed;
       return JSON.stringify({y: scrollY, height: innerHeight,
@@ -141,6 +187,7 @@ def _shared_profile():
     if _profile is None:
         from PySide6.QtWebEngineCore import QWebEngineProfile
         _profile = QWebEngineProfile(QApplication.instance())             # without a name: off the record
+        _profile.setHttpCacheMaximumSize(CACHE_BYTES)
 
         def not_a_page(request):                                          # a PDF, a slide deck, ...: a document of its own
             page = request.page()
@@ -198,6 +245,9 @@ class WebViewer(Highlights, DocumentViewer):
         self._y, self._height, self._selected_y = 0.0, 0.0, None
         self._url = ""                   # the page on screen
         self._loaded = self._offline = False
+        self.saving = ""                 # the address of which the window is fetching the copy
+        self._wanted_section, self._wanted_passage = "", None
+        self._wanted_url = ""         # the page to show instead of the one that was copied
         super().__init__(parent, signals)
 
     # ------------------------------------------------------------------ the widget
@@ -268,6 +318,9 @@ class WebViewer(Highlights, DocumentViewer):
         url = source_of(path)
         if not url:
             return False
+        wanted, self._wanted_url = self._wanted_url, ""
+        if wanted and wanted != _plain(QUrl(url)):
+            url = wanted
         self._url = _plain(QUrl(url))
         self.set_copy(path)
         self.page.load(QUrl(url))
@@ -278,6 +331,33 @@ class WebViewer(Highlights, DocumentViewer):
         self.current_path = path
         self._load_highlights(path)
         self._repaint_highlights()
+
+    def address_on_screen(self) -> str:
+        return self._url
+
+    def _before_restore(self, state) -> None:
+        self._wanted_url = state.url
+
+    def restore(self, state) -> bool:
+        if not super().restore(state):
+            return False
+        if state.run is None and self._url != _plain(QUrl(source_of(state.path))):
+            self._highlights, self._store = [], None       # the reader was on another page, of which there is no copy
+        return True                                        # (with a ``run`` the site only moved the page: the copy is of this one)
+
+    @property
+    def busy(self) -> bool:
+        return bool(self.saving) or self._stay.isActive()
+
+    def suspend(self) -> None:
+        self._watch.stop()
+        if self.page is not None and self._loaded and not self.busy and not self.web.isVisible():
+            self.page.setLifecycleState(self.page.LifecycleState.Frozen)      # its scripts stop too
+
+    def resume(self) -> None:
+        if self.page is not None:
+            self.page.setLifecycleState(self.page.LifecycleState.Active)
+            self._watch.start()
 
     def clear(self) -> bool:
         for timer in (self._watch, self._stay, self._ask_state, self._ask_contents):
@@ -374,6 +454,12 @@ class WebViewer(Highlights, DocumentViewer):
                 self.pages_changed.emit()
             if self.resume_at and self.go_to_place(self.resume_at):
                 self.resume_at = None
+            wanted, self._wanted_section = self._wanted_section, ""
+            if wanted:
+                self.go_to_section(1, wanted)
+            cited, self._wanted_passage = self._wanted_passage, None
+            if cited:
+                self.show_passage(*cited)
         self._run("contents()", got)
 
     # ------------------------------------------------------------------ contents and position
@@ -394,9 +480,19 @@ class WebViewer(Highlights, DocumentViewer):
         return True
 
     def go_to_section(self, page: int, title: str) -> bool:
+        if not self._headings and not self._text:                          # still loading, as after its tab was asleep
+            self._wanted_section = title
+            return True
         wanted = _squash(title)
         found = next((h for h in self._headings if _squash(h[0]) == wanted), None)
         return found is not None and self.go_to_outline(OutlineItem(found[0], found[1], (found[2],)))
+
+    def show_passage(self, page: int, passage: str, sentence: str, found) -> None:
+        if not self._headings and not self._text:                          # still loading
+            self._wanted_passage = (page, passage, sentence, found)
+            return
+        colours = [f"rgba({c.red()}, {c.green()}, {c.blue()}, {c.alphaF():.2f})" for c in (cited_colour(False), cited_colour(True))]
+        self._run(f"cited({json.dumps(passage)}, {json.dumps(sentence)}, {json.dumps(colours)}, {CITED_MS})", lambda there: found(bool(there)))
 
     def section_at_position(self, sections) -> Optional[int]:
         """The section of the selection, else of what is on screen. (Called from a worker: only reads what is kept.)"""

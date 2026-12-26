@@ -29,6 +29,8 @@ class _RateLimiter:
 class BaseLLM(LLMInterface, ABC):
     """Base class for LLM wrappers."""
 
+    provider = ""           # its name in the configuration; the factory sets it
+
     def __init__(
         self,
         model_name: str = "default",
@@ -309,8 +311,8 @@ class BaseLLM(LLMInterface, ABC):
 
         return None
 
-    def generate(self, inputs: Dict[str, Any]) -> Any:
-        """Generate response from LLM."""
+    def generate(self, inputs: Dict[str, Any], config: Optional[Dict[str, Any]] = None) -> Any:
+        """Generate response from LLM. ``config`` is langchain's (callbacks, ...)."""
 
         if not self.chain:
             self.logger.error(
@@ -353,7 +355,7 @@ class BaseLLM(LLMInterface, ABC):
             request_start = time.monotonic()
 
             try:
-                result = self.chain.invoke(inputs)
+                result = self.chain.invoke(inputs, config=config)
 
                 elapsed = (
                     time.monotonic() - request_start

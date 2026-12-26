@@ -29,7 +29,9 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 from pydantic import BaseModel
 
 from doc_explainer.core.chat import ChatError
+from doc_explainer.core.research import ResearchError
 from doc_explainer.core.common.ports import LLMError
+from doc_explainer.core.usage import Charge, charged_to, within
 from doc_explainer.core.document import ParseError, UnsupportedFormat
 from doc_explainer.orchestrator import EmptyDocumentError
 
@@ -37,7 +39,10 @@ from .errors import ServiceError
 from .jobs import CANCELLED, FAILED, PAUSED, QUEUED, RUNNING, SUCCEEDED, JobStore, now
 from .learning import LearningApi
 from .llm_settings import LlmSettings
-from .schemas import (AskBody, ChatBody, ChatResult, ContextOut, DocumentInfo, DocumentList, ExplainBody, ExplanationOut, ExportOut,
+from .research import ResearchApi
+from .time_zone import zone_of
+from .usage import UsageApi
+from .schemas import (AskBody, ChatBody, ChatResult, CitationOut, ContextOut, DocumentInfo, DocumentList, ExplainBody, ExplanationOut, ExportOut,
                       ExplanationResult, Health, JobError, JobInfo, JobList, MessageOut, NoteOut, SectionRef, SessionDetail,
                       SessionList, SessionOut, SummarizeBody)
 from .settings import ApiSettings
@@ -144,7 +149,9 @@ class DocumentApiService:
         self._closing = False
         self._control: Dict[str, str] = {}     # job id -> "pause" | "cancel", read by the running job between steps
         self.learning = LearningApi(system, self._owned)
+        self.research = ResearchApi(system, self._owned, self._guard)
         self.llm = LlmSettings(system, settings.llm_config_path)
+        self.usage = UsageApi(system, self._registry.list, self.llm)
 
     def close(self) -> None:
         """Stop accepting work and ask a running ingest to stop between steps."""
@@ -162,7 +169,7 @@ class DocumentApiService:
     def _translate(e: BaseException) -> ServiceError:
         if isinstance(e, ServiceError):
             return e
-        if isinstance(e, ChatError):
+        if isinstance(e, (ChatError, ResearchError)):
             return ServiceError(e.code, str(e))
         if isinstance(e, UnsupportedFormat):
             return ServiceError("unsupported_file_type", str(e))
@@ -308,9 +315,10 @@ class DocumentApiService:
         job = self._jobs.update(job_id, state=RUNNING, started_at=now(), stage="starting")
         doc_id = job["doc_id"]
         try:
-            report = self._sys.ingest(job["path"], doc_id, build_knowledge=job["build_graph"],
-                                      progress=self._progress_callback(job_id), cancelled=lambda: self._closing,
-                                      up_to_page=job.get("up_to_page"), after_page=job.get("after_page", 0))
+            with charged_to(job["user_id"], "knowledge", doc_id):
+                report = self._sys.ingest(job["path"], doc_id, build_knowledge=job["build_graph"],
+                                          progress=self._progress_callback(job_id), cancelled=lambda: self._closing,
+                                          up_to_page=job.get("up_to_page"), after_page=job.get("after_page", 0))
             earlier = self._registry.get(doc_id, job["user_id"])
             if job.get("extend") and earlier is None:      # deleted while we were working on it
                 self._sys.remove(doc_id)
@@ -449,14 +457,14 @@ class DocumentApiService:
         self._guard(lambda: self._sys.tracker.forget(user_id, doc_id))
         self._registry.add(doc_id, {**rec, "knowledge": "none", "knowledge_error": "", "concepts": 0, "build_graph": False})
 
-    def export_session(self, user_id: str, doc_id: str, session_id: str) -> ExportOut:
+    def export_session(self, user_id: str, doc_id: str, session_id: str, time_zone: Optional[str] = None) -> ExportOut:
         """The conversation and its notes as one Markdown document."""
         import datetime as dt
-        rec = self._owned(user_id, doc_id)
+        zone, rec = zone_of(time_zone), self._owned(user_id, doc_id)
         detail = self.get_session(user_id, doc_id, session_id)
 
         def when(ts: float) -> str:
-            return dt.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")
+            return dt.datetime.fromtimestamp(ts, zone).strftime("%Y-%m-%d %H:%M")
         title = detail.session.title or "Conversation"
         lines = [f"# {title}", "", f"*Document: {rec.get('title') or rec.get('filename', '')}*", ""]
         for m in detail.messages:
@@ -488,21 +496,24 @@ class DocumentApiService:
         if body.session_id:
             return self.chat_once(user_id, doc_id, ChatBody(kind="explain", text=body.selected_text, section_id=body.section_id,
                                                             session_id=body.session_id, level=level))
-        return self._guard(lambda: self._result(self._sys.tutor.explain(user_id, doc_id, body.selected_text, body.section_id, level)))
+        with charged_to(user_id, "chat", doc_id):
+            return self._guard(lambda: self._result(self._sys.tutor.explain(user_id, doc_id, body.selected_text, body.section_id, level)))
 
     def summarize(self, user_id: str, doc_id: str, body: SummarizeBody) -> ExplanationResult:
         self._owned(user_id, doc_id)
         if body.session_id:
             return self.chat_once(user_id, doc_id, ChatBody(kind="summarize", text=body.selected_text, section_id=body.section_id,
                                                             session_id=body.session_id))
-        return self._guard(lambda: self._result(self._sys.tutor.summarize(user_id, doc_id, body.selected_text, body.section_id)))
+        with charged_to(user_id, "chat", doc_id):
+            return self._guard(lambda: self._result(self._sys.tutor.summarize(user_id, doc_id, body.selected_text, body.section_id)))
 
     def ask(self, user_id: str, doc_id: str, body: AskBody) -> ExplanationResult:
         self._owned(user_id, doc_id)
         if body.session_id:
             return self.chat_once(user_id, doc_id, ChatBody(kind="ask", text=body.question, section_id=body.section_id,
                                                             session_id=body.session_id))
-        return self._guard(lambda: self._result(self._sys.tutor.ask(user_id, doc_id, body.question, body.section_id)))
+        with charged_to(user_id, "chat", doc_id):
+            return self._guard(lambda: self._result(self._sys.tutor.ask(user_id, doc_id, body.question, body.section_id)))
 
     # ------------------------------------------------------------------ the conversation (streamed)
     def chat_stream(self, user_id: str, doc_id: str, body: ChatBody) -> Tuple[SessionOut, Iterator[dict]]:
@@ -528,17 +539,18 @@ class DocumentApiService:
                     else:
                         answer = payload
                         exp = ExplanationOut.model_validate(_dump(answer.explanation))
+                        citations = [CitationOut(**vars(c)) for c in answer.citations]
                         message = chat.record_answer(session, answer.text, body.kind, {
                             "follow_ups": exp.follow_up_questions, "section_id": body.section_id, "concept_ids": answer.concept_ids,
-                            "level": answer.plan.level,
+                            "level": answer.plan.level, "citations": [c.model_dump(mode="json") for c in citations],
                             "resources": [r.model_dump(mode="json") for r in exp.resources]})
                         result = ChatResult(text=answer.text, explanation=exp, processing_time_ms=exp.metadata.processing_time_ms if exp.metadata else 0.0,
-                                            session_id=session.id, message_id=message.id)
+                                            session_id=session.id, message_id=message.id, citations=citations)
                         yield {"event": "done", "data": result.model_dump(mode="json")}
             except Exception as e:  # noqa: BLE001 - told to the client in-band: the HTTP status is already sent
                 err = self._translate(e)
                 yield {"event": "error", "data": {"code": err.code, "message": err.message}}
-        return self._session_out(session), events()
+        return self._session_out(session), within(Charge(user_id, "chat", doc_id, session.id), events())
 
     def chat_once(self, user_id: str, doc_id: str, body: ChatBody) -> ChatResult:
         """The same turn without streaming (JSON-RPC and plain clients)."""
@@ -596,5 +608,6 @@ class DocumentApiService:
     def summarize_session(self, user_id: str, doc_id: str, session_id: str) -> NoteOut:
         """A model-written summary of the conversation, kept as a note of the session."""
         self._owned(user_id, doc_id)
-        n = self._guard(lambda: self._sys.chat.summarize(user_id, doc_id, session_id))
+        with charged_to(user_id, "summary", doc_id, session_id):
+            n = self._guard(lambda: self._sys.chat.summarize(user_id, doc_id, session_id))
         return NoteOut(id=n.id, kind=n.kind, text=n.text, created_at=n.created_at)

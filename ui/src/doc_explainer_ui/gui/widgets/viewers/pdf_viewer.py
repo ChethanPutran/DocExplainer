@@ -1,21 +1,25 @@
+import math
 import os
 from typing import Optional
 
 import pymupdf as fitz
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QScrollArea, QLabel, QPushButton, QWidget
-from PySide6.QtCore import QEvent, Qt, QRect, QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, QRect, QSizeF, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QPixmap, QImage, QPainter, QPen, QColor, QShortcut
 
 from .document_viewer import DocumentViewer
 from ..base.base_viewer import OutlineItem
-from .highlights import COLOURS, Highlights, qcolour
+from .highlights import COLOURS, Highlights, cited_colour, qcolour
+from .passage import find_passage
 from ...base.exceptions import ViewerError
 from ...styles.icons import icon, inline
+from ...utils.layouts import clear_layout
 
 
 class PDFViewer(Highlights, DocumentViewer):
     """PDF document viewer"""
 
+    page_memory_mb = 0                   # for pages out of sight (documents.page_memory_mb)
     page_finished = Signal(int)          # the reader says they are done with the last unlocked page
     
     def __init__(self, parent=None, signals=None):
@@ -29,7 +33,8 @@ class PDFViewer(Highlights, DocumentViewer):
         self.unlocked: Optional[int] = None          # pages 1..unlocked are shown; None = all of them
         self._unlocking = False
         self._words = {}                             # page index -> words in reading order
-        self._clean = {}                             # page index -> the page as drawn, without marks
+        self._clean = {}                             # page index -> the page as drawn, without marks; the last seen at the end
+        self._rects = []                             # the size of each page, in points
         self._marked = set()                         # pages that show marks now
         self._selection = None                       # (page index, first word, last word)
         self._anchor = None
@@ -37,6 +42,9 @@ class PDFViewer(Highlights, DocumentViewer):
     
     def _setup_ui(self):
         """Setup PDF viewer UI"""
+        self._draw_timer = QTimer(self)             # one page at a time, so scrolling through a long document stays smooth
+        self._draw_timer.setSingleShot(True)
+        self._draw_timer.timeout.connect(self._draw_next)
         layout = QVBoxLayout()
         layout.setContentsMargins(0, 0, 0, 0)
         
@@ -51,7 +59,7 @@ class PDFViewer(Highlights, DocumentViewer):
         
         self.scroll_area.setWidget(self.pages_container)
         self.scroll_area.verticalScrollBar().valueChanged.connect(self._on_scrolled)
-        self.scroll_area.verticalScrollBar().rangeChanged.connect(lambda *_: self.moved.emit())   # the pages got their size
+        self.scroll_area.verticalScrollBar().rangeChanged.connect(self._on_range)          # the pages got their size
         layout.addWidget(self.scroll_area)
         
         self.setLayout(layout)
@@ -69,6 +77,11 @@ class PDFViewer(Highlights, DocumentViewer):
                 self.current_page = i + 1
             else:
                 break
+        self._draw_timer.start()
+        self.moved.emit()
+
+    def _on_range(self, *_) -> None:
+        self._draw_timer.start()
         self.moved.emit()
 
     def load(self, path: str) -> bool:
@@ -76,6 +89,7 @@ class PDFViewer(Highlights, DocumentViewer):
         try:
             self.doc = fitz.open(path)
             self._words, self._selection, self._sections = {}, None, []
+            self._rects = [self.doc.load_page(i).rect for i in range(len(self.doc))]
             self.current_path = path
             self._render_pages()
             self._load_highlights(path)
@@ -113,8 +127,8 @@ class PDFViewer(Highlights, DocumentViewer):
         self.current_page = page_index + 1
         return True
 
-    def _paint_hits(self):
-        """Draw find matches and the selected text on the pages."""
+    def _marks(self) -> dict:
+        """page index -> what is marked on it: highlights, find matches and the selected text."""
         by_page = {}
         for item in self.highlights():
             for rect in item["rects"]:
@@ -125,20 +139,86 @@ class PDFViewer(Highlights, DocumentViewer):
             page, first, last = self._selection
             for word in self._page_words(page)[first:last + 1]:
                 by_page.setdefault(page, []).append((fitz.Rect(word[:4]), QColor(66, 133, 244, 90)))
-        # Only pages whose marks appear or disappear are touched, on a copy of the drawn page: rendering the PDF
-        # again for every mouse movement made selecting text crawl.
+        for page, first, last, strong in self._cited:
+            by_page.setdefault(page, []).extend((rect, cited_colour(strong)) for rect in self._line_rects(page, first, last))
+        return by_page
+
+    def _paint_hits(self):
+        """Show the marks. Only drawn pages whose marks appear or disappear are touched, on a copy of the drawn page:
+        rendering the PDF again for every mouse movement made selecting text crawl."""
+        by_page = self._marks()
         for i in set(by_page) | self._marked:
-            if i >= min(self.pages_layout.count(), self._shown_pages()) or i not in self._clean:
-                continue
-            pix = QPixmap(self._clean[i])
-            if i in by_page:
-                painter = QPainter(pix)
-                for r, colour in by_page[i]:
-                    painter.fillRect(int(r.x0 * self.zoom), int(r.y0 * self.zoom), int((r.x1 - r.x0) * self.zoom),
-                                     int((r.y1 - r.y0) * self.zoom), colour)
-                painter.end()
-            self._label(i).setPixmap(pix)
+            if i in self._clean:
+                self._paint(i, by_page.get(i, ()))
         self._marked = set(by_page)
+
+    def _paint(self, i: int, marks) -> None:
+        pix = QPixmap(self._clean[i])
+        if marks:
+            painter = QPainter(pix)
+            for r, colour in marks:
+                painter.fillRect(int(r.x0 * self.zoom), int(r.y0 * self.zoom), int((r.x1 - r.x0) * self.zoom),
+                                 int((r.y1 - r.y0) * self.zoom), colour)
+            painter.end()
+        self._label(i).setPixmap(pix)
+
+    # ------------------------------------------------------------------ which pages are drawn
+    def _size(self, index: int) -> QSizeF:
+        """Of a drawn page, in logical pixels."""
+        return QSizeF(self._rects[index].width * self.zoom, self._rects[index].height * self.zoom)
+
+    def _in_sight(self) -> list:
+        count = min(self.pages_layout.count(), self._shown_pages())
+        frames = [self.pages_layout.itemAt(i).widget() for i in range(count)]
+        if not count or not self.isVisible() or (count > 1 and frames[-1].y() == 0):        # not laid out yet
+            return [min(self.current_page, count) - 1] if count else []
+        top = self.scroll_area.verticalScrollBar().value()
+        bottom = top + self.scroll_area.viewport().height()
+        return [i for i, f in enumerate(frames) if f.y() < bottom and f.y() + f.height() > top]
+
+    def _draw_next(self) -> None:
+        """Draw one page that is in sight, or next to it, and drop the ones seen longest ago when they take too much."""
+        sight = self._in_sight() if self.doc else []
+        if not sight:
+            return
+        near = [i for i in (sight[-1] + 1, sight[0] - 1) if 0 <= i < min(self.pages_layout.count(), self._shown_pages())]
+        for i in sight + near:
+            if i not in self._clean:
+                self._draw(i)
+                self._draw_timer.start()
+                break
+            self._clean[i] = self._clean.pop(i)                     # seen just now
+        self._drop_pages(sight + near, self.page_memory_mb * 1024 * 1024)
+
+    def _draw(self, index: int) -> None:
+        self._clean[index] = self._page_pixmap(index)
+        self._paint(index, self._marks().get(index, ()))
+
+    def _drop_pages(self, keep, allowed: int) -> None:
+        out_of_sight = [i for i in self._clean if i not in keep]
+        size = {i: p.width() * p.height() * p.depth() // 8 for i, p in self._clean.items() if i not in keep}
+        used = sum(size.values())
+        for i in out_of_sight:                                      # the one seen longest ago first
+            if used <= allowed:
+                break
+            del self._clean[i]
+            self._label(i).clear()
+            used -= size[i]
+
+    def suspend(self) -> None:
+        self._draw_timer.stop()
+        self._drop_pages([self.current_page - 1], 0)
+
+    def resume(self) -> None:
+        self._draw_timer.start()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._draw_timer.start()
+
+    def _before_restore(self, state) -> None:
+        self.unlocked, self._unlocking, self.doc_id, self.current_page = state.unlocked, state.unlocking, state.doc_id, state.page
+        self.current_zoom, self.zoom = state.zoom, self._points_to_pixels(state.zoom)
 
     def clear_find(self) -> None:
         self._find_key, self._hits = None, []
@@ -160,11 +240,12 @@ class PDFViewer(Highlights, DocumentViewer):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        self._draw_timer.start()
         if self.doc and self._ratio and abs(self.devicePixelRatioF() - self._ratio) > 0.01:
             self._redraw()
 
     def _render_pages(self):
-        """Render all pages"""
+        """A frame of the right size for every page, so that places and links work; the pages in it are drawn when they come into sight."""
         # Clear existing pages
         self._clear_pages()
         
@@ -172,15 +253,12 @@ class PDFViewer(Highlights, DocumentViewer):
             locked = page_num >= self._shown_pages()
             page_label = QLabel()
             page_label.setAlignment(Qt.AlignCenter)
+            page_label.setFixedHeight(math.ceil(self._size(page_num).height()))
+            page_label.setMinimumWidth(math.ceil(self._size(page_num).width()))
             if locked:                       # same size as the page, so nothing jumps when it unlocks
-                rect = self.doc.load_page(page_num).rect
                 page_label.setText(inline("lock", 20) + "&nbsp; Locked. Finish the page before to open this one.")
-                page_label.setFixedHeight(int(rect.height * self.zoom))
-                page_label.setMinimumWidth(int(rect.width * self.zoom))
                 page_label.setStyleSheet("background: #d9d9d9; color: #555;")
             else:
-                self._clean[page_num] = self._page_pixmap(page_num)
-                page_label.setPixmap(self._clean[page_num])
                 page_label.installEventFilter(self)
                 page_label.setCursor(Qt.CursorShape.IBeamCursor)
 
@@ -204,6 +282,9 @@ class PDFViewer(Highlights, DocumentViewer):
                 page_container_layout.addWidget(button, alignment=Qt.AlignCenter)
 
             self.pages_layout.addWidget(page_container)
+        for i in self._in_sight():
+            self._draw(i)
+        self._draw_timer.start()
 
     # ------------------------------------------------------------------ locked pages
     def _shown_pages(self) -> int:
@@ -317,21 +398,64 @@ class PDFViewer(Highlights, DocumentViewer):
         if not self._selection:
             return
         page, first, last = self._selection
-        lines = {}                                       # one bar per line, not one box per word
-        for w in self._page_words(page)[first:last + 1]:
-            rect = fitz.Rect(w[:4])
-            lines[w[5:7]] = lines[w[5:7]] | rect if w[5:7] in lines else rect
-        item = {"page": page, "color": colour, "rects": [[round(v, 2) for v in r] for r in lines.values()],
+        item = {"page": page, "color": colour, "rects": [[round(v, 2) for v in r] for r in self._line_rects(page, first, last)],
                 "text": self.get_selected_text()}
         keep = [h for h in self.highlights() if h["page"] != page or h["rects"] != item["rects"]]
         self._highlights = keep + [item]
         self._selection = None
         self._changed()
 
+    def _line_rects(self, page: int, first: int, last: int) -> list:
+        """One bar per line, not one box per word."""
+        lines = {}
+        for w in self._page_words(page)[first:last + 1]:
+            rect = fitz.Rect(w[:4])
+            lines[w[5:7]] = lines[w[5:7]] | rect if w[5:7] in lines else rect
+        return list(lines.values())
+
+    def show_passage(self, page: int, passage: str, sentence: str, found) -> None:
+        index, shown = page - 1, self._shown_pages()
+        marks = []
+        for pages in ([index], [index - 1, index, index + 1]):            # it can go over a page break
+            there, complete = self._passage_on([i for i in pages if 0 <= i < shown], passage, sentence)
+            marks = there or marks
+            if complete:
+                break
+        if not marks:
+            found(False)
+            return
+        self._mark_cited(marks)
+        top = [self._line_rects(p, first, last)[0].y0 for p, first, last, _ in marks]
+        place, sentence_at = (marks[0][0], top[0]), next(((m[0], y) for m, y in zip(marks, top) if m[3]), None)
+        half = self.scroll_area.viewport().height() / 2
+        if sentence_at and (sentence_at[0] != place[0] or (sentence_at[1] - place[1]) * self.zoom > half):
+            place = sentence_at                                          # a long paragraph: its beginning would hide the sentence
+        self.go_to_place((place[0] + 1, place[1]))
+        found(True)
+
+    def _passage_on(self, pages: list, passage: str, sentence: str) -> tuple:
+        """([(page index, first word, last word, is it the sentence)] for each page with a part of the passage, is all of it there)."""
+        words = [(p, n, w[4]) for p in pages for n, w in enumerate(self._page_words(p))]
+        starts, text = [], ""
+        for _, _, word in words:
+            starts.append(len(text))
+            text += word + " "
+        there = find_passage(text, passage, sentence)
+        marks = []
+        for strong, part in enumerate(there[:2] if there else ()):
+            if part is None:
+                continue
+            on = {}
+            for (p, n, word), at in zip(words, starts):
+                if at < part[1] and at + len(word) > part[0]:
+                    on.setdefault(p, []).append(n)
+            marks += [(p, numbers[0], numbers[-1], bool(strong)) for p, numbers in on.items()]
+        return marks, there is not None and there.complete
+
     def highlight_at(self, pos) -> int:
         """Index of the highlight under a point of the scroll area's viewport, else -1."""
         page = self._page_at(pos) - 1
-        if not 0 <= page < self._shown_pages() or page not in self._clean:
+        if not 0 <= page < self._shown_pages():
             return -1
         at = self._to_page(page, pos)
         for i, item in reversed(list(enumerate(self.highlights()))):
@@ -341,7 +465,7 @@ class PDFViewer(Highlights, DocumentViewer):
 
     def _to_page(self, page: int, pos) -> "fitz.Point":
         """A point of the scroll area's viewport as a point of ``page`` (which may lie outside it)."""
-        label, shown = self._label(page), self._clean[page].deviceIndependentSize()
+        label, shown = self._label(page), self._size(page)
         point = label.mapFrom(self.scroll_area.viewport(), pos)
         return fitz.Point((point.x() - (label.width() - shown.width()) / 2) / self.zoom,
                           (point.y() - (label.height() - shown.height()) / 2) / self.zoom)
@@ -349,7 +473,7 @@ class PDFViewer(Highlights, DocumentViewer):
     def capture(self, rect):
         """(PNG, page) of what is in ``rect``. Drawn from the PDF again, so small print stays readable."""
         page = self._page_at(rect.center()) - 1
-        if 0 <= page < self._shown_pages() and page in self._clean:
+        if 0 <= page < self._shown_pages():
             clip = fitz.Rect(self._to_page(page, rect.topLeft()), self._to_page(page, rect.bottomRight())) & self.doc[page].rect
             if not clip.is_empty:
                 scale = min(4.0, self.SNIP_MAX_SIDE / max(clip.width, clip.height))
@@ -414,7 +538,7 @@ class PDFViewer(Highlights, DocumentViewer):
     def _word_at(self, index: int, pos) -> Optional[int]:
         """The word under (or nearest to) a point in the page's label."""
         label, words = self._label(index), self._page_words(index)
-        shown = self._clean[index].deviceIndependentSize()
+        shown = self._size(index)
         x = (pos.x() - (label.width() - shown.width()) / 2) / self.zoom
         y = (pos.y() - (label.height() - shown.height()) / 2) / self.zoom
         if not words:
@@ -468,18 +592,16 @@ class PDFViewer(Highlights, DocumentViewer):
         """Clear all rendered pages"""
         self._clean, self._marked = {}, set()
         self._anchor = None
-        while self.pages_layout.count():
-            item = self.pages_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+        clear_layout(self.pages_layout)
     
     def clear(self) -> bool:
         """Clear document and free resources"""
+        self._draw_timer.stop()
         if self.doc:
             self.doc.close()
             self.doc = None
-        self._words, self._selection = {}, None
-        
+        self._words, self._selection, self._hits, self._rects, self._cited = {}, None, [], [], []
+
         self._clear_pages()
         self.current_path = ""
         self._highlights, self._store = [], None

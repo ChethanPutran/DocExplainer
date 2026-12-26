@@ -5,6 +5,7 @@ import pytest
 from PySide6.QtWidgets import QTabWidget, QWidget
 
 from doc_explainer_ui.config import UIConfig
+from doc_explainer_ui.gui.managers.viewer_lifecycle import ViewerLifecycle
 from doc_explainer_ui.gui.models.signals import UISignals
 from doc_explainer_ui.gui.widgets import BaseDocumentViewer, Sidebar
 from doc_explainer_ui.gui.windows import main_window as mw
@@ -50,6 +51,9 @@ def env(qapp, monkeypatch):
                              config=UIConfig())
     window.config.indexing.mode = "as_read"
     window._index_mode = lambda path: mw.MainWindow._index_mode(window, path)
+    window.lifecycle = ViewerLifecycle(window.tabs, None, lambda: 3)
+    window._new_viewer = lambda path: mw.MainWindow._new_viewer(window, path)
+    window._go_to_open = lambda *a: mw.MainWindow._go_to_open(window, *a)
     window._process = lambda *a: mw.MainWindow._process(window, *a)
     window._wants_graph = lambda path: mw.MainWindow._wants_graph(window, path)
     window._show_contents = lambda: None

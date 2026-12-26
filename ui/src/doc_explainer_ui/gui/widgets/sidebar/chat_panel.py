@@ -10,19 +10,22 @@ finish_reply, ...) and listens to its signals.
 """
 from __future__ import annotations
 
+import html
 import re
 import time
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QKeyEvent, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPlainTextEdit,
                                QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from .math_render import rich_text
+from .math_render import mark_links, rich_text
 from .visual import render, split_visual
 from ...styles.icons import ALERT, icon
+from ...utils import clock
+from ...utils.layouts import clear_layout
 
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n{1,}")
 LEVEL_NAMES = {"beginner": "Beginner", "intermediate": "Intermediate", "advanced": "Advanced", "expert": "Expert"}
@@ -67,7 +70,7 @@ def spoken_so_far(sentence: str, fraction: float) -> str:
 
 def time_label(when: datetime, now: Optional[datetime] = None) -> str:
     """"14:05" for today, with the day for earlier ones, and the year when it is another one."""
-    now = now or datetime.now()
+    now = now or clock.now()
     if when.date() == now.date():
         return f"{when:%H:%M}"
     return f"{when.day} {when:%b}, {when:%H:%M}" if when.year == now.year else f"{when.day} {when:%b %Y}, {when:%H:%M}"
@@ -119,21 +122,25 @@ class MessageBubble(QFrame):
     """One message. The assistant's grows while it streams and gets follow-up questions underneath when it is done."""
     follow_up_clicked = Signal(str)
     save_requested = Signal(str)
+    citation_clicked = Signal(dict)
 
     def __init__(self, role: str, text: str = "", created_at: Optional[float] = None):
         super().__init__()
-        self.role, self._text = role, ""
+        self.role, self._text, self._citations = role, "", []
         user = role == "user"
         self.setProperty("speaker", "user" if user else "tutor")
         self._box = QVBoxLayout(self)
         self._box.setContentsMargins(10, 6, 10, 6)
         self.who = who = _label("You" if user else "Tutor", "font-size: 8pt; font-weight: bold;", muted=True)
         self.body = _label("", markdown=not user)
+        self.body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.LinksAccessibleByMouse)
+        self.body.linkActivated.connect(self._follow)
+        self.body.linkHovered.connect(self._describe)
         who.setWordWrap(False)
-        when = datetime.fromtimestamp(created_at) if created_at else datetime.now()
-        self.time = _label(time_label(when), "font-size: 8pt;", muted=True)
+        self._created = created_at or clock.now().timestamp()
+        self.time = _label("", "font-size: 8pt;", muted=True)
         self.time.setWordWrap(False)
-        self.time.setToolTip(f"{when.day} {when:%B %Y, %H:%M:%S}")
+        self.show_time()
         self.copy_button = QToolButton()
         self.copy_button.setObjectName("copyMessage")
         self.copy_button.setAccessibleName("Copy this message")
@@ -164,8 +171,8 @@ class MessageBubble(QFrame):
 
     def changeEvent(self, e: QEvent) -> None:
         super().changeEvent(e)
-        if e.type() == QEvent.Type.PaletteChange and hasattr(self, "extras") and "$" in self._text:
-            self.set_text(self._text)                       # equations are pictures in the colour of the text
+        if e.type() == QEvent.Type.PaletteChange and hasattr(self, "extras") and ("$" in self._text or self._citations):
+            self.set_text(self._text, self._citations)      # equations are pictures in the colour of the text
 
     @property
     def text(self) -> str:
@@ -179,6 +186,11 @@ class MessageBubble(QFrame):
         self.copy_button.setIcon(icon("copy"))
         self.copy_button.setToolTip("Copy this message")
 
+    def show_time(self) -> None:
+        when = clock.at(self._created)
+        self.time.setText(time_label(when))
+        self.time.setToolTip(f"{when.day} {when:%B %Y, %H:%M:%S} {when:%Z}")
+
     def _copy(self) -> None:
         """The words as they were written (equations as LaTeX), without the data of a diagram."""
         QGuiApplication.clipboard().setText(split_visual(self._text)[0].strip())
@@ -186,16 +198,37 @@ class MessageBubble(QFrame):
         self.copy_button.setToolTip("Copied")
         self._copied.start(COPIED_MS)
 
-    def set_text(self, text: str) -> None:
-        self._text = text
+    def _cited(self, link: str) -> Optional[dict]:
+        number = link[len("cite:"):] if link.startswith("cite:") else ""
+        return self._citations[int(number)] if number.isdecimal() and int(number) < len(self._citations) else None
+
+    def _follow(self, link: str) -> None:
+        citation = self._cited(link)
+        if citation is not None:
+            self.citation_clicked.emit(citation)
+
+    def _describe(self, link: str) -> None:
+        """What is behind the link the mouse is on."""
+        citation = self._cited(link)
+        words = [citation.get("section", ""), citation.get("sentence") or citation.get("passage", "")[:300]] if citation else []
+        self.body.setToolTip("".join(f"<p>{html.escape(w)}</p>" for w in words if w))
+
+    def set_text(self, text: str, citations: Sequence[dict] = ()) -> None:
+        """``citations``: the passages the answer rests on, each with the position (``at``) its link goes to."""
+        self._text, self._citations = text, list(citations) if text else []
         self.copy_button.setEnabled(bool(text.strip()))
         shown = text if text else ("" if self.role == "user" else "…")
         if self.role != "user":
+            if self._citations:
+                shown = mark_links(shown, [c["at"] for c in self._citations])
             shown, source, complete = split_visual(shown)
             self._show_diagram(source, complete)
             font = self.body.font()
             size = font.pointSizeF() if font.pointSizeF() > 0 else 10.0
-            typeset = rich_text(shown, size, self.body.palette().windowText().color().name())
+            colour = self.body.palette().windowText().color().name()
+            links = [f'&nbsp;<a href="cite:{i}" style="color: {colour}; font-size: {size * 0.85:.1f}pt;">'
+                     f'{"p.&nbsp;" + str(c["page"]) if c.get("page") else "source"}</a>' for i, c in enumerate(self._citations)]
+            typeset = rich_text(shown, size, colour, links)
             self.body.setTextFormat(Qt.TextFormat.RichText if typeset else Qt.TextFormat.MarkdownText)
             shown = typeset or shown
         self.body.setText(shown)
@@ -241,10 +274,7 @@ class MessageBubble(QFrame):
             self.extras.addWidget(save, alignment=Qt.AlignmentFlag.AlignLeft)
 
     def _clear_extras(self) -> None:
-        while self.extras.count():
-            item = self.extras.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+        clear_layout(self.extras)
 
     def follow_up_buttons(self) -> List[QPushButton]:
         return [b for b in self.findChildren(QPushButton)]
@@ -276,6 +306,7 @@ class ChatPanel(QWidget):
     speaker_toggled = Signal(bool)
     level_chosen = Signal(str)                 # auto | beginner | intermediate | advanced | expert
     background_changed = Signal(str)
+    citation_clicked = Signal(dict)            # the passage a statement of an answer rests on
 
     def __init__(self, parent=None, speaker=None):
         super().__init__(parent)
@@ -540,6 +571,7 @@ class ChatPanel(QWidget):
             bubble = self._add_bubble(m["role"], m["text"], m.get("created_at"))
             if m["role"] == "assistant":
                 meta = m.get("meta") or {}
+                bubble.set_text(m["text"], meta.get("citations") or [])
                 bubble.show_level(meta.get("level", ""))
                 bubble.finish(meta.get("follow_ups", []), [], [])
         self.set_notes(notes)
@@ -554,10 +586,7 @@ class ChatPanel(QWidget):
         self.set_status("")
 
     def _clear_thread(self) -> None:
-        while self.thread.count():
-            item = self.thread.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+        clear_layout(self.thread)
         self.empty_label = _label("Ask a question below, or select text in the document and right-click.", "padding: 16px;", muted=True)
         self.thread.addWidget(self.empty_label)
         self._reply = None
@@ -570,6 +599,7 @@ class ChatPanel(QWidget):
         bubble = MessageBubble(role, text, created_at)
         bubble.follow_up_clicked.connect(self._send_text)
         bubble.save_requested.connect(self.note_add_requested.emit)
+        bubble.citation_clicked.connect(self.citation_clicked.emit)
         self.thread.addWidget(bubble)
         self._scroll_down()
         return bubble
@@ -577,6 +607,11 @@ class ChatPanel(QWidget):
     def messages(self) -> List[MessageBubble]:
         return [self.thread.itemAt(i).widget() for i in range(self.thread.count())
                 if isinstance(self.thread.itemAt(i).widget(), MessageBubble)]
+
+    def show_times(self) -> None:
+        """Again, after the time zone was changed."""
+        for message in self.messages():
+            message.show_time()
 
     def _scroll_down(self) -> None:
         QTimer.singleShot(0, lambda: self.scroll.verticalScrollBar().setValue(self.scroll.verticalScrollBar().maximum()))
@@ -655,7 +690,7 @@ class ChatPanel(QWidget):
         reply, payload = self._reply, self._done_payload
         self._abort_reply()
         if reply is not None and payload is not None:
-            reply.set_text(payload.get("text") or self._full)   # the stored, complete text replaces the progressive one
+            reply.set_text(payload.get("text") or self._full, payload.get("citations") or [])   # the stored, complete text replaces the progressive one
             exp = payload.get("explanation") or {}
             reply.show_level((exp.get("style") or {}).get("level", ""))
             reply.finish(exp.get("follow_up_questions", []), exp.get("known_concepts_used", []), exp.get("unknown_concepts_explained", []))
@@ -813,10 +848,7 @@ class ChatPanel(QWidget):
 
     # ------------------------------------------------------------------ notes
     def set_notes(self, notes: List[dict]) -> None:
-        while self.notes_layout.count():
-            item = self.notes_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+        clear_layout(self.notes_layout)
         if not notes:
             self.notes_layout.addWidget(_label("No notes yet. Write one above, save a reply with “Save to notes”, "
                                                "or summarize the session.", "padding: 12px;", muted=True))

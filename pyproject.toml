@@ -38,6 +38,7 @@ dependencies = [
     "uvicorn>=0.24.0",
     "python-multipart>=0.0.9",        # FastAPI needs it for file uploads
     "pydantic>=2.0.0",
+    "tzdata; sys_platform == 'win32'",  # time zones, which other systems bring along
     # Language model providers (each wrapper in core/llm/wrappers; ollama uses requests)
     "langchain-core>=0.1.0",
     "langchain-openai>=0.0.2",        # openai and airouter

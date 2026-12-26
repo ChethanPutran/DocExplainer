@@ -8,13 +8,17 @@ from typing import Optional
 from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 
+from doc_explainer.core.usage import charged_to
+
 from .errors import ServiceError
-from .schemas import (IndexBody, LlmBody, LlmInfo, LlmModels, 
+from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, UsageReport,
     Ack, ChatBody, ChatResult, ExportOut, HistoryOut, ReviewOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
     AnswerBody, AnswerOut, AskBody, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentInfo, DocumentList,
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, LearnerOut, ProgressBody,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, StructureOut, SummarizeBody,
 )
+from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, PaperBody, PaperChanges,
+                      PaperDetail, PaperGraph, PaperList, PaperOut, QueueBody, QueueOut, ReadingTimeBody, ResearchProgress, Status)
 from .service import DocumentApiService
 
 _USER_RE = re.compile(r"^[A-Za-z0-9_.@-]{1,64}$")
@@ -202,8 +206,19 @@ def build_rest_router() -> APIRouter:
         return svc.llm.describe()
 
     @router.put("/llm", response_model=LlmInfo, tags=["system"], summary="Switch model: it is tried first, then saved")
-    def set_llm(body: LlmBody, svc: DocumentApiService = Depends(get_service)):
-        return svc.llm.select(body.provider, body.model, body.vision_model, body.reasoning_level)
+    def set_llm(body: LlmBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        with charged_to(user, "settings"):              # trying a model is a request too
+            return svc.llm.select(body.provider, body.model, body.vision_model, body.reasoning_level)
+
+    @router.get("/usage", response_model=UsageReport, tags=["system"], summary="What the language model cost, and for what")
+    def usage(days: int = Query(default=0, ge=0, le=3660), time_zone: Optional[str] = Query(default=None, max_length=64),
+              user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.usage.report(user, days, time_zone)
+
+    @router.put("/usage/balance", response_model=Ack, tags=["system"], summary="Note what is left in the account, as its website says")
+    def set_balance(body: BalanceBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        svc.usage.set_balance(body.amount)
+        return Ack()
 
     @router.get("/llm/models", response_model=LlmModels, tags=["system"])
     def llm_models(provider: str = Query(min_length=1, max_length=40), svc: DocumentApiService = Depends(get_service)):
@@ -229,8 +244,9 @@ def build_rest_router() -> APIRouter:
 
     @router.get("/documents/{doc_id}/sessions/{session_id}/export", response_model=ExportOut, tags=["chat"],
                 summary="A conversation and its notes as Markdown")
-    def export_session(doc_id: str, session_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
-        return svc.export_session(user, doc_id, session_id)
+    def export_session(doc_id: str, session_id: str, time_zone: Optional[str] = Query(default=None, max_length=64),
+                       user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.export_session(user, doc_id, session_id, time_zone)
 
     @router.get("/documents/{doc_id}/structure", response_model=StructureOut, tags=["knowledge"])
     def structure(doc_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
@@ -297,6 +313,96 @@ def build_rest_router() -> APIRouter:
                  summary="The reader finished a section")
     def progress(doc_id: str, body: ProgressBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
         return svc.learning.progress(user, doc_id, body.section_id)
+
+    # ------------------------------------------------------------------ research journey
+    @router.get("/research/papers", response_model=PaperList, tags=["research"])
+    def research_papers(collection_id: Optional[str] = Query(default=None, max_length=64), status: Optional[Status] = None,
+                        user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.papers(user, collection_id, status)
+
+    @router.post("/research/papers", response_model=PaperOut, status_code=201, tags=["research"],
+                 summary="Add a paper; one that is already there is completed, not repeated")
+    def research_add_paper(body: PaperBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.add_paper(user, body)
+
+    @router.get("/research/papers/{paper_id}", response_model=PaperDetail, tags=["research"])
+    def research_paper(paper_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.paper(user, paper_id)
+
+    @router.patch("/research/papers/{paper_id}", response_model=PaperOut, tags=["research"])
+    def research_update_paper(paper_id: str, body: PaperChanges, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.update_paper(user, paper_id, body)
+
+    @router.post("/research/papers/{paper_id}/time", response_model=PaperOut, tags=["research"], summary="Add reading time; starts a waiting paper")
+    def research_add_reading_time(paper_id: str, body: ReadingTimeBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.add_reading_time(user, paper_id, body.seconds)
+
+    @router.delete("/research/papers/{paper_id}", status_code=204, tags=["research"])
+    def research_delete_paper(paper_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        svc.research.delete_paper(user, paper_id)
+        return Response(status_code=204)
+
+    @router.put("/research/papers/{paper_id}/prerequisites/{prerequisite_id}", response_model=DependencyOut, tags=["research"],
+                summary="The first paper builds on the second; a cycle is refused")
+    def research_set_dependency(paper_id: str, prerequisite_id: str, body: DependencyBody, user: str = Depends(current_user),
+                                svc: DocumentApiService = Depends(get_service)):
+        return svc.research.set_dependency(user, paper_id, prerequisite_id, body)
+
+    @router.delete("/research/papers/{paper_id}/prerequisites/{prerequisite_id}", status_code=204, tags=["research"])
+    def research_remove_dependency(paper_id: str, prerequisite_id: str, user: str = Depends(current_user),
+                                   svc: DocumentApiService = Depends(get_service)):
+        svc.research.remove_dependency(user, paper_id, prerequisite_id)
+        return Response(status_code=204)
+
+    @router.get("/research/graph", response_model=PaperGraph, tags=["research"], summary="Papers in reading order, with their dependencies")
+    def research_graph(collection_id: Optional[str] = Query(default=None, max_length=64), user: str = Depends(current_user),
+                       svc: DocumentApiService = Depends(get_service)):
+        return svc.research.graph(user, collection_id)
+
+    @router.get("/research/queue", response_model=QueueOut, tags=["research"])
+    def research_queue(user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.queue(user)
+
+    @router.post("/research/queue", response_model=QueueOut, tags=["research"], summary="Add papers at the end, in reading order")
+    def research_enqueue(body: QueueBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.enqueue(user, body.paper_ids)
+
+    @router.put("/research/queue", response_model=QueueOut, tags=["research"], summary="Set the order; dependencies do not change")
+    def research_reorder(body: QueueBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.reorder(user, body.paper_ids)
+
+    @router.delete("/research/queue/{paper_id}", response_model=QueueOut, tags=["research"])
+    def research_dequeue(paper_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.dequeue(user, paper_id)
+
+    @router.get("/research/collections", response_model=CollectionList, tags=["research"])
+    def research_collections(time_zone: Optional[str] = Query(default=None, max_length=64),
+                             user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.collections(user, time_zone)
+
+    @router.post("/research/collections", response_model=CollectionOut, status_code=201, tags=["research"])
+    def research_add_collection(body: CollectionBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.add_collection(user, body)
+
+    @router.patch("/research/collections/{collection_id}", response_model=CollectionOut, tags=["research"])
+    def research_update_collection(collection_id: str, body: CollectionChanges, user: str = Depends(current_user),
+                                   svc: DocumentApiService = Depends(get_service)):
+        return svc.research.update_collection(user, collection_id, body)
+
+    @router.delete("/research/collections/{collection_id}", status_code=204, tags=["research"], summary="The papers stay")
+    def research_delete_collection(collection_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        svc.research.delete_collection(user, collection_id)
+        return Response(status_code=204)
+
+    @router.get("/research/groups", response_model=GroupSuggestions, tags=["research"],
+                summary="Where papers without a collection could go; changes nothing")
+    def research_groups(user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.suggest_groups(user)
+
+    @router.get("/research/progress", response_model=ResearchProgress, tags=["research"], summary="Over all papers, each counted once")
+    def research_progress(time_zone: Optional[str] = Query(default=None, max_length=64),
+                          user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.progress(user, time_zone)
 
     combined = APIRouter()
     combined.include_router(open_router)

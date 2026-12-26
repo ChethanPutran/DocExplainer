@@ -4,13 +4,14 @@ A pure view: ``set_data`` takes plain dicts (learner, history points, review ite
 """
 from __future__ import annotations
 
-import datetime as dt
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QProgressBar, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+
+from ..utils import clock
 
 
 def mastery_series(points: List[dict]) -> List[tuple]:
@@ -68,8 +69,8 @@ class MasteryChart(QWidget):
         p.drawPolyline(QPolygonF(pts))
         p.setPen(text)
         fmt = "%d %b" if t1 - t0 > 86400 else "%H:%M"
-        p.drawText(QRectF(area.left(), area.bottom() + 4, 80, 16), Qt.AlignmentFlag.AlignLeft, dt.datetime.fromtimestamp(t0).strftime(fmt))
-        p.drawText(QRectF(area.right() - 80, area.bottom() + 4, 80, 16), Qt.AlignmentFlag.AlignRight, dt.datetime.fromtimestamp(t1).strftime(fmt))
+        p.drawText(QRectF(area.left(), area.bottom() + 4, 80, 16), Qt.AlignmentFlag.AlignLeft, clock.at(t0).strftime(fmt))
+        p.drawText(QRectF(area.right() - 80, area.bottom() + 4, 80, 16), Qt.AlignmentFlag.AlignRight, clock.at(t1).strftime(fmt))
 
 
 class ProgressWindow(QDialog):
@@ -151,5 +152,5 @@ class ProgressWindow(QDialog):
         for r, i in enumerate(due):
             self.review.setItem(r, 0, QTableWidgetItem(i["name"]))
             self.review.setItem(r, 1, QTableWidgetItem(f"{int(round(i['retention'] * 100))}%"))
-            self.review.setItem(r, 2, QTableWidgetItem(dt.datetime.fromtimestamp(i["last_seen"]).strftime("%d %b %H:%M")))
+            self.review.setItem(r, 2, QTableWidgetItem(clock.at(i["last_seen"]).strftime("%d %b %H:%M")))
         self.practise_button.setEnabled(any(i["due"] for i in review))

@@ -30,6 +30,7 @@ llm:
 # What is specific to each provider. Add an entry to make a model or endpoint the default for it.
 # models_url = where the list in Settings > Model comes from (default: <base_url>/models).
 # reasoning_levels = models that take fewer levels than the list says.
+# credits_url, logs_url = the provider's own pages about money, if it has them.
 # listed_price_tokens = how many tokens the prices in that list are for (leave it out when the list has no prices).
 providers:
   airouter:                   # list the models your key can use: GET https://api.airouter.in/v1/models
@@ -37,6 +38,8 @@ providers:
     vision_model: tencent/hy4-flash   # ling-3.0-flash itself cannot see pictures
     base_url: https://api.airouter.in/v1
     listed_price_tokens: 1000000
+    credits_url: https://www.airouter.in/settings/credits     # links in Settings > Usage: balance, and every request
+    logs_url: https://www.airouter.in/logs
     api_key_env: AIROUTER_API_KEY
     reasoning_levels:         # AIRouter answers 400 for the others, and its list does not say so
       openai/gpt-5-nano: [low]
@@ -56,6 +59,8 @@ providers:
     base_url: null            # the OpenRouter client has its own endpoint
     api_key_env: OPENROUTER_API_KEY
     models_url: https://openrouter.ai/api/v1/models
+    credits_url: https://openrouter.ai/settings/credits
+    logs_url: https://openrouter.ai/activity
     listed_price_tokens: 1
   openai:
     model: gpt-4o-mini
