@@ -68,6 +68,9 @@ Key ideas
 - **Knowledge carries over between documents** (D12, `learner.carry_over`): a concept without evidence starts from what the reader showed about the same one
   elsewhere (`core/learner/carry.py`), worked out on reading, never stored; `Belief.carried_from` names the document. Same = equal names and agreeing definitions
   (`orchestrator/same_concepts.py`), unless the reader said "Not the same" (`not_same` in `learner.db`).
+- **Daily review** (D13): `core/learner/schedule.py` works out when a concept is due from the graded answers in `events` (nothing stored);
+  `orchestrator/review.py` (`ReviewPlanner`) makes the list of one document and of all; `QuizService.kept/write` ask the questions, one call for up to five
+  over several documents. Limit: `review.daily_limit`. App: `windows/review_window.py`; `WindowManager.show_source(doc_id, {page, passage})` opens a passage of any document.
 - **Tutor** streams plain text + a `===FOLLOW-UPS===` block (`core/tutor/splitter.py` hides the marker). `explain/summarize/ask`
   just read the stream to the end. Events: status(understanding|searching|thinking|writing|finishing), delta, done.
 - **What a question is sent with** (`ask_prompt`): title, how the document begins, what is in front of the reader, similar passages, the last
@@ -229,7 +232,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 - Config: `~/.doc_explainer/config/`. UI extras: `recent.json`, `cache/`.
 
 ## API surface (REST `/v1`, JSON-RPC `/rpc`; the SDK's `OPERATIONS` table drives both)
-Documents, jobs (`pause|resume|cancel`), structure/knowledge/growth/concepts, learner/diagnostic/quiz/feedback/progress,
+Documents, jobs (`pause|resume|cancel`), structure/knowledge/growth/concepts, learner/diagnostic/quiz/feedback/progress, the review of all documents (`/v1/review...`),
 chat: `POST /documents/{id}/chat/stream` (SSE: session, status, delta, done|error), `/chat` (one piece), sessions + notes +
 `/sessions/{sid}/summary`. Research: `/v1/research/...` (papers, dependencies, graph, queue, collections, progress; `api/research.py`).
 JSON-RPC cannot stream: the SDK replays a non-streamed turn as events.

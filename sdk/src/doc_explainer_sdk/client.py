@@ -536,9 +536,24 @@ class DocExplainerClient(_Base):
         """Drop the knowledge graph (and this reader's tracking) of a document; the document stays readable."""
         self._call("delete_knowledge", doc_id=doc_id)
 
-    def get_review(self, doc_id: str, limit: int = 20) -> List[m.ReviewItem]:
-        """Concepts you are likely forgetting, weakest first (spaced repetition)."""
-        return [m.ReviewItem.model_validate(i) for i in (self._call("review", doc_id=doc_id, limit=limit))["items"]]
+    def get_review(self, doc_id: str, limit: int = 20, time_zone: Optional[str] = None) -> List[m.ReviewItem]:
+        """Concepts of one document that you showed something about, the most forgotten first (spaced repetition)."""
+        return [m.ReviewItem.model_validate(i) for i in (self._call("review", doc_id=doc_id, limit=limit, time_zone=time_zone))["items"]]
+
+    def daily_review(self, time_zone: Optional[str] = None) -> m.DailyReview:
+        """What is due in all your documents. ``time_zone`` ("Asia/Kolkata"): where your days begin."""
+        return m.DailyReview.model_validate(self._call("daily_review", time_zone=time_zone))
+
+    def review_questions(self, count: int = 5, have: Sequence[str] = (), anyway: bool = False,
+                         time_zone: Optional[str] = None) -> List[m.QuizQuestion]:
+        """The next questions of today's review (at most five; one model call). ``have``: ids of questions you still have to answer.
+        ``anyway``: also when nothing is due. Answer them with ``answer_quiz(question.doc_id, question.id, choice)``."""
+        found = self._call("review_questions", count=count, have=list(have), anyway=anyway, time_zone=time_zone)
+        return [m.QuizQuestion.model_validate(q) for q in found["questions"]]
+
+    def export_review(self, doc_id: Optional[str] = None) -> m.ReviewExport:
+        """Concepts and their definitions as a text file for Anki; all documents when ``doc_id`` is left out."""
+        return m.ReviewExport.model_validate(self._call("export_review", doc_id=doc_id))
 
     def get_history(self, doc_id: str, limit: int = 200) -> List[m.HistoryPoint]:
         """How your belief in each concept changed, oldest first."""
@@ -974,9 +989,24 @@ class AsyncDocExplainerClient(_Base):
         """Drop the knowledge graph (and this reader's tracking) of a document; the document stays readable."""
         await self._call("delete_knowledge", doc_id=doc_id)
 
-    async def get_review(self, doc_id: str, limit: int = 20) -> List[m.ReviewItem]:
-        """Concepts you are likely forgetting, weakest first (spaced repetition)."""
-        return [m.ReviewItem.model_validate(i) for i in (await self._call("review", doc_id=doc_id, limit=limit))["items"]]
+    async def get_review(self, doc_id: str, limit: int = 20, time_zone: Optional[str] = None) -> List[m.ReviewItem]:
+        """Concepts of one document that you showed something about, the most forgotten first (spaced repetition)."""
+        return [m.ReviewItem.model_validate(i) for i in (await self._call("review", doc_id=doc_id, limit=limit, time_zone=time_zone))["items"]]
+
+    async def daily_review(self, time_zone: Optional[str] = None) -> m.DailyReview:
+        """What is due in all your documents. ``time_zone`` ("Asia/Kolkata"): where your days begin."""
+        return m.DailyReview.model_validate(await self._call("daily_review", time_zone=time_zone))
+
+    async def review_questions(self, count: int = 5, have: Sequence[str] = (), anyway: bool = False,
+                               time_zone: Optional[str] = None) -> List[m.QuizQuestion]:
+        """The next questions of today's review (at most five; one model call). ``have``: ids of questions you still have to answer.
+        ``anyway``: also when nothing is due. Answer them with ``answer_quiz(question.doc_id, question.id, choice)``."""
+        found = await self._call("review_questions", count=count, have=list(have), anyway=anyway, time_zone=time_zone)
+        return [m.QuizQuestion.model_validate(q) for q in found["questions"]]
+
+    async def export_review(self, doc_id: Optional[str] = None) -> m.ReviewExport:
+        """Concepts and their definitions as a text file for Anki; all documents when ``doc_id`` is left out."""
+        return m.ReviewExport.model_validate(await self._call("export_review", doc_id=doc_id))
 
     async def get_history(self, doc_id: str, limit: int = 200) -> List[m.HistoryPoint]:
         """How your belief in each concept changed, oldest first."""

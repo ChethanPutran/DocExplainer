@@ -47,6 +47,9 @@ class LearnerPort(Protocol):
 
     def quiz_answer(self, user_id: str, doc_id: str, concept_id: str, correct: bool, difficulty: float) -> List[BeliefChange]: ...
 
+    def review_answer(self, user_id: str, doc_id: str, concept_id: str, correct: bool, difficulty: float) -> List[BeliefChange]:
+        """An answer in the daily review, which asks once about a concept that is in several documents."""
+
     def plan_diagnostic(self, user_id: str, doc_id: str, candidates: Sequence[Tuple[str, int]], k: int,
                         asked: Sequence[str]) -> List[str]: ...
 

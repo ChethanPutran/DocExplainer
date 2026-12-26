@@ -328,9 +328,29 @@ class ReviewItem(_Model):
     concept_id: str
     name: str
     p_known: float
-    retention: float
+    retention: float               # 1 on the day of the last answer, 0.6 on the day it is due
     last_seen: float
     due: bool
+    due_at: float = 0.0
+
+
+class DueItem(ReviewItem):
+    doc_id: str
+    title: str
+
+
+class DailyReview(_Model):
+    due: int                       # over all documents
+    today: int                     # of those, how many are left for today
+    items: List[DueItem]           # what is due, in the order in which it is asked
+    next_due_at: Optional[float] = None
+
+
+class ReviewExport(_Model):
+    filename: str
+    text: str
+    cards: int
+    left_out: int                  # concepts without a definition in the text
 
 
 class HistoryPoint(_Model):
@@ -354,7 +374,10 @@ class QuizQuestion(_Model):
     question: str
     options: List[str]
     difficulty: float
-    kind: str                   # practice | diagnostic
+    kind: str                   # practice | diagnostic | review
+    doc_id: str = ""
+    title: str = ""             # of the document (review)
+    page: Optional[int] = None
 
 
 class Diagnostic(_Model):
@@ -368,6 +391,8 @@ class AnswerResult(_Model):
     correct_index: int
     explanation: str = ""
     already_answered: bool = False
+    page: Optional[int] = None  # the passage that the question comes from
+    passage: str = ""
 
 
 # ----------------------------------------------------------------------------- conversations

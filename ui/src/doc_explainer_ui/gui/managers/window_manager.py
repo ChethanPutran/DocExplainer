@@ -14,6 +14,7 @@ from ..windows.about_window import AboutWindow
 from ..windows.jobs_window import JobStatusWindow
 from ..windows.library_window import LibraryWindow
 from ..windows.progress_window import ProgressWindow
+from ..windows.review_window import ReviewWindow
 from ..windows.research_window import COMPLETED, ResearchWindow
 from ..utils import clock
 from ..utils.paper_link import file_link, paper_details
@@ -38,6 +39,7 @@ class WindowManager:
     jobs_window: Optional[JobStatusWindow] = None
     _jobs_refreshing = False
     research_window: Optional[ResearchWindow] = None
+    review_window: Optional[ReviewWindow] = None
     _paper_of: Optional[Dict[str, str]] = None      # doc_id -> its paper; None = not asked for yet
     _papers_before: Optional[set] = None            # the ids shown last, to notice papers that were just added
     
@@ -203,7 +205,7 @@ class WindowManager:
                 return None, [], []
             return (self.client.get_learner(doc_id).model_dump(mode="json"),
                     [h.model_dump(mode="json") for h in self.client.get_history(doc_id)],
-                    [r.model_dump(mode="json") for r in self.client.get_review(doc_id)])
+                    [r.model_dump(mode="json") for r in self.client.get_review(doc_id, time_zone=clock.zone_name() or None)])
 
         self._bg.run(work, on_done=lambda r: window.set_data(*r),
                      on_error=lambda e: window.set_error(getattr(e, "message", None) or str(e)))
@@ -243,6 +245,61 @@ class WindowManager:
         self._bg.run(lambda emit, cancel: self.client.export_session(d, session, clock.zone_name()), on_done=done,
                      on_error=lambda e: self._notify_error("Exporting the conversation", e))
 
+    # ------------------------------------------------------------------ the daily review
+    def show_review(self) -> None:
+        if self.review_window is None:
+            self.review_window = window = ReviewWindow(self.main_window if isinstance(self.main_window, QWidget) else None)
+            window.questions_wanted.connect(self._review_questions)
+            window.answered.connect(self._review_answer)
+            window.source_requested.connect(lambda d, where: self.show_source(d, where, window))
+            window.export_requested.connect(self._export_review)
+            window.finished_session.connect(self.count_review)
+            window.set_review({"due": 0, "today": 0})
+        self.review_window.show()
+        self.review_window.raise_()
+        self.review_window.activateWindow()
+        self.count_review(quiet=False)
+
+    def count_review(self, quiet: bool = True) -> None:
+        """The number in the toolbar, and the review window if it is open. Without the service there is just no number."""
+        def done(review):
+            self.main_window.toolbar.set_review_count(review.today)
+            if self.review_window is not None:
+                self.review_window.set_review(review.model_dump())
+
+        def failed(e):
+            if not quiet and self.review_window is not None:
+                self.review_window.set_error(getattr(e, "message", None) or str(e))
+        self._bg.run(lambda emit, cancel: self.client.daily_review(clock.zone_name() or None), on_done=done, on_error=failed)
+
+    def _review_questions(self, have: list, anyway: bool) -> None:
+        window = self.review_window
+        self._bg.run(lambda emit, cancel: self.client.review_questions(have=have, anyway=anyway, time_zone=clock.zone_name() or None),
+                     on_done=lambda questions: window.add_questions([q.model_dump() for q in questions]),
+                     on_error=lambda e: window.fetch_failed(getattr(e, "message", None) or str(e)))
+
+    def _review_answer(self, doc_id: str, question_id: str, choice: int) -> None:
+        window = self.review_window
+        self._bg.run(lambda emit, cancel: self.client.answer_quiz(doc_id, question_id, choice),
+                     on_done=lambda r: window.show_result(question_id, r.model_dump()),
+                     on_error=lambda e: window.set_error(getattr(e, "message", None) or str(e)))
+
+    def _export_review(self) -> None:
+        window = self.review_window
+
+        def done(export):
+            from PySide6.QtWidgets import QFileDialog
+            path, _ = QFileDialog.getSaveFileName(window, "Save for Anki (contains text from your documents)", export.filename, "Text (*.txt)")
+            if not path:
+                return
+            try:
+                Path(path).write_text(export.text, encoding="utf-8", newline="")
+                window.set_exported(os.path.basename(path), export.cards, export.left_out)
+            except OSError as e:
+                window.set_error(f"The file could not be saved: {e}")
+        self._bg.run(lambda emit, cancel: self.client.export_review(), on_done=done,
+                     on_error=lambda e: window.set_error(getattr(e, "message", None) or str(e)))
+
     # ------------------------------------------------------------------ library
     def show_library(self) -> None:
         """Open (or raise) the library window and fetch the documents now."""
@@ -269,15 +326,23 @@ class WindowManager:
         """Show the tab if the document is already open; otherwise open the local file it came from (asking for it if unknown)."""
         if self.main_window.focus_document(doc_id):
             return
+        path = self._file_of(doc_id, self.library_window)
+        if path:
+            self.main_window.open_document(path)
+
+    def _file_of(self, doc_id: str, window) -> str:
         path = self.recents.path_for(doc_id)
         if path is None:
             from PySide6.QtWidgets import QFileDialog
-            path, _ = QFileDialog.getOpenFileName(
-                self.library_window, "Where is this file on your computer?", "",
-                "Documents (*.pdf *.txt *.md *.html *.htm *.docx *.pptx);;All Files (*.*)")
-            if not path:
-                return
-        self.main_window.open_document(path)
+            path, _ = QFileDialog.getOpenFileName(window, "Where is this file on your computer?", "",
+                                                  "Documents (*.pdf *.txt *.md *.html *.htm *.docx *.pptx);;All Files (*.*)")
+        return path
+
+    def show_source(self, doc_id: str, citation: dict, window=None) -> None:
+        """Show a passage ({page, passage, sentence, section}) of any document of the library."""
+        path = "" if self.main_window.viewer_for(doc_id) is not None else self._file_of(doc_id, window)
+        if path or self.main_window.viewer_for(doc_id) is not None:
+            self.main_window.show_source(doc_id, path, citation)
 
     def build_graph_for(self, doc_id: str) -> None:
         """Build the knowledge graph of a document that has none (or an incomplete one): same document, no copy."""
@@ -1122,6 +1187,7 @@ class WindowManager:
                 beliefs = [b.model_dump() for b in learner.concepts]
                 panel.set_learner(learner.level, beliefs, known_before(learner.model_dump()))
                 self.main_window.sidebar.recommendations_panel.set_review(beliefs)
+                self.count_review()
 
         self._bg.run(work, on_done=done, on_error=lambda e: self._notify_error("Loading learning status", e))
 

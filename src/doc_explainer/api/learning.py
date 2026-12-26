@@ -2,30 +2,29 @@
 quizzes and the diagnostic. A thin layer: it checks ownership, calls the ``System`` and shapes the results."""
 from __future__ import annotations
 
+import re
+import sys
+import time
+from collections import Counter
 from typing import Any, Callable, Dict, List, Optional
 
 from doc_explainer.core.common.knowledge import Concept
 from doc_explainer.core.common.learner import Evidence, EvidenceKind
+from doc_explainer.core.knowledge import normalize_name
+from doc_explainer.core.learner.anki import Card, to_text
 from doc_explainer.core.tutor.policy import KNOWN
+from doc_explainer.core.tutor.quiz import Pick
 from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
-from .schemas import (Ack, AnswerOut, BeliefOut, ConceptOut, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentRef, FeedbackBody,
-                      GrowthOut, GrowthPointOut, HistoryOut, HistoryPointOut, KnowledgeOut, ReviewItemOut, ReviewOut, LearnerOut, QuizOut, QuizQuestionOut, RelationOut, SectionDependencyOut,
+from .time_zone import zone_of
+from .schemas import (Ack, AnswerOut, BeliefOut, ConceptOut, ConceptResult, ContextOut, DailyReviewOut, DiagnosticBody, DiagnosticOut, DocumentRef, DueItemOut, FeedbackBody,
+                      GrowthOut, GrowthPointOut, HistoryOut, HistoryPointOut, KnowledgeOut, ReviewExportOut, ReviewItemOut, ReviewOut, ReviewQuestionsBody, LearnerOut, QuizOut, QuizQuestionOut, RelationOut, SectionDependencyOut,
                       SectionKnowledgeOut, SectionOut, SectionTextOut, StructureOut)
 
 MAX_LEARNER_CONCEPTS = 60
 SAYS_YES, SAYS_NO = 0.95, 0.05  # what the reader says about themselves is taken as nearly certain (and blended by the tracker)
-REVIEW_THRESHOLD = 0.6          # retention below this: due for review
-HALF_LIFE_DAYS = 2.0            # memory half-life with one observation; each further observation doubles it, to a cap
-MAX_HALF_LIFE_DAYS = 60.0
-
-
-def retention(p_known: float, evidence: int, age_days: float) -> float:
-    """What the reader probably still remembers: the belief decayed with time since it was last practised. More evidence
-    means slower forgetting (a simple spaced-repetition curve)."""
-    half_life = min(MAX_HALF_LIFE_DAYS, HALF_LIFE_DAYS * (2 ** max(0, evidence - 1)))
-    return p_known * 0.5 ** (max(0.0, age_days) / half_life)
+MAX_DUE_ITEMS = 200
 
 
 def _concept_out(c: Concept, structure) -> ConceptOut:
@@ -35,8 +34,8 @@ def _concept_out(c: Concept, structure) -> ConceptOut:
 
 
 class LearningApi:
-    def __init__(self, system: Any, owned: Callable[[str, str], dict]):
-        self._sys, self._owned = system, owned
+    def __init__(self, system: Any, owned: Callable[[str, str], dict], documents: Callable[[str], List[dict]]):
+        self._sys, self._owned, self._documents = system, owned, documents
 
     # ------------------------------------------------------------------ the document
     def structure(self, user_id: str, doc_id: str) -> StructureOut:
@@ -144,23 +143,68 @@ class LearningApi:
         self._sys.tracker.record(user_id, doc_id, Evidence(EvidenceKind.SELF_REPORT, [self._concept(doc_id, name).id], value=SAYS_YES if known else SAYS_NO))
         return Ack()
 
-    def review(self, user_id: str, doc_id: str, limit: int = 20, now_ts: Optional[float] = None) -> ReviewOut:
-        """Concepts the reader has met and is likely to be forgetting, weakest first (spaced repetition)."""
-        import time
+    # ------------------------------------------------------------------ review
+    def review(self, user_id: str, doc_id: str, limit: int = 20, time_zone: Optional[str] = None, now_ts: Optional[float] = None) -> ReviewOut:
+        """Concepts of one document that the reader showed something about, the most forgotten first (spaced repetition)."""
         self._owned(user_id, doc_id)
-        now_ts = time.time() if now_ts is None else now_ts
-        t = self._sys.tracker
-        position = t.position(user_id, doc_id)
-        concepts = {c.id: c for c in self._sys.knowledge_store.concepts(doc_id, position)}
-        items = []
-        for cid, b in t.beliefs(user_id, doc_id, list(concepts)).items():
-            if b.evidence <= 0 or not b.updated_at:
-                continue                                       # never practised: nothing to forget yet
-            r = retention(b.p_known, b.evidence, (now_ts - b.updated_at) / 86400.0)
-            items.append(ReviewItemOut(concept_id=cid, name=concepts[cid].name, p_known=round(b.p_known, 3), retention=round(r, 3),
-                                       last_seen=b.updated_at, due=r < REVIEW_THRESHOLD))
-        items.sort(key=lambda i: i.retention)
-        return ReviewOut(items=items[:limit])
+        items = self._sys.reviews.of_document(user_id, doc_id, time.time() if now_ts is None else now_ts, zone_of(time_zone))
+        return ReviewOut(items=[ReviewItemOut(**self._review_item(i)) for i in items[:limit]])
+
+    @staticmethod
+    def _review_item(i) -> Dict[str, Any]:
+        return dict(concept_id=i.concept.id, name=i.concept.name, p_known=round(i.p_known, 3), retention=round(i.when.retention, 3),
+                    last_seen=i.when.last_seen, due=i.when.due, due_at=i.when.due_at)
+
+    def _titles(self, user_id: str) -> Dict[str, str]:
+        """The reader's documents that have a graph."""
+        return {r["doc_id"]: r.get("title") or r.get("filename", "") for r in self._documents(user_id) if self._sys.knowledge_store.concepts(r["doc_id"])}
+
+    def daily_review(self, user_id: str, time_zone: Optional[str] = None, now_ts: Optional[float] = None) -> DailyReviewOut:
+        """What is due in all documents of the reader."""
+        titles = self._titles(user_id)
+        t = self._sys.reviews.today(user_id, list(titles), time.time() if now_ts is None else now_ts, zone_of(time_zone))
+        return DailyReviewOut(due=len(t.due), today=t.count, next_due_at=t.next_due_at,
+                              items=[DueItemOut(doc_id=i.doc_id, title=titles[i.doc_id], **self._review_item(i)) for i in t.due[:MAX_DUE_ITEMS]])
+
+    def review_questions(self, user_id: str, body: ReviewQuestionsBody, now_ts: Optional[float] = None) -> QuizOut:
+        """The next questions of the review: at most one model call, for those that are not there already."""
+        titles = self._titles(user_id)
+        asked = self._sys.quiz_store.concepts_of(user_id, body.have)
+        t = self._sys.reviews.today(user_id, list(titles), time.time() if now_ts is None else now_ts, zone_of(body.time_zone), asked)
+        items = t.due[:t.count]
+        if body.anyway:
+            items = [i for i in (*t.due, *t.later) if i.key not in asked and i.key not in t.answered]
+        picks = [Pick(i.doc_id, i.concept, i.position) for i in items[:body.count]]
+        ready = {(p.doc_id, p.concept.id): q for p in picks if (q := self._sys.quiz.kept(user_id, p))}
+        missing = [p for p in picks if (p.doc_id, p.concept.id) not in ready]
+        if missing:
+            with charged_to(user_id, "quiz", Counter(p.doc_id for p in missing).most_common(1)[0][0]):
+                ready.update({(q.doc_id, q.concept_id): q for q in self._sys.quiz.write(user_id, missing)})
+        found = [ready[k] for p in picks if (k := (p.doc_id, p.concept.id)) in ready]
+        return QuizOut(questions=[self._q(q, titles[q.doc_id]) for q in found])
+
+    def export_review(self, user_id: str, doc_id: Optional[str] = None) -> ReviewExportOut:
+        """The concepts the reader has met, with their definitions, for Anki. No model call."""
+        if doc_id:
+            self._owned(user_id, doc_id)
+        cards, left_out = [], 0
+        for d, title in self._titles(user_id).items():
+            if doc_id and d != doc_id:
+                continue
+            position = self._sys.tracker.position(user_id, d)
+            concepts = self._sys.knowledge_store.concepts(d, position)
+            defined = self._sys.knowledge.glossary(d, sys.maxsize if position is None else position, [c.id for c in concepts])
+            pages = {n.ordinal: n.page_start for n in self._sys.structure(d).nodes}
+            paged = len(set(pages.values())) > 1
+            for c in concepts:
+                if not defined.get(c.id):
+                    left_out += 1
+                    continue
+                source = title + (f", page {pages[c.introduced_ordinal]}" if paged and c.introduced_ordinal in pages else "")
+                cards.append(Card(f"{d}\n{normalize_name(c.name)}", c.name, f"{defined[c.id]}\n\n({source})", title))
+        name = (self._owned(user_id, doc_id).get("title") or "") if doc_id else ""
+        name = re.sub(r"[^\w -]", "_", name).strip()[:80] or "Doc Explainer"
+        return ReviewExportOut(filename=f"{name} - Anki.txt", text=to_text(cards), cards=len(cards), left_out=left_out)
 
     def history(self, user_id: str, doc_id: str, limit: int = 200) -> HistoryOut:
         """How the reader's belief in each concept changed, in order: the data behind a progress chart."""
@@ -217,7 +261,8 @@ class LearningApi:
             raise ServiceError("question_not_found", f"Question {question_id!r} not found.")
         except ValueError as e:
             raise ServiceError("invalid_params", str(e))
-        return AnswerOut(correct=r.correct, correct_index=r.correct_index, explanation=r.explanation, already_answered=r.already_answered)
+        return AnswerOut(correct=r.correct, correct_index=r.correct_index, explanation=r.explanation, already_answered=r.already_answered,
+                         page=r.page, passage=r.passage)
 
     def feedback(self, user_id: str, doc_id: str, body: FeedbackBody) -> Ack:
         self._owned(user_id, doc_id)
@@ -231,6 +276,6 @@ class LearningApi:
         return Ack()
 
     @staticmethod
-    def _q(q) -> QuizQuestionOut:
+    def _q(q, title: str = "") -> QuizQuestionOut:
         return QuizQuestionOut(id=q.id, concept_id=q.concept_id, concept=q.concept, question=q.question, options=q.options,
-                               difficulty=q.difficulty, kind=q.kind)
+                               difficulty=q.difficulty, kind=q.kind, doc_id=q.doc_id, title=title, page=q.page)

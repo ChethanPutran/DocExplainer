@@ -39,6 +39,19 @@ def _highlights_in_a_temporary_folder(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _the_look_of_the_app_is_as_before():
+    """A theme that one test puts on must not change the sizes and colours that the next one measures."""
+    app = QApplication.instance()
+    before = (app.palette(), app.styleSheet()) if app else None
+    yield
+    app = QApplication.instance()
+    if app and app.styleSheet() != (before[1] if before else ""):
+        app.setStyleSheet(before[1] if before else "")
+        if before:
+            app.setPalette(before[0])
+
+
+@pytest.fixture(autouse=True)
 def _collect_garbage_on_the_main_thread():
     """Qt objects caught in reference cycles must be destroyed on the GUI thread. If the garbage
     collector instead runs inside a worker thread (any allocation can trigger it), Qt aborts."""

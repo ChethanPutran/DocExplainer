@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMainWindow, QPushButton, QTabWidget
 
 from doc_explainer_ui.config import UIConfig
+from doc_explainer_ui.gui.managers.theme_manager import ThemeManager
 from doc_explainer_ui.gui.managers.window_manager import WindowManager
 from doc_explainer_ui.gui.widgets.common.model_table import ModelTable
 from doc_explainer_ui.gui.widgets.common.toolbar import MainToolbar
@@ -244,8 +245,11 @@ def test_selecting_does_not_render_the_pdf_again(qapp, tmp_path, monkeypatch):
     viewer.close()
 
 
+@pytest.mark.parametrize("theme", ["", "light"])
 @pytest.mark.parametrize("width", [1300, 900, 700])
-def test_settings_and_theme_stay_visible_in_a_narrower_window(qapp, pump, width):
+def test_settings_and_theme_stay_visible_in_a_narrower_window(qapp, pump, width, theme):
+    if theme:                                                # as in the app: its buttons are wider
+        ThemeManager(qapp).set_theme(theme)
     window = QMainWindow()
     toolbar = MainToolbar()
     window.addToolBar(toolbar)
@@ -261,6 +265,6 @@ def test_settings_and_theme_stay_visible_in_a_narrower_window(qapp, pump, width)
                 and visible(toolbar.toggle_sidebar_action))
     tutor = toolbar.widgetForAction(toolbar.toggle_sidebar_action)
     assert toolbar.width() - tutor.geometry().right() < 20      # at the right end, above its panel
-    window.resize(1400, 400)                                 # names come back when there is room again
+    window.resize(2000, 400)                                 # names come back when there is room again
     assert pump(lambda: toolbar.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
     window.close()

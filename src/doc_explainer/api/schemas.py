@@ -648,13 +648,43 @@ class ReviewItemOut(_Response):
     concept_id: str
     name: str
     p_known: float
-    retention: float               # p_known decayed by the time since the concept was last practised (0..1)
-    last_seen: float               # unix time of the last evidence
-    due: bool                      # retention fell below the review threshold
+    retention: float               # what is still remembered: 1 on the day of the last answer, 0.6 on the day it is due
+    last_seen: float               # unix time of the last graded answer, or of the first meeting if there is none
+    due: bool
+    due_at: float = 0.0            # unix time: the midnight at which the due day begins
 
 
 class ReviewOut(_Response):
     items: List[ReviewItemOut]     # weakest retention first
+
+
+class DueItemOut(ReviewItemOut):
+    doc_id: str
+    title: str
+
+
+class DailyReviewOut(_Response):
+    due: int                       # over all documents of the reader
+    today: int                     # of those, how many are left for today
+    items: List[DueItemOut]        # what is due, in the order in which it is asked
+    next_due_at: Optional[float] = None         # when the next one is due that is not due yet
+
+
+class ReviewQuestionsBody(TimeZoneParams):
+    count: int = Field(default=5, ge=1, le=5)
+    have: List[str] = Field(default_factory=list, max_length=50)       # questions the reader still has in front of them
+    anyway: bool = False                                               # nothing is due: ask about what is remembered least
+
+
+class ReviewExportParams(_Request):
+    doc_id: Optional[str] = Field(default=None, max_length=64)
+
+
+class ReviewExportOut(_Response):
+    filename: str
+    text: str
+    cards: int
+    left_out: int                  # concepts without a definition in the text
 
 
 class HistoryPointOut(_Response):
@@ -679,6 +709,10 @@ class LimitParams(DocIdParams):
     limit: int = Field(default=50, ge=1, le=500)
 
 
+class ReviewParams(LimitParams, TimeZoneParams):
+    pass
+
+
 class QuizQuestionOut(_Response):
     id: str
     concept_id: str
@@ -687,6 +721,9 @@ class QuizQuestionOut(_Response):
     options: List[str]
     difficulty: float
     kind: str
+    doc_id: str = ""
+    title: str = ""                # of the document
+    page: Optional[int] = None
 
 
 class QuizOut(_Response):
@@ -704,6 +741,8 @@ class AnswerOut(_Response):
     correct_index: int
     explanation: str = ""
     already_answered: bool = False
+    page: Optional[int] = None     # the passage that the question comes from
+    passage: str = ""
 
 
 class Ack(_Response):

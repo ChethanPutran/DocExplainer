@@ -2,9 +2,9 @@
 
 Purpose: one short session a day with what the reader is about to forget, from all documents, and an export for Anki.
 
-Status: proposed 2026-12-26, asked for by the owner. Not built. Decisions for the owner are in section 8.
+Status: built 2026-12-26, asked for by the owner; not tried in the running app, nor in Anki. The proposals of section 8 were followed; the owner can still change them.
 
-## 1. What exists, what is missing
+## 1. What existed, what was missing
 - `GET /documents/{id}/review` lists the concepts of one document with their `retention` and whether they are due. "Practise" in Progress starts a quiz.
 - `QuizService` writes questions, keeps the answer on the server and records graded answers.
 - Missing: a list over all documents, questions about exactly the concepts that are due, a session, an export.
@@ -26,6 +26,7 @@ migration, and nothing that can go stale.
 - An answer counts for the concepts it was about, not for those it only spread to in the graph.
 - A concept with other evidence but no graded answer is due one day after it was first met. Concepts that were only read past are not in the review:
   that would be hundreds.
+- A reader who never marked a section as read is taken to be at the end of the section that introduces the concept.
 - `retention = 0.6 ^ (days since / interval)`: exactly 0.6 on the day it is due. The field and its limit keep their meaning for the app, the SDK and
   the MCP server.
 
@@ -45,6 +46,8 @@ Rules that stay: a question uses only passages up to the reader's position in th
 each question counts once. `quiz_prompt` tells concepts apart by `c3`, which is not unique over documents, so the request uses its own numbers and maps
 them back.
 
+Questions the reader did not get to are kept and used next time.
+
 A question that was answered wrongly is shown again at the next review as it is. It costs nothing, and it is the one that needs repeating.
 
 After an answer: right or wrong, the explanation, and "Show me where", which opens the passage. With D12, the result is also recorded for the
@@ -54,15 +57,15 @@ same concept in the other documents where it already has evidence, marked `linke
 | Operation | Returns |
 |---|---|
 | `GET /v1/review?time_zone=` | `due`, `today` (after the limit), items with document, concept, `due_at`, `retention` |
-| `POST /v1/review/questions` (`count`, at most 5) | The next questions, each with its `doc_id`, title and page |
-| `POST /documents/{id}/quiz/{question_id}/answer` | As now |
+| `POST /v1/review/questions` (`count`, at most 5; `have`: ids the reader still has to answer; `anyway`: also when nothing is due) | The next questions, each with its `doc_id`, title and page |
+| `POST /documents/{id}/quiz/{question_id}/answer` | As before, and the `page` and `passage` the question comes from |
 | `GET /v1/review/export?format=anki&doc_id=` | A text file, see section 6 |
 
 Same in JSON-RPC and both SDK clients. `GET /documents/{id}/review` keeps its shape and gets `due_at`. Usage: activity `quiz`, charged for each request
 to the document with most of its questions.
 
 ## 5. App
-- Toolbar button "Review" with the number for today. The number is the only reminder: no dialog, no notification.
+- Toolbar button "Review" with the number for today, also on the icon, since a narrow window has no room for names. The number is the only reminder: no dialog, no notification.
 - One window: one question at a time, keys 1 to 4 and Enter, a bar, "Stop". At the end: how many were right, and when the next are due.
 - Nothing due: the date of the next one, and "Practise anyway" for the weakest concepts.
 - A document that has been deleted or whose graph is gone has no items.

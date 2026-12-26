@@ -12,7 +12,7 @@ from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
 from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, UsageReport,
-    Ack, ChatBody, ChatResult, ExportOut, HistoryOut, ReviewOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
+    Ack, ChatBody, ChatResult, ExportOut, HistoryOut, DailyReviewOut, ReviewExportOut, ReviewOut, ReviewQuestionsBody, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
     AnswerBody, AnswerOut, AskBody, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentInfo, DocumentList,
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, KnownBody, LearnerOut, NotSameBody, ProgressBody,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody,
@@ -234,9 +234,25 @@ def build_rest_router() -> APIRouter:
 
     @router.get("/documents/{doc_id}/review", response_model=ReviewOut, tags=["learner"],
                 summary="Concepts the reader is likely forgetting, weakest first")
-    def review(doc_id: str, limit: int = Query(default=20, ge=1, le=200), user: str = Depends(current_user),
+    def review(doc_id: str, limit: int = Query(default=20, ge=1, le=200),
+               time_zone: Optional[str] = Query(default=None, max_length=64), user: str = Depends(current_user),
                svc: DocumentApiService = Depends(get_service)):
-        return svc.learning.review(user, doc_id, limit)
+        return svc.learning.review(user, doc_id, limit, time_zone)
+
+    @router.get("/review", response_model=DailyReviewOut, tags=["learner"], summary="What is due today in all documents")
+    def daily_review(time_zone: Optional[str] = Query(default=None, max_length=64), user: str = Depends(current_user),
+                     svc: DocumentApiService = Depends(get_service)):
+        return svc.learning.daily_review(user, time_zone)
+
+    @router.post("/review/questions", response_model=QuizOut, tags=["learner"],
+                 summary="The next questions of today's review, from several documents in one model call")
+    def review_questions(body: ReviewQuestionsBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.learning.review_questions(user, body)
+
+    @router.get("/review/export", response_model=ReviewExportOut, tags=["learner"], summary="Concepts and definitions as a text file for Anki")
+    def export_review(doc_id: Optional[str] = Query(default=None, max_length=64), user: str = Depends(current_user),
+                      svc: DocumentApiService = Depends(get_service)):
+        return svc.learning.export_review(user, doc_id)
 
     @router.get("/documents/{doc_id}/history", response_model=HistoryOut, tags=["learner"],
                 summary="How belief in each concept changed over time")

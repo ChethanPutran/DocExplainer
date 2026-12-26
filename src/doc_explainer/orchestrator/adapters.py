@@ -162,6 +162,16 @@ class LearnerAdapter:
     def quiz_answer(self, user_id, doc_id, concept_id, correct, difficulty) -> List[BeliefChange]:
         return self.tracker.record(user_id, doc_id, Evidence(EvidenceKind.QUIZ_ANSWER, [concept_id], correct=correct, difficulty=difficulty))
 
+    def review_answer(self, user_id, doc_id, concept_id, correct, difficulty) -> List[BeliefChange]:
+        """The daily review asks once about a concept that is in several documents, so its answer counts in each that has evidence of its own."""
+        def record(doc, concept, **note):
+            return self.tracker.record(user_id, doc, Evidence(EvidenceKind.QUIZ_ANSWER, [concept], correct=correct, difficulty=difficulty, payload=note))
+        others = self.tracker.same.elsewhere(user_id, doc_id, concept_id) if self.tracker.same is not None else []
+        for doc, concept, _ in others:
+            if self.tracker.store.get_beliefs(user_id, doc, [concept]).get(concept, Belief(0)).evidence:
+                record(doc, concept, linked=doc_id)
+        return record(doc_id, concept_id, review=True)
+
     def plan_diagnostic(self, user_id, doc_id, candidates, k, asked) -> List[str]:
         beliefs = self.tracker.store.get_beliefs(user_id, doc_id)
         return plan_diagnostic(doc_id, [Candidate(cid, imp) for cid, imp in candidates], beliefs, self.tracker.graph, k, asked)
