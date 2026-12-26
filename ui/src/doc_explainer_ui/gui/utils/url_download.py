@@ -20,7 +20,7 @@ import httpx
 from .background import Cancelled
 from .web_page import UnreadablePage, clean_page, meta_redirect, safe_title
 
-SUPPORTED = (".pdf", ".txt", ".md", ".markdown", ".html", ".htm", ".docx", ".pptx")
+SUPPORTED = (".pdf", ".txt", ".md", ".markdown", ".html", ".htm", ".docx", ".pptx", ".epub")
 _BY_TYPE = {
     "application/pdf": ".pdf",
     "text/html": ".html",
@@ -29,6 +29,7 @@ _BY_TYPE = {
     "text/markdown": ".md",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+    "application/epub+zip": ".epub",
 }
 _ARXIV_ID = r"(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?"
 

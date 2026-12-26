@@ -22,7 +22,7 @@ from ..windows.progress_window import ProgressWindow
 from ..windows.review_window import ReviewWindow
 from ..windows.research_window import COMPLETED, ResearchWindow
 from ..windows.search_window import SearchWindow
-from ..utils import clock
+from ..utils import clock, epub_book
 from ..utils.highlight_search import HighlightSearch
 from ..utils.terms import Terms, seen_to
 from ..utils.paper_link import file_link, paper_details
@@ -177,6 +177,39 @@ class WindowManager:
 
         self._bg.run(lambda emit, cancel: download(link, folder, limit, progress=emit, cancel=cancel),
                      on_done=done, on_error=on_error, on_progress=on_progress)
+
+    def prepare_book_async(self, path: str, on_done, on_error) -> None:
+        """The PDF copy of an EPUB (made on this computer, not by the service)."""
+        def done(book):
+            paper = self._paper_files.pop(os.path.abspath(path), None)
+            if paper:                                       # it was opened for a paper of the research list
+                self._paper_files[os.path.abspath(book.path)] = paper
+            on_done(book)
+
+        self._bg.run(lambda emit, cancel: epub_book.prepare(path, cancel=cancel), on_done=done, on_error=on_error)
+
+    def _offer_to_delete_copy(self, path: str) -> None:
+        """After a book was deleted from the library: its copy holds the reader's highlights, so it goes only if they say so."""
+        try:
+            highlights = HighlightStore(path)
+            kept = len(highlights.load())
+        except OSError as e:
+            self._status(f"The copy of the book was kept: {e}", 10000)
+            return
+        from PySide6.QtWidgets import QMessageBox
+        with_it = f" with the {kept} highlight{'s' * (kept != 1)} and notes on its pages" if kept else ""
+        answer = QMessageBox.question(
+            self.library_window, "Delete the copy of the book",
+            f"The app made a copy of “{epub_book.shown_name(path)}” with fixed pages. Delete this copy too{with_it}?\n\n"
+            "The EPUB file itself is not touched.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            highlights.save([])
+            epub_book.delete_copy(path)
+        except (OSError, ValueError) as e:
+            self._notify_error("Deleting the copy of the book", e)
 
     def is_known_file(self, path: str) -> bool:
         """This file was already processed by the server before (so opening it again changes nothing there)."""
@@ -455,7 +488,7 @@ class WindowManager:
         if path is None:
             from PySide6.QtWidgets import QFileDialog
             path, _ = QFileDialog.getOpenFileName(window, "Where is this file on your computer?", "",
-                                                  "Documents (*.pdf *.txt *.md *.html *.htm *.docx *.pptx);;All Files (*.*)")
+                                                  "Documents (*.pdf *.txt *.md *.html *.htm *.docx *.pptx *.epub);;All Files (*.*)")
         return path
 
     def show_source(self, doc_id: str, citation: dict, window=None) -> None:
@@ -505,6 +538,7 @@ class WindowManager:
 
     def delete_from_library(self, doc_id: str) -> None:
         def done(_):
+            path = self.recents.path_for(doc_id)
             self._registered.discard(doc_id)
             self._structures.pop(doc_id, None)
             self._sessions.pop(doc_id, None)
@@ -512,6 +546,8 @@ class WindowManager:
             self.main_window.close_document(doc_id)
             self._status("Document deleted from the library", 5000)
             self.refresh_library()
+            if path and epub_book.about(path):
+                self._offer_to_delete_copy(path)
 
         def failed(err):
             self._notify_error("Deleting the document", err)
@@ -748,7 +784,7 @@ class WindowManager:
         else:
             from PySide6.QtWidgets import QFileDialog
             path, _ = QFileDialog.getOpenFileName(self.research_window, f"Open the file of “{paper['title']}”", "",
-                                                  "Documents (*.pdf *.txt *.md *.html *.htm *.docx *.pptx);;All Files (*.*)")
+                                                  "Documents (*.pdf *.txt *.md *.html *.htm *.docx *.pptx *.epub);;All Files (*.*)")
             if path:
                 self._paper_files[os.path.abspath(path)] = paper
                 self.main_window.open_document(path)

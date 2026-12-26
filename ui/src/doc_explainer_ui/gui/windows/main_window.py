@@ -16,6 +16,7 @@ from doc_explainer_ui.config import UIConfig
 from PySide6.QtGui import QCursor, QDesktopServices, QIcon
 from PySide6.QtCore import QUrl
 from .mode_dialog import ask_mode
+from ..utils.epub_book import about, damaged, is_epub, shown_name
 from ..managers.viewer_lifecycle import ViewerLifecycle
 from ..styles.icons import ALERT, COLOUR, icon
 from ..widgets.base.base_viewer import ViewerState
@@ -182,7 +183,7 @@ class MainWindow(QMainWindow):
             viewer.clear_find()
             viewer.setFocus()
 
-    SUPPORTED = (".pdf", ".txt", ".md", ".markdown", ".html", ".htm", ".docx", ".pptx")
+    SUPPORTED = (".pdf", ".txt", ".md", ".markdown", ".html", ".htm", ".docx", ".pptx", ".epub")
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasUrls() and any(_is_web(u) or u.toLocalFile().lower().endswith(self.SUPPORTED)
@@ -486,8 +487,9 @@ class MainWindow(QMainWindow):
             ready = True
         else:
             note = getattr(viewer, "ai_note", "") or "Document is being processed..."
-            self.sidebar.set_unavailable(note + "\n\nYou can read the document now. Explanations, questions and quizzes "
-                                                "appear here when it is ready.")
+            later = "" if note == damaged(viewer.current_path) else (
+                "\n\nYou can read the document now. Explanations, questions and quizzes appear here when it is ready.")
+            self.sidebar.set_unavailable(note + later)
             ready = False
         self.sidebar.chat_panel.set_enabled_for_document(ready)
 
@@ -550,7 +552,7 @@ class MainWindow(QMainWindow):
         menu.clear()
         paths = self.window_manager.get_recent_documents()
         for path in paths:
-            action = menu.addAction(os.path.basename(path))
+            action = menu.addAction(shown_name(path))
             action.setToolTip(path)
             action.setStatusTip(path)
             action.triggered.connect(lambda _=False, p=path: self.open_document(p))
@@ -587,7 +589,7 @@ class MainWindow(QMainWindow):
 
         path, _ = QFileDialog.getOpenFileName(
             self, "Open Document", "",
-            "All Files (*.*);;PDF Files (*.pdf);;Word (*.docx);;PowerPoint (*.pptx);;Text Files (*.txt *.md);;HTML Files (*.html *.htm)"
+            "All Files (*.*);;PDF Files (*.pdf);;Books (*.epub);;Word (*.docx);;PowerPoint (*.pptx);;Text Files (*.txt *.md);;HTML Files (*.html *.htm)"
         )
 
         if not path:
@@ -629,7 +631,7 @@ class MainWindow(QMainWindow):
         saved = getattr(wm, "saved_mode", lambda _p: None)(path)
         if saved:
             return saved
-        answer = ask_mode(os.path.basename(path), path.lower().endswith(".pdf"), indexing.pages_step, self)
+        answer = ask_mode(shown_name(path), path.lower().endswith(".pdf"), indexing.pages_step, self, about(path) is not None)
         if answer is None:
             return "as_read"                             # closed the question: a modest default, asked again next time
         mode, for_all = answer
@@ -650,7 +652,7 @@ class MainWindow(QMainWindow):
         if not path.lower().endswith((".pdf", ".pptx")):
             self.statusBar().showMessage("Reading modes apply to PDFs and slide decks. Open one first.", 5000)
             return
-        answer = ask_mode(os.path.basename(path), path.lower().endswith(".pdf"), self.config.indexing.pages_step, self)
+        answer = ask_mode(shown_name(path), path.lower().endswith(".pdf"), self.config.indexing.pages_step, self, about(path) is not None)
         if answer is None:
             return
         mode, for_all = answer
@@ -663,7 +665,7 @@ class MainWindow(QMainWindow):
     def _wants_graph(self, path: str) -> bool:
         """The knowledge-graph choice for this file: the setting, or (when it says "ask") the user, once per new file."""
         mode = self.config.knowledge.build_graph
-        if mode == "never":
+        if mode == "never" or damaged(path):
             return False
         if mode == "ask":
             known = getattr(self.window_manager, "is_known_file", lambda p: False)
@@ -671,7 +673,7 @@ class MainWindow(QMainWindow):
                 return False                 # already on the server: opening it again changes nothing
             answer = QMessageBox.question(
                 self, "Knowledge graph",
-                f"Build the knowledge graph for \u201c{os.path.basename(path)}\u201d?\n\n"
+                f"Build the knowledge graph for \u201c{shown_name(path)}\u201d?\n\n"
                 "Yes: explanations adapt to what you know, and quizzes and knowledge tracking work. Takes a few minutes.\n"
                 "No: read the document and ask questions only. You can build it later from the Library.",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.Yes)
@@ -726,6 +728,9 @@ class MainWindow(QMainWindow):
         ``place``: where to go in it. ``quiet``: the reader did not just ask for it (it was open last time), so problems are shown
         without a dialog, and the document itself is loaded when its tab is looked at.
         """
+        if is_epub(path):
+            self._open_book(path)
+            return
         if self._go_to_open(path, quiet):
             return
         try:
@@ -738,7 +743,7 @@ class MainWindow(QMainWindow):
                 if not viewer.load(path):
                     QMessageBox.warning(self, "Error", f"Failed to load document: {path}")
                     return
-            name = os.path.basename(path)
+            name = shown_name(path)
             note = getattr(self.window_manager, "note_opened", None)
             if note:
                 note(path)
@@ -756,6 +761,32 @@ class MainWindow(QMainWindow):
             return
 
         self._process(viewer, path, name, self._wants_graph(path), quiet)
+
+    def _open_book(self, path: str) -> None:
+        """An EPUB is read as a PDF copy with fixed pages, made the first time in the background."""
+        def done(book):
+            self.statusBar().clearMessage()
+            if book.lost:
+                answer = QMessageBox.question(
+                    self, "Text of this book is damaged", f"{damaged(book.path)}\n\nOpen it for reading only?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.Yes)
+                if answer != QMessageBox.StandardButton.Yes:
+                    return
+            elif book.new and book.formulas:
+                QMessageBox.information(
+                    self, "Formulas in this book", f"This book has {book.formulas} formulas in a form (MathML) whose structure is lost in the pages of the app: "
+                    "a fraction can appear as two letters in a row, and brackets and signs can be missing. The AI tutor sees them in the same way. "
+                    "If there is a PDF of this book, that is the better file to open.")
+            self.open_document(book.path)
+            if book.new:
+                self.statusBar().showMessage(f"{book.pages} pages in this copy. They are not the pages of the printed book.", 15000)
+
+        def failed(error: BaseException):
+            self.statusBar().clearMessage()
+            QMessageBox.warning(self, "Could not open the book", str(error))
+
+        self.statusBar().showMessage("Preparing the book...")
+        self.window_manager.prepare_book_async(path, on_done=done, on_error=failed)
 
     def _new_viewer(self, path: str):
         """A viewer for ``path``, connected but without the document."""
@@ -810,7 +841,7 @@ class MainWindow(QMainWindow):
         viewer.tab_state, viewer.ai_note = "wait", ""
         self.tabs.setTabIcon(self.tabs.indexOf(viewer), icon("wait"))
         self._refresh_ai()
-        self._process(viewer, path, os.path.basename(path), self._wants_graph(path), False)
+        self._process(viewer, path, shown_name(path), self._wants_graph(path), False)
 
     def _left_page(self, viewer) -> None:
         """A link was followed: until the new page is processed, nothing on the right belongs to it."""
@@ -859,6 +890,13 @@ class MainWindow(QMainWindow):
         tab can fall asleep and wake: the callbacks keep its handle, not the viewer."""
         run, tab = object(), viewer.tab
         viewer.run = run
+        unusable = damaged(path)
+        if unusable:                                         # a book whose text is not what is on its pages: nothing is sent
+            viewer.tab_state, viewer.ai_note = "warning", unusable
+            self.tabs.setTabIcon(self.tabs.indexOf(viewer), icon("warning", ALERT))
+            if self.tabs.currentWidget() is viewer:
+                self._refresh_ai()
+            return
         first_pages = {}
         indexing = self.config.indexing
         mode = viewer.index_mode = self._index_mode(path)

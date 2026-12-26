@@ -6,7 +6,7 @@ Shared rules for this project (code, tests, issues, commits, pull requests):
 
 The notes below describe the system in detail.
 
-A personal document tutor: upload a document (pdf, html, docx, txt, md, pptx), read it in a desktop app, and ask
+A personal document tutor: upload a document (pdf, epub, html, docx, txt, md, pptx), read it in a desktop app, and ask
 questions in a chat. Answers are pitched to what the reader already knows. Three installable packages in one repo:
 
 ```
@@ -124,6 +124,8 @@ Key ideas
 - Memory (D06): `managers/viewer_lifecycle.py` keeps `documents.live_viewers` viewers (LRU); other tabs are a `SleepingTab` with a `ViewerState`, built again
   when looked at. `tabs.widget(i)` can therefore CHANGE: callbacks that live longer than a moment keep `viewer.tab` (`TabHandle`), never the viewer, and
   whatever a viewer must keep goes into `ViewerState`. PDFs draw only pages in sight (`_clean` holds the drawn ones, `_size` works for all).
+- EPUB books (D19): `utils/epub_book.py` has `epub_convert.py` make a PDF copy in its own process, kept for good in `~/.doc_explainer/books/<hash>/` (highlights belong to its
+  bytes; never convert again by itself, never change page size or font). `about(path)` knows a copy, `damaged(path)` one whose text the tutor cannot use: it is never registered.
 - Web pages (D05): `viewers/web_viewer.py` shows the live page (Qt WebEngine) when `source.url` lies next to the saved copy; the copy is what the
   service gets, and what is shown offline. A link followed in the tab makes the new page its document (`MainWindow._follow_page`), without a
   knowledge graph. `AA_ShareOpenGLContexts` must be set before `QApplication`; a page must be deleted before the shared profile.

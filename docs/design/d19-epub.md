@@ -2,7 +2,8 @@
 
 Purpose: open an EPUB and use everything the app can do with a PDF, also for long books.
 
-Status: proposed 2026-12-26, asked for by the owner. Not built. Decisions for the owner are in section 7.
+Status: built 2026-12-27 with the proposals of section 7, asked for by the owner. Tried with nine real books (section 9), off screen. The owner has not confirmed the
+fixed pages yet, and it was not tried by hand in the running app.
 
 ## 1. The problem with pages
 An EPUB has no pages; its text flows. But much of the app counts in pages: processing a book bit by bit, the interactive reading mode, what the reader has "seen",
@@ -71,3 +72,30 @@ Scripts in a book are not run and pictures from the web are not fetched; a test 
   reading modes, highlights, places and citations. Many times the work. The copy does not stand in its way: it could come later for reading only.
 - Converting on the server: the app would then need to fetch the copy to show it.
 - Calibre: converts better, but is a large program that the reader would have to install.
+
+## 9. Tried with real books, 2026-12-27
+Books of Project Gutenberg and the EPUB 3 samples of the IDPF. "Contents": entries of the contents that lead to the page where their title stands.
+
+| Book | Pages | Seconds | Contents | Noticed |
+|---|---|---|---|---|
+| Frankenstein (novel) | 194 | 1.3 | 32 of 32 | |
+| War and Peace | 1618 | 10.5 | 385 of 385 | Opens in the viewer in 1 s once converted; the service reads the copy in 89 s |
+| Pride and Prejudice | 326 | 2.8 | 63 of 63 | The service finds few chapters as headings (ISS-0066) |
+| Die Verwandlung (German) | 50 | 0.6 | 5 of 5 | |
+| Dream of the Red Chamber (Chinese) | 743 | 4.5 | 1 of 1 | Text correct |
+| Alice, Peter Rabbit (pictures) | 125, 41 | 1.0, 0.4 | 6 of 6, 2 of 2 | 42 and 31 pictures in the copies |
+| A First Course in Linear Algebra | 799 | 9.8 | 94 of 94 | 10281 formulas in MathML: brackets and signs are lost, not only fractions. The app says so and recommends a PDF |
+| Mahabharata (Devanagari) | 5113 | 60 | | Text damaged; the check of section 3 notices it |
+
+No book in another script than Devanagari was called damaged.
+
+## 10. As built
+- `gui/utils/epub_convert.py` is the separate program, `epub_book.py` starts it and keeps the copy; `book.json` next to the copy says what it is (pages, formulas, lost scripts).
+  The hash of the EPUB leads to its copy, so `recent.json` needs no entry for it: Recent holds the copy, shown by the title of the book.
+- Damaged text: the letters are compared first; for scripts with vowel signs also the words, because there the letters can be complete and the words wrong. Such a book opens for
+  reading only and is never sent to the service, also not from Recent or at the next start.
+- The converter has a limit of 4 GB of memory besides the 2 minutes (on Linux).
+- Links to `http(s)` and inside the book stay in the copy; links to files of the computer are taken out. The PDF viewer of the app does not follow links yet, in any PDF (ISS-0067).
+- Deleting a book in the Library asks about the copy. After a yes, the highlights go too, since they belong to its pages.
+
+Limits: a copy that was opened for reading only is not in the Library, so it is deleted by hand (`~/.doc_explainer/books`).

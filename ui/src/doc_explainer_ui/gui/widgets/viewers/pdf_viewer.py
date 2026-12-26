@@ -14,6 +14,7 @@ from .highlights import COLOURS, Highlights, cited_colour, qcolour
 from .passage import find_passage
 from ...base.exceptions import ViewerError
 from ...styles.icons import icon, inline, pixmap
+from ...utils.epub_book import about
 from ...utils.layouts import clear_layout
 from ...utils.terms import AROUND
 
@@ -350,6 +351,7 @@ class PDFViewer(Highlights, DocumentViewer):
         """A frame of the right size for every page, so that places and links work; the pages in it are drawn when they come into sight."""
         # Clear existing pages
         self._clear_pages()
+        of_copy = f" of {len(self.doc)} in this copy" if about(self.doc.name) else ""       # (a book in print has other pages)
         
         for page_num in range(len(self.doc)):
             locked = page_num >= self._shown_pages()
@@ -366,7 +368,7 @@ class PDFViewer(Highlights, DocumentViewer):
                 self.hover.watch(page_label)                            # (the pointer also changes over the icon of a note)
 
             # Add page number label
-            page_number = QLabel(f"Page {page_num + 1}")
+            page_number = QLabel(f"Page {page_num + 1}" + of_copy)
             page_number.setAlignment(Qt.AlignCenter)
             page_number.setStyleSheet("color: #666; font-size: 10pt;")
 

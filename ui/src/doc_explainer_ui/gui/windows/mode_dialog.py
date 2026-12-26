@@ -13,7 +13,7 @@ MODES = (
 
 
 class ModeDialog(QDialog):
-    def __init__(self, filename: str, is_pdf: bool, step: int, parent=None):
+    def __init__(self, filename: str, is_pdf: bool, step: int, parent=None, book: bool = False):
         super().__init__(parent)
         self.setWindowTitle("Reading mode")
         box = QVBoxLayout(self)
@@ -31,7 +31,8 @@ class ModeDialog(QDialog):
             self.buttons[value] = button
         if not is_pdf:                                   # slides are not shown page by page
             self.buttons["interactive"].setEnabled(False)
-        self.buttons["interactive" if is_pdf else "as_read"].setChecked(True)
+        # a whole book is hundreds of paid requests, and page by page is slow to begin with
+        self.buttons["interactive" if is_pdf and not book else "as_read"].setChecked(True)
         self.always = QCheckBox("Use this for every document and do not ask again")
         box.addWidget(self.always)
         ok = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -44,7 +45,7 @@ class ModeDialog(QDialog):
         return next(value for value, button in self.buttons.items() if button.isChecked())
 
 
-def ask_mode(filename: str, is_pdf: bool, step: int, parent=None) -> Optional[Tuple[str, bool]]:
+def ask_mode(filename: str, is_pdf: bool, step: int, parent=None, book: bool = False) -> Optional[Tuple[str, bool]]:
     """``(mode, for every document)``, or None if the reader closed the question."""
-    dialog = ModeDialog(filename, is_pdf, step, parent)
+    dialog = ModeDialog(filename, is_pdf, step, parent, book)
     return (dialog.mode(), dialog.always.isChecked()) if dialog.exec() == QDialog.DialogCode.Accepted else None
