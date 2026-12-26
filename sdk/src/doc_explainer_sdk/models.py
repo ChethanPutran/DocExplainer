@@ -1035,3 +1035,80 @@ class LiteratureReviewFile(_Model):
     bib: str
     open_marks: int                      # sentences the reader has not looked at; they carry a remark in the file
     incomplete: List[IncompleteReference] = Field(default_factory=list)
+
+
+# ---- the news (D22)
+class NewsPaper(_Model):
+    arxiv_id: str
+    title: str
+    abstract: str = ""
+    votes: int = 0
+    comments: int = 0
+    why: str = ""                        # what it does, by the model; "" = not written
+    paper_id: str = ""                   # the reader has it already
+    near_title: str = ""                 # the paper of the reader it is close to
+
+
+class NewsGrowth(_Model):
+    area_id: str
+    name: str
+    new: Optional[int] = None
+    usual: Optional[int] = None          # on the same days of an average week of the four before
+    trend: str = ""                      # more | fewer | same; "" = cannot be said
+
+
+class NewsSentence(_Model):
+    text: str
+    papers: List[str]                    # arXiv ids
+
+
+class NewsWeek(_Model):
+    minutes: int = 0
+    finished: List[str] = Field(default_factory=list)
+    placed: int = 0
+
+
+class NewsIssue(_Model):
+    id: str
+    start: str
+    end: str
+    read: bool
+    created_at: float
+    missing: List[str] = Field(default_factory=list)       # papers | growth: this service did not answer
+    growth: List[NewsGrowth] = Field(default_factory=list)
+    discussed: Optional[NewsPaper] = None
+    close: List[NewsPaper] = Field(default_factory=list)
+    summary: List[NewsSentence] = Field(default_factory=list)
+    summary_state: str = "none"          # written | missing (can be asked for) | none (no papers)
+    titles: Dict[str, str] = Field(default_factory=dict)   # of the papers the summary is about
+    week: NewsWeek
+
+
+class NewsArea(_Model):
+    id: str
+    name: str
+    search: str
+
+
+class NewsDays(_Model):
+    start: str
+    end: str
+
+
+class NewsDue(NewsDays):
+    """What to ask the public services for."""
+    days: List[str]
+    before: List[NewsDays]
+    areas: List[NewsArea]
+
+
+class NewsNext(_Model):
+    id: str
+    title: str
+
+
+class News(_Model):
+    issues: List[NewsIssue]           # newest first
+    unread: int
+    due: Optional[NewsDue] = None
+    next_paper: Optional[NewsNext] = None                  # of the reading queue

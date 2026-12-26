@@ -94,6 +94,9 @@ lab:
   data_seed: 0                 # the one seed of the validation split, the same for every model
   metric: accuracy             # what a comparison reports first, unless the paper names another
 
+news:                          # the bell: what happened in your field
+  every: week                  # week | half (twice a week) | "off". The days go to Hugging Face, the search words of your areas to arXiv; one model request each
+
 startup:
   open_last_docs: true         # open the documents that were open when the app was closed, where you were in them
   check_updates: true

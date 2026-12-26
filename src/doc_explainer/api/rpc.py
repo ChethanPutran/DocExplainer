@@ -31,7 +31,7 @@ from .schemas import (CardChangesParams, CardParams, ComparisonBody, ComparisonC
 from .schemas import (LiteratureReviewBody, LiteratureReviewChangesParams, LiteratureReviewExportParams, LiteratureReviewIdParams, OutlineParams, SectionTextParams,
                       WriteParams)
 from .schemas import LibrarySessionSummaryParams, SessionSummaryParams
-from .schemas import AreasBody, CompareParams, PlacementParams
+from .schemas import AreasBody, CompareParams, NewsBody, NewsChangesParams, NewsIdParams, NewsParams, NewsSummaryParams, PlacementParams
 from .schemas import RegionExplainParams, RegionsParams
 from .service import DocumentApiService
 
@@ -118,6 +118,11 @@ METHODS: Dict[str, RpcMethod] = {
     "comparison.update":    RpcMethod(ComparisonChangesParams, lambda s, u, p: s.synthesis.update(u, p.comparison_id, p)),
     "comparison.delete":    RpcMethod(ComparisonIdParams, lambda s, u, p: (s.synthesis.delete(u, p.comparison_id), Ack())[1]),
     "comparison.export":    RpcMethod(ComparisonExportParams, lambda s, u, p: s.synthesis.export(u, p.comparison_id, p.format)),
+    "news.get":             RpcMethod(NewsParams, lambda s, u, p: s.news.news(u, p.every, p.time_zone)),
+    "news.make":            RpcMethod(NewsBody, lambda s, u, p: s.news.make(u, p)),
+    "news.write":           RpcMethod(NewsSummaryParams, lambda s, u, p: s.news.write(u, p.issue_id, p)),
+    "news.update":          RpcMethod(NewsChangesParams, lambda s, u, p: s.news.change(u, p.issue_id, p)),
+    "news.delete":          RpcMethod(NewsIdParams, lambda s, u, p: (s.news.delete(u, p.issue_id), Ack())[1]),
     "literature.list":      RpcMethod(NoParams, lambda s, u, p: s.drafts.reviews(u)),
     "literature.create":    RpcMethod(LiteratureReviewBody, lambda s, u, p: s.drafts.create(u, p)),
     "literature.get":       RpcMethod(LiteratureReviewIdParams, lambda s, u, p: s.drafts.review(u, p.review_id)),

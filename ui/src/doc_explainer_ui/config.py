@@ -163,6 +163,11 @@ class StartupConfig:
 
 
 @dataclass
+class NewsConfig:
+    every: str = _D["news"]["every"]          # week | half | off
+
+
+@dataclass
 class KnowledgeConfig:
     build_graph: str = _D["knowledge"]["build_graph"]          # always | ask | never
 
@@ -194,7 +199,7 @@ class ServerConfig:
 
 
 _SECTIONS = {"window": WindowConfig, "theme": ThemeConfig, "sidebar": SidebarConfig, "time": TimeConfig, "voice": VoiceConfig,
-             "documents": DocumentConfig, "indexing": IndexingConfig, "reading": ReadingConfig, "explanation": ExplanationConfig, "cache": CacheConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "lab": LabConfig, "system": SystemConfig,
+             "documents": DocumentConfig, "indexing": IndexingConfig, "reading": ReadingConfig, "explanation": ExplanationConfig, "cache": CacheConfig, "news": NewsConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "lab": LabConfig, "system": SystemConfig,
              "server": ServerConfig}
 
 
@@ -210,6 +215,7 @@ class UIConfig:
     explanation: ExplanationConfig = field(default_factory=ExplanationConfig)
     cache: CacheConfig = field(default_factory=CacheConfig)
     reading: ReadingConfig = field(default_factory=ReadingConfig)
+    news: NewsConfig = field(default_factory=NewsConfig)
     startup: StartupConfig = field(default_factory=StartupConfig)
     knowledge: KnowledgeConfig = field(default_factory=KnowledgeConfig)
     lab: LabConfig = field(default_factory=LabConfig)

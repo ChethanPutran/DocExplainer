@@ -1764,3 +1764,136 @@ class LiteratureReviewFile(_Response):
     bib: str
     open_marks: int                      # sentences the reader has not looked at; they carry a remark in the file
     incomplete: List[IncompleteReference] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------------------------- the news (D22)
+_Day = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+_Every = Literal["week", "half"]
+
+
+class NewsPaperBody(_Request):
+    arxiv_id: str = Field(min_length=1, max_length=40)
+    title: str = Field(min_length=1, max_length=500)
+    abstract: str = Field(default="", max_length=10_000)
+    votes: int = Field(default=0, ge=0)
+    comments: int = Field(default=0, ge=0)
+
+
+class NewsCountBody(_Request):
+    """New papers of an area; None = arXiv did not answer."""
+    area_id: _Id
+    new: Optional[int] = Field(default=None, ge=0)
+    before: Optional[int] = Field(default=None, ge=0)      # on the same days of the four weeks before, together
+
+
+class NewsBody(_Request):
+    """What the app found out about a period that is due."""
+    start: _Day
+    end: _Day
+    every: _Every = "week"
+    papers: Optional[List[NewsPaperBody]] = Field(default=None, max_length=1000)        # None = Hugging Face did not answer
+    counts: List[NewsCountBody] = Field(default_factory=list, max_length=30)
+    language: _Language = ""
+    time_zone: Optional[str] = Field(default=None, max_length=64)
+
+
+class NewsSummaryBody(_Request):
+    language: _Language = ""
+    time_zone: Optional[str] = Field(default=None, max_length=64)
+
+
+class NewsChanges(_Request):
+    read: bool
+
+
+class NewsParams(_Request):
+    every: _Every = "week"
+    time_zone: Optional[str] = Field(default=None, max_length=64)
+
+
+class NewsIdParams(_Request):
+    issue_id: _Id
+
+
+class NewsSummaryParams(NewsSummaryBody, NewsIdParams):
+    pass
+
+
+class NewsChangesParams(NewsChanges, NewsIdParams):
+    pass
+
+
+class NewsPaper(_Response):
+    arxiv_id: str
+    title: str
+    abstract: str = ""
+    votes: int = 0
+    comments: int = 0
+    why: str = ""                        # what it does, by the model; "" = not written
+    paper_id: str = ""                   # the reader has it already
+    near_title: str = ""                 # the paper of the reader it is close to
+
+
+class NewsGrowth(_Response):
+    area_id: str
+    name: str
+    new: Optional[int] = None
+    usual: Optional[int] = None          # on the same days of an average week of the four before
+    trend: str = ""                      # more | fewer | same; "" = cannot be said
+
+
+class NewsSentence(_Response):
+    text: str
+    papers: List[str]                    # arXiv ids
+
+
+class NewsWeek(_Response):
+    minutes: int = 0
+    finished: List[str] = Field(default_factory=list)
+    placed: int = 0
+
+
+class NewsIssueOut(_Response):
+    id: str
+    start: str
+    end: str
+    read: bool
+    created_at: float
+    missing: List[str] = Field(default_factory=list)       # papers | growth: this service did not answer
+    growth: List[NewsGrowth] = Field(default_factory=list)
+    discussed: Optional[NewsPaper] = None
+    close: List[NewsPaper] = Field(default_factory=list)
+    summary: List[NewsSentence] = Field(default_factory=list)
+    summary_state: str = "none"          # written | missing (can be asked for) | none (no papers)
+    titles: Dict[str, str] = Field(default_factory=dict)   # of the papers the summary is about
+    week: NewsWeek
+
+
+class NewsArea(_Response):
+    id: str
+    name: str
+    search: str
+
+
+class NewsDays(_Response):
+    start: str
+    end: str
+
+
+class NewsDue(NewsDays):
+    """What to ask the public services for."""
+    days: List[str]
+    before: List[NewsDays]
+    areas: List[NewsArea]
+
+
+class NewsNext(_Response):
+    id: str
+    title: str
+
+
+class NewsOut(_Response):
+    issues: List[NewsIssueOut]           # newest first
+    unread: int
+    due: Optional[NewsDue] = None
+    next_paper: Optional[NewsNext] = None                  # of the reading queue

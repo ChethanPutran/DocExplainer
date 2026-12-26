@@ -163,7 +163,7 @@ def test_the_tab_in_front_and_a_busy_one_stay(app, tmp_path, monkeypatch):
     assert asleep(w) == [True, True, False]
 
 
-def test_a_document_that_cannot_be_opened_again_says_so_and_can_be_tried_again(app, tmp_path):
+def test_a_document_that_cannot_be_opened_again_says_so_and_can_be_tried_again(app, tmp_path, pump):
     w = app.main_window
     a = make(tmp_path, "a.txt")
     for path in (a, make(tmp_path, "b.txt"), make(tmp_path, "c.txt")):
@@ -178,8 +178,7 @@ def test_a_document_that_cannot_be_opened_again_says_so_and_can_be_tried_again(a
     tab.again.click()
     back = w.tabs.widget(0)
     assert not asleep(w)[0] and w.contents.viewer is back
-    w.pump(0.6)
-    assert back.resume_at is None and back.place()[0] > 100         # and the reader is where they were
+    assert pump(lambda: back.resume_at is None) and back.place()[0] > 100         # and the reader is where they were
 
 
 def test_headings_that_arrive_late_go_to_the_viewer_that_is_there_now(app, tmp_path):

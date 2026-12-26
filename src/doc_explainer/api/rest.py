@@ -17,7 +17,7 @@ from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, Usage
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, KnownBody, LearnerOut, NotSameBody, ProgressBody,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody, SummaryBody,
 )
-from .schemas import AreaListOut, AreasBody, CompareBody, PlacementBody, PlacementOut
+from .schemas import (AreaListOut, AreasBody, CompareBody, NewsBody, NewsChanges, NewsIssueOut, NewsOut, NewsSummaryBody, PlacementBody, PlacementOut)
 from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, ReferencesBody, ReferencesOut, ReferencesRead, LibraryChatBody, LibrarySessionCreateBody, PaperBody, PaperChanges,
                       PaperDetail, PaperGraph, PaperList, PaperOut, QueueBody, QueueOut, ReadingTimeBody, ResearchProgress, Status)
 from .schemas import (BuildModelBody, ExperimentBody, LabExperimentDetail, LabExperimentList, LabExperimentOut, LabModelList, LabModelOut,
@@ -671,6 +671,28 @@ def build_rest_router() -> APIRouter:
     def research_progress(time_zone: Optional[str] = Query(default=None, max_length=64),
                           user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
         return svc.research.progress(user, time_zone)
+
+    # ------------------------------------------------------------------ the news
+    @router.get("/news", response_model=NewsOut, tags=["news"], summary="The issues, and what to ask the public services for when one is due")
+    def news(every: Literal["week", "half"] = "week", time_zone: Optional[str] = Query(default=None, max_length=64),
+             user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.news.news(user, every, time_zone)
+
+    @router.post("/news", response_model=NewsIssueOut, tags=["news"], summary="Make the issue that is due from what was found; one that is there comes back as it is")
+    def make_news(body: NewsBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.news.make(user, body)
+
+    @router.post("/news/{issue_id}/summary", response_model=NewsIssueOut, tags=["news"], summary="Write a summary that is missing")
+    def write_news(issue_id: str, body: NewsSummaryBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.news.write(user, issue_id, body)
+
+    @router.patch("/news/{issue_id}", response_model=NewsIssueOut, tags=["news"], summary="Read, or not read")
+    def change_news(issue_id: str, body: NewsChanges, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.news.change(user, issue_id, body)
+
+    @router.delete("/news/{issue_id}", status_code=204, tags=["news"], summary="Delete an issue; its days do not come again")
+    def delete_news(issue_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        svc.news.delete(user, issue_id)
 
     combined = APIRouter()
     combined.include_router(open_router)

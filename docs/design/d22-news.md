@@ -2,7 +2,8 @@
 
 Purpose: once or twice a week, a page that can be read in two minutes: how much each area grew, which paper was discussed most, and what of it matters to the reader.
 
-Status: asked for by the owner 2026-12-27, who left the decisions to the proposals below. Not built.
+Status: asked for by the owner 2026-12-27, who left the decisions to the proposals below. Built (W1, W2) and tried in the app off screen on 2026-12-27 with the
+real issue of 14 to 20 December 2026: its counts and votes were the same as those of arXiv and Hugging Face asked by hand.
 
 ## 1. The problem is too much input
 A feed would add to it. So an issue has an end: **at most five papers**, one short summary, one line for each area. Weeks that were missed are not made up for: only the
@@ -19,8 +20,10 @@ last complete period gets an issue. There is no sound, no window that opens by i
 
 Votes measure attention, not quality; the page says so once. A count says how much was written under some words, not how much was found out.
 
-**Period:** a week (Monday to Sunday), or two parts of it (Monday to Wednesday, Thursday to Sunday). arXiv needs a day to list what came in, so an issue is due one day after its end.
-Growth compares papers for each day, so that periods of different length can be compared.
+**Period:** a week (Monday to Sunday), or two parts of it (Monday to Wednesday, Thursday to Sunday). What comes in on a weekend is listed by arXiv in the night to Tuesday, so an issue is due two days
+after its last day. Days that were in an issue do not come again, also when the setting changes or the issue was deleted.
+Growth compares with the same days of the four weeks before, because few papers come in on a weekend. It is called "more" or "fewer" only when the difference is larger
+than chance would make (twice the spread of such a count); otherwise it is "about as many as usual".
 
 **Numbers are worked out in code.** A number in the summary that is not in what the model was given takes the sentence out.
 A paper the model names must be one it was given.
@@ -29,7 +32,8 @@ A paper the model names must be one it was given.
 The app asks the two public services, as it does for suggested papers (D03, section 10); the service stays without outside calls except to the model.
 
 1. At start, and every few hours while it runs, the app asks the service whether an issue is due (`GET /news`).
-2. If so, a worker thread gets the lists: one request for each day from Hugging Face, two for each area from arXiv, three seconds apart as arXiv asks.
+2. If so, a worker thread gets the lists: one request for each day from Hugging Face, two for each area from arXiv (computer science,
+   machine learning and signal processing only), three seconds apart as arXiv asks. This takes about a minute and a half.
 3. `POST /news` with what was found. The service chooses, asks the model, stores the issue.
 4. The bell shows how many issues are unread.
 
@@ -57,8 +61,9 @@ Usage: activity `news`. Settings of the app: `news.every: week | half | off` (de
 
 ## 6. App
 - Toolbar: a bell with the number of unread issues. Reading an issue clears it.
-- The window has the issues on the left and one issue on the right, in the order of section 2. Each paper has "Open", "Add to my papers" and its page on arXiv.
-- "Make it now" makes the issue that is due without waiting for the next look.
+- The window has the issues on the left and one issue on the right: summary, most discussed, close, growth, the reader's days. "Abstract" shows the authors' own words
+  beside the sentence of the model. Each paper has "Open", "Add to my papers" and its page on arXiv.
+- "Make the new issue" makes the one that is due: after a failure, or when the setting is `off`.
 
 ## 7. Tests
 - Periods: a week, both halves, the change of year, the day of waiting, time zones. An old missed period is not due.

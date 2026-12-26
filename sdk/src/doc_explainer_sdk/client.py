@@ -670,6 +670,29 @@ class DocExplainerClient(_Base):
         """Progress over all papers, each counted once. ``time_zone`` ("Asia/Kolkata"): where the reader's weeks begin."""
         return m.ResearchProgress.model_validate(self._call("research_progress", time_zone=time_zone))
 
+    # ---- what happened in the field (D22)
+    def news(self, every: str = "week", time_zone: Optional[str] = None) -> m.News:
+        """The issues, how many are unread, and ``due``: what to ask the public services for. ``every``: week | half."""
+        return m.News.model_validate(self._call("news", every=every, time_zone=time_zone))
+
+    def make_news(self, start: str, end: str, *, every: str = "week", papers: Optional[List[Dict[str, Any]]] = None, counts: Optional[List[Dict[str, Any]]] = None,
+                  language: Optional[str] = None, time_zone: Optional[str] = None, timeout: float = 600.0) -> m.NewsIssue:
+        """The issue of the days that are due. ``papers``: arxiv_id, title, abstract, votes, comments (None = that service did not answer);
+        ``counts``: area_id, new, before. One request to the model."""
+        return m.NewsIssue.model_validate(self._call("make_news", _timeout=timeout, start=start, end=end, every=every, papers=papers, counts=counts or [],
+                                                     language=language, time_zone=time_zone))
+
+    def write_news(self, issue_id: str, *, language: Optional[str] = None, time_zone: Optional[str] = None, timeout: float = 600.0) -> m.NewsIssue:
+        """Write a summary that is missing."""
+        return m.NewsIssue.model_validate(self._call("write_news", _timeout=timeout, issue_id=issue_id, language=language, time_zone=time_zone))
+
+    def update_news(self, issue_id: str, read: bool) -> m.NewsIssue:
+        return m.NewsIssue.model_validate(self._call("update_news", issue_id=issue_id, read=read))
+
+    def delete_news(self, issue_id: str) -> None:
+        """Its days do not come again."""
+        self._call("delete_news", issue_id=issue_id)
+
     # ---- the lab: from a paper to a model in Modelwright (D09)
     def lab_status(self) -> m.LabStatus:
         """Whether Modelwright answers, and what it can train."""
@@ -1307,6 +1330,29 @@ class AsyncDocExplainerClient(_Base):
     async def research_progress(self, time_zone: Optional[str] = None) -> m.ResearchProgress:
         """Progress over all papers, each counted once. ``time_zone`` ("Asia/Kolkata"): where the reader's weeks begin."""
         return m.ResearchProgress.model_validate(await self._call("research_progress", time_zone=time_zone))
+
+    # ---- what happened in the field (D22)
+    async def news(self, every: str = "week", time_zone: Optional[str] = None) -> m.News:
+        """The issues, how many are unread, and ``due``: what to ask the public services for. ``every``: week | half."""
+        return m.News.model_validate(await self._call("news", every=every, time_zone=time_zone))
+
+    async def make_news(self, start: str, end: str, *, every: str = "week", papers: Optional[List[Dict[str, Any]]] = None, counts: Optional[List[Dict[str, Any]]] = None,
+                  language: Optional[str] = None, time_zone: Optional[str] = None, timeout: float = 600.0) -> m.NewsIssue:
+        """The issue of the days that are due. ``papers``: arxiv_id, title, abstract, votes, comments (None = that service did not answer);
+        ``counts``: area_id, new, before. One request to the model."""
+        return m.NewsIssue.model_validate(await self._call("make_news", _timeout=timeout, start=start, end=end, every=every, papers=papers, counts=counts or [],
+                                                     language=language, time_zone=time_zone))
+
+    async def write_news(self, issue_id: str, *, language: Optional[str] = None, time_zone: Optional[str] = None, timeout: float = 600.0) -> m.NewsIssue:
+        """Write a summary that is missing."""
+        return m.NewsIssue.model_validate(await self._call("write_news", _timeout=timeout, issue_id=issue_id, language=language, time_zone=time_zone))
+
+    async def update_news(self, issue_id: str, read: bool) -> m.NewsIssue:
+        return m.NewsIssue.model_validate(await self._call("update_news", issue_id=issue_id, read=read))
+
+    async def delete_news(self, issue_id: str) -> None:
+        """Its days do not come again."""
+        await self._call("delete_news", issue_id=issue_id)
 
     # ---- the lab: from a paper to a model in Modelwright (D09)
     async def lab_status(self) -> m.LabStatus:
