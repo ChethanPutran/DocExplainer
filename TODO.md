@@ -7,7 +7,7 @@ the app working.
 
 ## Owner actions
 - [ ] Revoke the old Google API key (ISS-0001).
-- [ ] Choose a main model that answers, in Settings > Model (ISS-0003).
+- [x] Choose a main model that answers (ISS-0003): `deepseek/deepseek-v4-flash-0731`, now also the packaged default.
 - [ ] Decide whether to remove the old `data/`, `db/` and `output/` files from the public history (ISS-0002).
 - [ ] Require the `commits` and `pr-title` checks on `main` in the GitHub branch settings, so a failing check blocks the merge.
 
@@ -20,9 +20,10 @@ Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](doc
 - [x] **T3** `service.py`, System wiring, REST/RPC/SDK for papers, dependencies, queue, collections (R4, R5, R7, R8, R15). Done when: parity test passes; document delete keeps the paper.
 
 ### Phase 2: prerequisites and completion
-- [ ] **T4** `references.py` (R1). Done when: splits numbered and author-year lists from real parsed PDFs; finds arXiv ids and DOIs.
-- [ ] **T5** `analyzer.py`, prerequisites (R1, R13). Done when: invented references and quotes dropped; run on 3 real papers with a live model and results reviewed.
-- [ ] **T6** Analysis worker, endpoints, `research.analyze` setting (R1, R2). Done when: runs once per paper; failure can be retried; ingest not delayed.
+T4 to T6 have **low priority** (owner, 2026-12-26): adding prerequisites by hand and the suggest buttons (T17) cover most of the need.
+- [ ] **T4** (low priority) `references.py` (R1). Done when: splits numbered and author-year lists from real parsed PDFs; finds arXiv ids and DOIs.
+- [ ] **T5** (low priority) `analyzer.py`, prerequisites (R1, R13). Done when: invented references and quotes dropped; run on 3 real papers with a live model and results reviewed.
+- [ ] **T6** (low priority) Analysis worker, endpoints, `research.analyze` setting (R1, R2). Done when: runs once per paper; failure can be retried; ingest not delayed.
 - [ ] **T7** Sessions and completion with recommendations (R9, R10). Done when: one transaction; unlocked papers correct in chains and diamonds; reversal works.
 
 ### Phase 3: reading assistant, queue and collections in the app
@@ -42,9 +43,9 @@ Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](doc
   is saved without a click; existing collections keep their papers and order.
 
 ### Phase 4: graph, progress, roadmap
-- [ ] **T11** Graph tab with editing (R5, R6). Done when: states visible without relying on colour; cycle attempt explained.
+- [ ] **T11** Graph tab with editing (R5, R6). The server, API and SDK already give the graph; only the tab is missing. Done when: states visible without relying on colour; cycle attempt explained.
 - [x] **T12** Progress tab (R11). Done when: matches backend figures.
-- [ ] **T13** Collection roadmap (R14). Done when: uses only papers already known to the app; result can be edited.
+- **T13** Collection roadmap (R14). **Dropped** by the owner 2026-12-26: the recommended order with its warnings (T15) is enough. Not built.
 - [ ] **T14** CLAUDE.md, ARCHITECTURE.md, full test run (R15). Done when: all three suites pass.
 
 ## Usage and citations
@@ -73,6 +74,71 @@ Asked for by the owner 2026-12-26. Design: [D10](docs/design/d10-mcp-server.md).
   from the real backend with the scripted model; a slow answer costs one model call.
 - [ ] **P2** Use it from PAI with a real model, with the owner's permission.
 - [ ] **P3** Answer a quiz from the assistant. Needs a tool that is not in the first version.
+
+## Library and papers (proposed 2026-12-26)
+Asked for by the owner. Designs D11 to D16; the decisions at the end of each are the owner's and come before the code. Suggested order: K0, then D11, D12, D13;
+B1 can be built at any time; D14 and D15 do not depend on the others; D16 needs D15.
+
+### Ask across documents ([D11](docs/design/d11-ask-across-documents.md))
+- [ ] **A1** Search over several documents and `Sources` for several structures. Done when: time measured for 50 documents; each of up to 6 documents has a passage.
+- [ ] **A2** `LibraryTutor`, sessions of a scope, coverage, API and SDK. Done when: links name the right document over both protocols; other users' ids are "not found".
+- [ ] **A3** Window, "Ask this collection", links that open the document. Done when: tried in the running app.
+
+### Knowledge that carries over ([D12](docs/design/d12-carried-knowledge.md))
+- [ ] **K0** Fix ISS-0058 and ISS-0060. Done when: deleting removes learner records; beliefs follow the names when a graph is built again.
+- [ ] **K1** A labelled set of same and different concepts, and the limits measured on it. Done when: figures are in D12; wrong matches are rarer than 1 in 50.
+- [ ] **K2** `carry.py`, `SameConcept`, `carried_from`, "Not the same". Done when: one quiz answer is never counted twice; switched off, results are as today.
+- [ ] **K3** Shown in Progress and in the tutor's prompt. Done when: tried in the running app.
+
+### Daily review ([D13](docs/design/d13-daily-review.md))
+- [ ] **V1** `schedule.py` from graded answers (ISS-0059). Done when: asking about a concept does not postpone its review; one document and all agree.
+- [ ] **V2** Review over all documents, questions in fives. Done when: 15 questions from 3 documents are 3 calls.
+- [ ] **V3** Review window and toolbar number. Done when: tried in the running app.
+- [ ] **V4** Export for Anki. Done when: imported in Anki twice without doubles.
+
+### Equations and figures ([D14](docs/design/d14-equations-and-figures.md))
+- [ ] **E1** `regions.py`. Done when: 18 of 20 equations and 8 of 10 figures in 3 real papers are framed correctly; ordinals are unchanged.
+- [ ] **E2** `core/common/quotes.py`, moved out of `core/lab`. Done when: the lab's tests pass unchanged.
+- [ ] **E3** Explanation with checked quotes, stored, API and SDK. Done when: an invented quote has no link; a second request makes no call.
+- [ ] **E4** Frames and card in the app. Done when: tried in the running app, with a live model and the owner's permission.
+
+### Compare papers ([D15](docs/design/d15-compare-papers.md))
+- [ ] **C1** Cards with checked entries (needs E2), store, API and SDK. Done when: "not stated" and "not read yet" are told apart; the reader's changes survive.
+- [ ] **C2** Comparisons, own columns, export. Done when: a new column costs one call for each paper; formulas in CSV are harmless.
+- [ ] **C3** Table in the Research window. Done when: tried on 5 real papers with a live model and the owner's permission, each cell checked.
+
+### Literature review ([D16](docs/design/d16-literature-review.md))
+- [ ] **B1** BibTeX in and out. Done when: a Zotero export goes in and out without loss; keys never change.
+- [ ] **B2** Outline. Done when: every chosen paper is placed or named as not used.
+- [ ] **B3** Sections with sources and marks, `MarkerFilter` in `core/common`. Done when: a statement without a source is marked; edited text is never overwritten.
+- [ ] **B4** Window and export. Done when: tried on 5 real papers with a live model and the owner's permission, each statement checked.
+
+## Smaller additions (proposed 2026-12-26)
+Asked for by the owner. The decisions at the end of each design are the owner's and come before the code. They do not depend on each other.
+
+### Notes on the page ([D20](docs/design/d20-notes-on-the-page.md))
+- [ ] **N1** Highlights that cannot lose a note (ISS-0062): `note` field, safe saving, highlighting over, clearing. Done when: no action drops a text without asking or undo.
+- [ ] **N2** Writing, showing and opening notes in the PDF and text viewers. Done when: tried in the running app; a click beside the icon still selects text.
+- [ ] **N3** The list in the left panel, Markdown export, comments in the saved PDF. Done when: another PDF program shows the notes; the original is unchanged.
+- [ ] **N4** Web pages, and bookmarks as notes. Done when: a note on a page that changed is still in the list.
+
+### Search everything ([D17](docs/design/d17-search-everything.md))
+- [ ] **S1** `core/search` with FTS5, fed and cleared with documents, notes and messages; API and SDK. Done when: nothing of a deleted document is left; users isolated.
+- [ ] **S2** The box (Ctrl+K), with highlights searched by the app. Done when: tried in the running app; every hit leads to its place.
+
+### Definitions on hover ([D18](docs/design/d18-hover-definitions.md))
+- [ ] **D1** `GET /documents/{id}/terms`, and ISS-0061 fixed. Done when: no definition from after the reader's position is returned.
+- [ ] **D2** Finding terms, the small window, PDF and text viewers. Done when: tried in the running app; hovering makes no request.
+- [ ] **D3** Web pages. Done when: the same terms are found as in the saved copy.
+
+### EPUB books ([D19](docs/design/d19-epub.md))
+- [ ] **H1** Try the conversion with 5 real books. Done when: results are in D19 and the owner has decided on fixed pages.
+- [ ] **H2** `epub_book.py`: checks, conversion in its own process, copy kept. Done when: broken and protected books are refused clearly; damaged scripts are noticed.
+- [ ] **H3** Opening, Recent, deleting. Done when: tried in the running app with a book of more than 800 pages.
+
+### Answers in another language ([D04](docs/design/d04-explanation-levels.md#language-of-the-answers-proposed-2026-12-26-not-built))
+- [ ] **G1** `language` in requests, prompts, quiz and summary; translated search text; citations without a sentence. Done when: `document` leaves every prompt unchanged.
+- [ ] **G2** Setting, box in the chat, a voice for each language. Done when: tried in the running app with a live model and the owner's permission.
 
 ## Later: learn the explanation level from feedback
 Asked for by the owner; to be done after the research journey. Write a design first.
