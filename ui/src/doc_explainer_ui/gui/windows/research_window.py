@@ -598,6 +598,7 @@ class ResearchWindow(QDialog):
     compare_requested = Signal(dict)                # a collection
     review_requested = Signal(dict)                 # the same: write a literature review
     place_requested = Signal(dict)                  # a paper: where it belongs
+    quick_pass_requested = Signal(list)             # papers, in the order to look at them
     areas_requested = Signal()                      # change how the field is divided
     collection_papers_changed = Signal(str, list)
     import_requested = Signal(str)                  # a BibTeX file
@@ -731,6 +732,7 @@ class ResearchWindow(QDialog):
         menu = QMenu(self)
         menu.addAction("Open").triggered.connect(lambda: self.open_requested.emit(paper))
         menu.addAction("Edit...").triggered.connect(lambda: self._edit_paper(paper))
+        menu.addAction("Quick pass...").triggered.connect(lambda: self.quick_pass_requested.emit([paper]))
         menu.addAction("Place this paper...").triggered.connect(lambda: self.place_requested.emit(paper))
         states = menu.addMenu("Set status")
         for status, text in STATUS_TEXT.items():
@@ -763,7 +765,10 @@ class ResearchWindow(QDialog):
         self.recommended.clicked.connect(self._recommended_order)
         self.take_out.clicked.connect(lambda: self._with(self.queue_table, lambda p: self.dequeue_requested.emit(p["id"])))
         top = QHBoxLayout()
+        self.quick = _flat("Quick pass", "Look at each paper once, from the selected one on, and decide which deserve your time", "review")
+        self.quick.clicked.connect(lambda: self.quick_pass_requested.emit(self.queue_table.papers[max(0, self.queue_table.currentRow()):]))
         top.addWidget(self.queue_summary, 1)
+        top.addWidget(self.quick)
         top.addWidget(self.topic)
         return _page(top, self.queue_table, _row(*self.queue_buttons, None, self.up, self.down, self.recommended, self.take_out))
 

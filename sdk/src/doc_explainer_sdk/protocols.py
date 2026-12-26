@@ -55,6 +55,7 @@ OPERATIONS: Dict[str, Operation] = {
     "structure":       Operation("document.structure", "GET", "/v1/documents/{doc_id}/structure"),
     "knowledge":       Operation("document.knowledge", "GET", "/v1/documents/{doc_id}/knowledge", query=("upto",)),
     "terms":           Operation("document.terms", "GET", "/v1/documents/{doc_id}/terms", query=("upto",)),
+    "glance":          Operation("document.glance", "GET", "/v1/documents/{doc_id}/glance"),
     "regions":         Operation("document.regions", "GET", "/v1/documents/{doc_id}/regions", query=("page",)),
     "explain_region":  Operation("document.region.explain", "POST", "/v1/documents/{doc_id}/regions/{region_id}/explain", body=("again", "language")),
     "get_card":        Operation("card.get", "GET", "/v1/documents/{doc_id}/card"),

@@ -107,6 +107,7 @@ METHODS: Dict[str, RpcMethod] = {
     "document.structure":   RpcMethod(DocIdParams, lambda s, u, p: s.learning.structure(u, p.doc_id)),
     "document.knowledge":   RpcMethod(KnowledgeParams, lambda s, u, p: s.learning.knowledge(u, p.doc_id, p.upto)),
     "document.terms":       RpcMethod(KnowledgeParams, lambda s, u, p: s.learning.terms(u, p.doc_id, p.upto)),
+    "document.glance":      RpcMethod(DocIdParams, lambda s, u, p: s.regions.glance(u, p.doc_id)),
     "document.regions":     RpcMethod(RegionsParams, lambda s, u, p: s.regions.list(u, p.doc_id, p.page)),
     "document.region.explain": RpcMethod(RegionExplainParams, lambda s, u, p: s.regions.explain(u, p.doc_id, p.region_id, p.again, p.language)),
     "card.get":             RpcMethod(DocIdParams, lambda s, u, p: s.synthesis.card(u, p.doc_id)),

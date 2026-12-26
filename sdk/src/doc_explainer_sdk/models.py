@@ -373,6 +373,21 @@ class Region(_Model):
     text: str = ""
 
 
+class GlanceFigure(_Model):
+    """The first figure with a caption."""
+    page: int
+    caption: str
+    picture: str                   # a PNG in base64
+
+
+class Glance(_Model):
+    """What a paper says about itself, for a quick pass."""
+    abstract: str = ""
+    conclusion: str = ""
+    conclusion_page: int = 0       # 0 = none was found
+    figure: Optional[GlanceFigure] = None
+
+
 class Regions(_Model):
     regions: List[Region]
 

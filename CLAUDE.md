@@ -92,6 +92,9 @@ Key ideas
 - **News, the bell** (D22): the APP asks Hugging Face and arXiv (`gui/utils/news_feed.py`: only days and the areas' search words leave), the service chooses, writes and keeps
   (`core/news`, `news.db`, one request for each issue). `GET /news` says what is `due`; nothing else decides that. Sentences without a paper of the list, or with a number it does not
   have, are dropped (`summary.read`). App: `managers/news.py` (every 3 hours), `windows/news_window.py`; setting `news.every: week|half|off` (YAML reads a bare off as False).
+- **Quick pass** (D23): one page for one paper, then a decision. `GET /documents/{id}/glance` (`api/regions.py`: abstract, conclusion, first figure with a caption; no model). App:
+  `managers/quick_pass.py` (what a button sets, and Undo for status, depth and queue order) + `windows/quick_pass_window.py`. A paper never opened gets its abstract from arXiv
+  (`utils/arxiv_abstract.py`) only after the reader pressed the button for it.
 - **References** (D16): `core/research/references.py` + `bibtex.py`, table `bibliography` in `research.db` (key and fields as imported). A key, once given out, never
   changes: it is in the reader's own LaTeX file. LaTeX text goes through `core/common/latex.py`.
 - **Definitions on hover** (D18): `GET .../terms?upto=`; the app keeps the terms (`WindowManager.keep_terms`, further when the reader comes further), finds them with

@@ -119,7 +119,8 @@ class System:
         if placing is None:
             from ..config.backend import ResearchConfig
             placing = ResearchConfig()
-        self.placements = PlacementService(self.research, self.llm, PaperTextAdapter(self.structures), areas=placing.areas,
+        self.papers = PaperTextAdapter(self.structures)
+        self.placements = PlacementService(self.research, self.llm, self.papers, areas=placing.areas,
                                            max_paper_chars=placing.max_paper_chars, max_reference_chars=placing.max_reference_chars)
         self.news = NewsService(SqliteNewsStore(d / "news.db"), self.llm, self.embedder, NewsReader(self.research, self.placements, self.summaries))
         self.studio = studio            # Modelwright; None = not set up (the lab then says so)

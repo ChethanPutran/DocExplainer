@@ -521,6 +521,21 @@ class RegionOut(_Response):
     text: str = ""                 # as the file has it; for a figure or table, the caption
 
 
+class GlanceFigure(_Response):
+    """The first figure with a caption."""
+    page: int
+    caption: str
+    picture: str                   # a PNG in base64
+
+
+class GlanceOut(_Response):
+    """What a paper says about itself, for a quick pass."""
+    abstract: str = ""
+    conclusion: str = ""
+    conclusion_page: int = 0       # 0 = none was found
+    figure: Optional[GlanceFigure] = None
+
+
 class RegionsOut(_Response):
     regions: List[RegionOut]
 

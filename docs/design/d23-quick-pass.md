@@ -2,7 +2,7 @@
 
 Purpose: decide in five to ten minutes whether a paper deserves more time.
 
-Status: proposed as step 3 of the plan the owner agreed to on 2026-12-27 ("complete all"). Not built.
+Status: built 2026-12-27 and tried off screen in the real app with a copy of the owner's queue. What differs from the first proposal is in section 7.
 
 ## 1. What exists, what is missing
 "Quick" only changes the estimated time. Most papers of a long queue should be looked at once and let go, but nothing helps with letting go.
@@ -24,14 +24,14 @@ Then one question: **what now?**
 | Study it deeply | Depth "deep", in the queue |
 | Decide later | Nothing |
 
-A letting go can be taken back ("Undo"), and the status can be changed at any time. The reader's reason is optional and is kept as the note of the paper's placement when there is one.
+Each decision can be taken back ("Undo": status, depth and place in the queue), and the status can be changed at any time. A finished paper cannot be let go.
 
 ## 3. Way there
 "Quick pass" in the Research window: for the selected paper, or through the queue one by one ("Next"), with the number that is left. The text parts are there at once; the card is
-asked for only with "Read the main points (one request)". A paper that was never opened offers "Open the paper" first.
+asked for only with "Read the main points (one request)". A paper that was never opened offers "Open the paper", and "Get abstracts from arXiv" when it has an arXiv id.
 
 ## 4. API
-`GET /documents/{id}/glance` (REST, JSON-RPC, SDK): abstract, conclusion, and page and frame of the main figure. No model. The rest exists already.
+`GET /documents/{id}/glance` (REST, JSON-RPC, SDK): abstract, conclusion with its page, and the main figure (page, caption, PNG). No model. The rest exists already.
 
 ## 5. Tests
 - Abstract and conclusion of papers with numbered headings, without a conclusion, without an abstract. "Conclusion and future work" counts; the reference list never gets in.
@@ -39,5 +39,14 @@ asked for only with "Read the main points (one request)". A paper that was never
 - "Next" goes on from the paper decided on, also when that one left the queue.
 
 ## 6. Choices not taken
+- A field for the reason: papers have no notes, and a field nobody reads later is work without use.
 - A verdict of the model ("worth reading"): it does not know what the reader works on, and the choice is the part that teaches.
 - Deciding for many papers at once from titles: fast, but that is guessing from titles.
+
+## 7. What was learned by trying it
+- Most papers of a real queue were never opened, so a pass had nothing to show for them. Their abstract can now come from arXiv: only after the reader pressed the button, for that
+  pass, and with nothing but the arXiv id.
+- The picture is part of the answer instead of its page and frame: the app may not have the file at hand.
+- Of seven real papers all have an abstract and a figure, and six have a conclusion or a discussion (which counts when there is no conclusion). The seventh (S5) is
+  read by the parser without its headings.
+- The bar with "Undo" stood on the buttons of the next decision. It now stands above them.

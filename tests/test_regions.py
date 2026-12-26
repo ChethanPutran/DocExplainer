@@ -311,3 +311,43 @@ def test_the_sdk_over_both_protocols(service, protocol):
     assert c.explain_region(service.doc, eq.id).symbols[0].place.page == 1
     with pytest.raises(sdk.NotFoundError):
         c.explain_region(service.doc, "equation-1-0-0", again=True)
+
+
+# ----------------------------------------------------------------------------- a quick pass (D23)
+@pytest.mark.parametrize("protocol", ["rest", "rpc"])
+def test_a_glance_over_the_wire(service, protocol):
+    import doc_explainer_sdk as sdk
+    from fastapi.testclient import TestClient
+    from doc_explainer.api import create_app
+    c = sdk.DocExplainerClient("http://testserver", protocol=protocol, http_client=TestClient(create_app(service=service, settings=service._settings)), user_id="me")
+    assert c.glance(service.doc).model_dump() == service.regions.glance("me", service.doc).model_dump()
+    with pytest.raises(sdk.NotFoundError):
+        c.glance("nothing")
+
+
+def test_a_glance_has_the_first_figure_and_makes_no_request(service):
+    out = service.regions.glance("me", service.doc)
+    assert out.figure.page == 2 and out.figure.caption.startswith("Figure 1: The energy") and base64.b64decode(out.figure.picture).startswith(b"\x89PNG")
+    assert (out.conclusion, out.conclusion_page) == ("", 0) and service.brain.seen == []
+    with pytest.raises(ServiceError):
+        service.regions.glance("you", service.doc)
+
+
+@pytest.mark.parametrize("heading, found", [("5 Conclusion", True), ("Conclusions", True), ("VI. CONCLUSION AND FUTURE WORK", True), ("Discussion and Conclusion", True), ("6. Concluding Remarks", True),
+                                            ("Summary and Conclusions", True), ("6 Discussion", True), ("Discussion of the Data", False), ("Inconclusive Results", False), ("Drawing a conclusion", False)])
+def test_the_conclusion_is_found_by_its_heading_and_ends_before_the_references(tmp_path, heading, found):
+    system = System(SystemConfig(data_dir=tmp_path / "s"), llm=Seer(ANSWER), embedder=HashingEmbedder())
+    text = f"# A Paper\n\n## Introduction\n\nHow it begins.\n\n## {heading}\n\nWhat we learned.\n\n### Outlook\n\nWhat comes next.\n\n## References\n\n[1] Somebody. Something."
+    path = tmp_path / "p.md"
+    path.write_text(text)
+    system.ingest(path, "d", build_knowledge=False)
+    said, page = system.papers.conclusion("d")
+    assert (said == "What we learned.\n\nWhat comes next." and page) if found else (said, page) == ("", 0)
+
+
+def test_an_abstract_is_shown_to_its_end(tmp_path):
+    system = System(SystemConfig(data_dir=tmp_path / "s"), llm=Seer(ANSWER), embedder=HashingEmbedder())
+    path = tmp_path / "p.md"
+    path.write_text("# A Paper\n\n## Abstract\n\n" + "Many words are here. " * 90 + "The end.\n\n## Discussion\n\nNo.\n\n## Conclusion\n\nYes.\n\n## Discussion\n\nLater.")
+    system.ingest(path, "d", build_knowledge=False)
+    assert system.summaries.whole("d").endswith("The end.") and len(system.summaries("d")) == 1200 and system.papers.conclusion("d")[0] == "Yes."
