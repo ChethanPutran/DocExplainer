@@ -119,7 +119,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 | UI | `ui/src/doc_explainer_ui/defaults/ui_config.yaml` | `ui_config.yaml` | `DOC_EXPLAINER_UI_<SECTION>_<KEY>` |
 | Server process | `ApiSettings` (`api/settings.py`) | — | `DOC_EXPLAINER_HOST/PORT/API_KEY/DATA_DIR/...` |
 
-- Default provider **airouter**, model **inclusionai/ling-3.0-flash**, 10 requests/min. Provider facts (model, endpoint, key
+- Default provider **airouter**, model **deepseek/deepseek-v4-flash-0731**, 10 requests/min. Provider facts (model, endpoint, key
   variable) live in the `providers:` table of `llm_config.yaml`; `llm.model: null` = that provider's default.
 - Secrets only from the environment / `.env` (`AIROUTER_API_KEY`, `OPENROUTER_API_KEY`, ...). `.env` is loaded in `config/layered.py`.
 - User files are commented stubs, never full copies (so new defaults reach everyone). `save()` writes only differences.

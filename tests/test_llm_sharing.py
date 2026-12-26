@@ -20,7 +20,7 @@ ROLES = ["knowledge", "tutor", "quiz", "extractor", "explainer"]   # any number 
 
 
 def make(role, base_url="http://127.0.0.1:9/v1", **extra):
-    kw = dict(model_name="inclusionai/ling-3.0-flash", api_key="k", base_url=base_url, temperature=1.0,
+    kw = dict(model_name="deepseek/deepseek-v4-flash-0731", api_key="k", base_url=base_url, temperature=1.0,
               max_retries=0, instance_name=role)
     kw.update(extra)
     return LLMFactory.create("airouter", **kw)
