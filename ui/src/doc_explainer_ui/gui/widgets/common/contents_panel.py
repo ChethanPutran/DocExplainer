@@ -1,4 +1,4 @@
-"""The panel left of the document: small pictures of its pages, or its table of contents. Both follow the reader."""
+"""The panel left of the document: small pictures of its pages, its table of contents, or the notes in it. The first two follow the reader."""
 from __future__ import annotations
 
 from typing import Optional
@@ -9,8 +9,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QHBoxLayout, QHe
                                QListWidgetItem, QStackedWidget, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ...styles.icons import icon
+from .notes_list import NotesList
 
-PAGES, LIST = 0, 1
+PAGES, LIST, NOTES = 0, 1, 2
 _ITEM = Qt.ItemDataRole.UserRole
 
 
@@ -51,14 +52,16 @@ class ContentsPanel(QWidget):
         self.note.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.note.setMargin(16)
         self.stack = QStackedWidget()
-        for w in (self.pages, self.tree, self.note):
+        self.notes = NotesList()
+        for w in (self.pages, self.tree, self.note, self.notes):
             self.stack.addWidget(w)
 
-        self.pages_button, self.list_button = QToolButton(), QToolButton()
+        self.pages_button, self.list_button, self.notes_button = QToolButton(), QToolButton(), QToolButton()
         group, row = QButtonGroup(self), QHBoxLayout()
         row.setContentsMargins(8, 6, 8, 6)
         for view, button, name, tip in ((PAGES, self.pages_button, "grid", "Pages"),
-                                        (LIST, self.list_button, "outline", "Table of contents")):
+                                        (LIST, self.list_button, "outline", "Table of contents"),
+                                        (NOTES, self.notes_button, "note", "Notes and highlights")):
             button.setIcon(icon(name))
             button.setIconSize(QSize(20, 20))
             button.setToolTip(tip)
@@ -92,11 +95,13 @@ class ContentsPanel(QWidget):
             try:
                 self.viewer.moved.disconnect(self._follow)
                 self.viewer.pages_changed.disconnect(self.refresh)
+                self.viewer.highlights_changed.disconnect(self.notes.refresh)
             except (RuntimeError, TypeError):           # its tab was closed
                 pass
         if viewer is not None and viewer is not self.viewer:
             viewer.moved.connect(self._follow)
             viewer.pages_changed.connect(self.refresh)
+            viewer.highlights_changed.connect(self.notes.refresh)
         self.viewer = viewer
         self.refresh()
 
@@ -105,6 +110,7 @@ class ContentsPanel(QWidget):
         self._clicked, self._drawn = None, set()
         self._fill_pages()
         self._fill_tree()
+        self.notes.set_viewer(self.viewer)
         self._choose()
         self._follow()
 
@@ -117,11 +123,12 @@ class ContentsPanel(QWidget):
         has_pages = self.pages.count() > 0
         self.pages_button.setEnabled(has_pages)
         self.list_button.setEnabled(self.viewer is not None)
-        view = self._wanted if has_pages else LIST
-        (self.pages_button if view == PAGES else self.list_button).setChecked(True)
+        self.notes_button.setEnabled(self.viewer is not None)
+        view = LIST if self._wanted == PAGES and not has_pages else self._wanted
+        (self.pages_button, self.list_button, self.notes_button)[view].setChecked(True)
         self.note.setText("Open a document to see its contents." if self.viewer is None
                           else "This document has no table of contents.")
-        self.stack.setCurrentWidget(self.pages if view == PAGES else
+        self.stack.setCurrentWidget(self.pages if view == PAGES else self.notes if view == NOTES else
                                     self.tree if self.tree.topLevelItemCount() else self.note)
         self._draw_timer.start()
 

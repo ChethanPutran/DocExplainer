@@ -19,6 +19,7 @@ from .mode_dialog import ask_mode
 from ..managers.viewer_lifecycle import ViewerLifecycle
 from ..styles.icons import ALERT, COLOUR, icon
 from ..widgets.base.base_viewer import ViewerState
+from ..widgets.viewers.notes_text import question
 from ..widgets.viewers.sleeping_tab import SleepingTab
 
 if TYPE_CHECKING:
@@ -201,6 +202,8 @@ class MainWindow(QMainWindow):
         self.toolbar.open_link_action.triggered.connect(lambda: self._open_link())
         self.toolbar.snip_action.triggered.connect(lambda: self._start_snip())
         self.signals.image_snipped.connect(self._on_snip)
+        self.signals.question_prepared.connect(self._on_question_prepared)
+        self.contents.notes.asked.connect(lambda item: self._on_question_prepared(str(self._current_doc_id()), question(item)))
         self.toolbar.index_action.triggered.connect(lambda: self._index_pages())
         self._reading_timer = QTimer(self)
         self._reading_timer.timeout.connect(self._note_reading)
@@ -417,6 +420,15 @@ class MainWindow(QMainWindow):
         self.sidebar.tab_widget.setCurrentWidget(chat)
         chat.attach_image(png, page)
         self.statusBar().showMessage("Type your question about the picture, then press Enter.", 6000)
+
+    def _on_question_prepared(self, doc_id: str, words: str):
+        """"Ask about this note": its words go into the question box, where they can be changed. Nothing is sent."""
+        if doc_id != str(self._current_doc_id()):
+            return
+        self.dock.show()
+        chat = self.sidebar.chat_panel
+        self.sidebar.tab_widget.setCurrentWidget(chat)
+        chat.prepare(words)
 
     def _refresh_ai(self):
         """Offer the AI features (sidebar tabs, voice questions) only for a document the server has processed.
