@@ -4,7 +4,8 @@ from .policy import AdaptationPlan, FocusConcept, plan_adaptation, with_level
 from .ports import KnowledgeReader, LearnerPort, SectionConcepts, StructureSource
 from .quiz import QuizQuestion, QuizResult, QuizService
 from .quiz_store import SqliteQuizStore
+from .regions import RegionExplainer, SqliteRegionStore
 from .tutor import Answer, TutorService
 
 __all__ = ["TutorService", "Answer", "QuizService", "QuizQuestion", "QuizResult", "SqliteQuizStore", "plan_adaptation",
-           "AdaptationPlan", "FocusConcept", "InScope", "LibraryAnswer", "LibraryTutor", "NothingToSearch", "KnowledgeReader", "LearnerPort", "SectionConcepts", "StructureSource"]
+           "AdaptationPlan", "FocusConcept", "InScope", "LibraryAnswer", "LibraryTutor", "NothingToSearch", "RegionExplainer", "SqliteRegionStore", "KnowledgeReader", "LearnerPort", "SectionConcepts", "StructureSource"]

@@ -2,7 +2,7 @@
 
 Purpose: click an equation to see what each symbol means and where the paper says so; click a figure to see what it shows.
 
-Status: proposed 2026-12-26, asked for by the owner. Not built. Decisions for the owner are in section 8.
+Status: built 2026-12-26 (E1 to E3, and the app part of E4). Not tried with a live model or by hand in the running app; section 10 says what differs.
 
 ## 1. What exists, what is missing
 - Snip sends a rectangle to a model that can see, with a question. The reader draws the rectangle and gets prose without links to definitions.
@@ -95,3 +95,16 @@ Same in JSON-RPC and both SDK clients. Usage: activity `chat`. A document whose 
 - A model that finds the layout (Nougat, LayoutLM and others): large, slow without a graphics card, and fonts are enough for most papers.
 - Explaining all equations when a document is processed: dozens of paid calls for a paper of which the reader asks about three.
 - LaTeX from arXiv's source files: exact, but only for arXiv, and another download. Possible later to replace the transcription.
+
+## 10. As built
+Looked at on 3 papers (arXiv 1706.03762, 1512.03385, 1412.6980), a selection of pages drawn with their frames: every figure on them and all but a few
+equations were framed correctly. Known faults: a short sentence right under an equation can come into its frame, and fractions in dense proofs can be cut a little.
+- **Regions are not stored**, only explanations: finding them takes about 30 to 45 ms for a page. The version of the rules is kept with each explanation.
+- **Captions** above or below: the arrangement in which most captions of the page get something of their own is taken, instead of a fixed order.
+- Equations carry the line of text above and below them, by which the paragraphs around them are found in the structure.
+- "The page the reader is on" is the page of the region, so that the stored explanation is the same for all.
+- Quotes are compared after NFKC, so that a "fi" that is one sign in the PDF is found. Models of papers (D09) gain from it too.
+- LaTeX in JSON with single backslashes is repaired instead of asked for again.
+- Tables are explained like figures.
+- The card is not part of the stored conversation. Asking again shows it at once, without a call. "Ask about it" attaches the picture like a snip.
+- A page that is not processed yet gives `not_processed`; a stored file that is gone gives `file_missing`.

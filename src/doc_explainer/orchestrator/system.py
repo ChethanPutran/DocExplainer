@@ -20,7 +20,7 @@ from ..core.lab import LabService, ModelStudio, SqliteLabStore
 from ..core.research import ResearchService, SqliteResearchStore
 from ..core.usage import UsageLedger
 from ..core.search import SqliteSearchStore
-from ..core.tutor import LibraryTutor, QuizService, SqliteQuizStore, TutorService
+from ..core.tutor import LibraryTutor, QuizService, RegionExplainer, SqliteQuizStore, SqliteRegionStore, TutorService
 from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, LearnerFollowsNames, PaperTextAdapter, StoreGraph, StructureLoader
 from .ingestion import IngestionPipeline, IngestReport
 from .llm_client import LLMJsonClient
@@ -107,6 +107,8 @@ class System:
         self.chat = ChatService(self.chat_store, self.llm)
         self.summaries = DocumentSummary(self.content_store)
         self.library_tutor = LibraryTutor(self.llm, self.embedder, self.vectors, self.knowledge, self.learner, self.structures, self.summaries)
+        self.region_store = SqliteRegionStore(d / "regions.db")
+        self.regions = RegionExplainer(self.llm, self.embedder, self.vectors, self.structures, self.region_store)
         self.research = ResearchService(self.research_store, embedder=self.embedder, summary_of=self.summaries)
         self.studio = studio            # Modelwright; None = not set up (the lab then says so)
         lab = config.lab
@@ -143,6 +145,7 @@ class System:
         self.lab.forget_document(doc_id)
         self.learner_store.delete_document(doc_id)
         self.quiz_store.delete_document(doc_id)
+        self.region_store.delete_document(doc_id)
 
     def structure(self, doc_id: str) -> DocumentStructure:
         return self.structures.load(doc_id)

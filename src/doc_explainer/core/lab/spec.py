@@ -6,18 +6,16 @@ where the quote is; not found, the quote is dropped and the fact is marked "not 
 """
 from __future__ import annotations
 
-import bisect
 import json
 import re
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Sequence, Tuple
 
+from ..common.quotes import Finder
 from .models import MODALITIES, TASKS, clean_spec, sourced_parts
 from .ports import Passage
 
 _FIRST = re.compile(r"abstract|model|method|approach|architecture|network|design|training|experiment|setup|implementation|"
                     r"hyper|result|evaluation|dataset|details", re.I)
-MIN_QUOTE = 12              # letters and digits: anything shorter would be found by chance
-_ENDS = 30                  # a long quote is also found by its beginning and end (a page break or an equation inside it)
 
 SYSTEM = ("You read research papers and write down, precisely, the model a paper proposes, so that someone can build and train "
           "it. You never guess silently: what the paper does not say goes into open_questions. Answer with one JSON object only.")
@@ -38,10 +36,6 @@ _SHAPE = """{
 }
 SOURCE is {"page": the page number shown before the text, "quote": "the words of the paper that say it, copied exactly, at most 30 words"}.
 Leave "quote" empty when the paper does not say it; then the value is your suggestion and must be a usual choice."""
-
-
-def normalize(text: str) -> str:
-    return "".join(ch for ch in text.lower() if ch.isalnum())
 
 
 def select(passages: Sequence[Passage], limit: int) -> List[Passage]:
@@ -72,45 +66,6 @@ def prompt(passages: Sequence[Passage], limit: int) -> str:
     shape = _SHAPE % {"modalities": " | ".join(MODALITIES), "tasks": " | ".join(TASKS)}
     return ("Write down the model this paper proposes (its main model; others only as results). Give every layer or block in the order "
             "data flows, with the sizes the paper gives. Use this JSON shape:\n" + shape + "\n\nTHE PAPER\n" + "\n".join(lines))
-
-
-class Finder:
-    """Finds a quote in the paper, comparing letters and digits only."""
-
-    def __init__(self, passages: Sequence[Passage]):
-        parts, self._starts, self._pages, at = [], [], [], 0
-        for p in passages:
-            text = normalize(p.text)
-            if not text:
-                continue
-            parts.append(text)
-            self._starts.append(at)
-            self._pages.append(p.page)
-            at += len(text)
-        self._text = "".join(parts)
-
-    def _page_at(self, offset: int) -> int:
-        return self._pages[bisect.bisect_right(self._starts, offset) - 1]
-
-    def find(self, quote: str) -> Optional[int]:
-        """The page the quote is on, or None."""
-        q = normalize(quote)
-        if len(q) < MIN_QUOTE or not self._text:
-            return None
-        at = self._text.find(q)
-        if at >= 0:
-            return self._page_at(at)
-        if len(q) >= 2 * _ENDS:
-            head, tail = q[:_ENDS], q[-_ENDS:]
-            at = self._text.find(head)
-            while at >= 0:
-                end = self._text.find(tail, at + _ENDS)
-                if end < 0:
-                    break
-                if end - at <= 2 * len(q):
-                    return self._page_at(at)
-                at = self._text.find(head, at + 1)
-        return None
 
 
 def verify(spec: Dict[str, Any], passages: Sequence[Passage]) -> Tuple[Dict[str, Any], int]:

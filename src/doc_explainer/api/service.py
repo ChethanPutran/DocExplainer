@@ -44,6 +44,7 @@ from .learning import LearningApi
 from .llm_settings import LlmSettings
 from .lab import LabApi
 from .library import LibraryApi
+from .regions import RegionsApi
 from .research import ResearchApi
 from .search import SearchApi
 from .usage import UsageApi
@@ -155,6 +156,7 @@ class DocumentApiService:
         self.library = LibraryApi(system, self._owned, self._registry.list, self._guard, self._translate)
         self.search = SearchApi(system, self._owned, self._registry.list, self._guard, self.library.scope_names)
         self.research = ResearchApi(system, self._owned, self._guard, self.library.delete_collection)
+        self.regions = RegionsApi(system, self._owned, self._guard)
         self.lab = LabApi(system, self._owned, self._guard)
         self.llm = LlmSettings(system, settings.llm_config_path)
         self.usage = UsageApi(system, self._registry.list, self.llm)

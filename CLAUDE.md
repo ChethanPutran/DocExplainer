@@ -80,6 +80,9 @@ Key ideas
 - **Definitions on hover** (D18): `GET .../terms?upto=`; the app keeps the terms (`WindowManager.keep_terms`, further when the reader comes further), finds them with
   `gui/utils/terms.py` and shows them with `viewers/term_hover.py`. A viewer supplies `words_at(pos, then)`. Hovering makes no request and is no evidence.
   Never install a Python event filter on the `QApplication`: it crashes when a web page is opened.
+- **Equations and figures** (D14): `core/document/regions.py` finds them on a page of the stored PDF by fonts and captions, never as nodes of the structure (ordinals would
+  move). `core/tutor/regions.py` explains one with its picture (vision model, `ask_json(..., image=)`), checks each quote (`core/common/quotes.py`, shared with the lab) and keeps
+  the answer in `regions.db`. App: frames in `pdf_viewer.py`, `sidebar/region_card.py`. Change the rules of finding: raise `VERSION`.
 - **Tutor** streams plain text + a `===FOLLOW-UPS===` block (`core/tutor/splitter.py` hides the marker). `explain/summarize/ask`
   just read the stream to the end. Events: status(understanding|searching|thinking|writing|finishing), delta, done.
 - **What a question is sent with** (`ask_prompt`): title, how the document begins, what is in front of the reader, similar passages, the last
@@ -235,7 +238,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 
 ## Where things are stored
 - Server data: `~/.doc_explainer/server/` — `uploads/`, `documents.json`, `jobs.json`, and `system/` with `structure.db`,
-  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`, `usage.db`, `lab.db`, `search.db`. (`server/memory` is a leftover.)
+  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`, `usage.db`, `lab.db`, `search.db`, `regions.db`. (`server/memory` is a leftover.)
 - Logs: `~/.doc_explainer/logs/` — `app.log`, and `http_logs.log` (server requests: method, path, status, ms, bytes; no bodies, headers
   or queries). The UI writes its own `http_logs.log` (requests it sends) in the same folder.
 - Config: `~/.doc_explainer/config/`. UI extras: `recent.json`, `cache/`.

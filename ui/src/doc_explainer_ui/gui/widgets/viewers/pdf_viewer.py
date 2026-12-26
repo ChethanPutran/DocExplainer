@@ -1,5 +1,6 @@
 import math
 import os
+import time
 from typing import Optional
 
 import pymupdf as fitz
@@ -24,6 +25,8 @@ class PDFViewer(Highlights, DocumentViewer):
     POINT = 6                            # points around the place of a note that is on no words
 
     page_memory_mb = 0                   # for pages out of sight (documents.page_memory_mb)
+    REGIONS_RETRY = 30.0                 # seconds until a page is asked for again when nothing came
+    regions_wanted = Signal(int)         # the equations and figures of this page (from 1) are not known yet
     page_finished = Signal(int)          # the reader says they are done with the last unlocked page
     
     def __init__(self, parent=None, signals=None):
@@ -44,6 +47,8 @@ class PDFViewer(Highlights, DocumentViewer):
         self._anchor = None
         self._pointed = None                         # (page index, rects) of the highlight chosen in the list, for a while
         self._shown_terms = {}                       # page index -> rects, while the reader wants to see where terms are
+        self._regions, self._regions_asked = {}, {}  # page index -> equations, figures and tables; -> when they were asked for
+        self._framed = None                          # (page index, region) under the pointer
         self._sections = []                          # contents found by the server, for a PDF that has none
     
     def _setup_ui(self):
@@ -95,6 +100,7 @@ class PDFViewer(Highlights, DocumentViewer):
         try:
             self.doc = fitz.open(path)
             self._words, self._selection, self._sections = {}, None, []
+            self._regions, self._regions_asked, self._framed = {}, {}, None
             self._rects = [self.doc.load_page(i).rect for i in range(len(self.doc))]
             self.current_path = path
             self._render_pages()
@@ -153,6 +159,8 @@ class PDFViewer(Highlights, DocumentViewer):
             by_page.setdefault(page, []).extend((rect, cited_colour(strong)) for rect in self._line_rects(page, first, last))
         for page, rects in self._shown_terms.items():
             by_page.setdefault(page, []).extend((rect, QColor(66, 133, 244, 45)) for rect in rects)
+        if self._framed:
+            by_page.setdefault(self._framed[0], [])
         if self._pointed:
             page, rects = self._pointed
             by_page.setdefault(page, []).extend((fitz.Rect(r), cited_colour(True)) for r in rects)
@@ -170,12 +178,17 @@ class PDFViewer(Highlights, DocumentViewer):
     def _paint(self, i: int, marks) -> None:
         pix = QPixmap(self._clean[i])
         icons = self._note_icons(i)
-        if marks or icons:
+        frame = self._framed[1]["bbox"] if self._framed and self._framed[0] == i else None
+        if marks or icons or frame:
             painter = QPainter(pix)
             for r, colour in marks:
                 painter.fillRect(int(r.x0 * self.zoom), int(r.y0 * self.zoom), int((r.x1 - r.x0) * self.zoom),
                                  int((r.y1 - r.y0) * self.zoom), colour)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            if frame:
+                x0, y0, x1, y1 = (v * self.zoom for v in frame)
+                painter.setPen(QPen(QColor(66, 133, 244, 170), 1.5))
+                painter.drawRoundedRect(QRectF(x0 - 4, y0 - 4, x1 - x0 + 8, y1 - y0 + 8), 4, 4)
             for at, box in icons:
                 painter.setBrush(QColor(COLOURS.get(self._highlights[at].get("color"), COLOURS["yellow"])))
                 painter.setPen(QPen(QColor("#5a6b8c"), 1))
@@ -230,7 +243,54 @@ class PDFViewer(Highlights, DocumentViewer):
                 self._draw_timer.start()
                 break
             self._clean[i] = self._clean.pop(i)                     # seen just now
+        else:                                                       # all drawn, so the pages have their places by now
+            self._ask_for_regions(sight)
         self._drop_pages(sight + near, self.page_memory_mb * 1024 * 1024)
+
+    # ------------------------------------------------------------------ equations, figures and tables
+    def _ask_for_regions(self, pages) -> None:
+        now = time.monotonic()
+        for i in pages if self.doc_id else ():
+            if i not in self._regions and now - self._regions_asked.get(i, -self.REGIONS_RETRY) >= self.REGIONS_RETRY:
+                self._regions_asked[i] = now
+                self.regions_wanted.emit(i + 1)
+
+    def set_regions(self, page: int, regions: list) -> None:
+        self._regions[page - 1] = regions
+
+    def region_at(self, pos) -> Optional[dict]:
+        page = self._page_at(pos) - 1
+        if not self.doc or not 0 <= page < self._shown_pages():
+            return None
+        point = self._to_page(page, pos)
+        return self._region_under(page, point.x, point.y)
+
+    def _region_under(self, page: int, x: float, y: float) -> Optional[dict]:
+        inside = [r for r in self._regions.get(page, ()) if r["bbox"][0] <= x <= r["bbox"][2] and r["bbox"][1] <= y <= r["bbox"][3]]
+        return min(inside, key=lambda r: (r["bbox"][2] - r["bbox"][0]) * (r["bbox"][3] - r["bbox"][1]), default=None)
+
+    def _frame(self, page: Optional[int], pos=None) -> None:
+        """A thin frame around what the pointer is on."""
+        region = None
+        if page is not None and self._regions.get(page):
+            label, size = self._label(page), self._size(page)
+            region = self._region_under(page, (pos.x() - (label.width() - size.width()) / 2) / self.zoom,
+                                        (pos.y() - (label.height() - size.height()) / 2) / self.zoom)
+        framed = (page, region) if region else None
+        if framed != self._framed:
+            self._framed = framed
+            self._paint_hits()
+
+    def region_picture(self, region: dict) -> Optional[bytes]:
+        page = region["page"] - 1
+        if not self.doc or not 0 <= page < len(self.doc):
+            return None
+        x0, y0, x1, y1 = region["bbox"]
+        clip = fitz.Rect(x0 - 6, y0 - 6, x1 + 6, y1 + 6) & self.doc[page].rect
+        if clip.is_empty:
+            return None
+        scale = min(4.0, self.SNIP_MAX_SIDE / max(clip.width, clip.height))
+        return self.doc[page].get_pixmap(matrix=fitz.Matrix(scale, scale), clip=clip).tobytes("png")
 
     def _draw(self, index: int) -> None:
         self._clean[index] = self._page_pixmap(index)
@@ -413,6 +473,8 @@ class PDFViewer(Highlights, DocumentViewer):
 
     def set_doc_id(self, doc_id: str):
         super().set_doc_id(doc_id)
+        self._regions_asked = {}
+        self._draw_timer.start()
         if self.unlocked is not None:        # the button works once the document is ready
             self._redraw()
 
@@ -709,6 +771,8 @@ class PDFViewer(Highlights, DocumentViewer):
             if at >= 0:
                 QToolTip.showText(event.globalPos(), self.note_tip(self._highlights[at]), obj)
                 return True
+        if event.type() == QEvent.Type.Leave and self._framed:
+            self._frame(None)
         if self.doc and event.type() in kinds:
             index = next((i for i in range(self.pages_layout.count()) if self._label(i) is obj), None)
             if index is not None:
@@ -716,6 +780,7 @@ class PDFViewer(Highlights, DocumentViewer):
                 note = self._note_at(index, event.position())
                 if event.type() == QEvent.Type.MouseMove and not event.buttons():
                     obj.setCursor(Qt.CursorShape.PointingHandCursor if note >= 0 else Qt.CursorShape.IBeamCursor)
+                    self._frame(index if index < self._shown_pages() else None, event.position())
                     return True
                 if event.type() == QEvent.Type.MouseButtonPress and event.button() == left and note >= 0:
                     self._anchor = None
@@ -759,6 +824,7 @@ class PDFViewer(Highlights, DocumentViewer):
             self.doc.close()
             self.doc = None
         self._words, self._selection, self._hits, self._rects, self._cited, self._pointed = {}, None, [], [], [], None
+        self._regions, self._regions_asked, self._framed = {}, {}, None
 
         self._clear_pages()
         self.current_path = ""

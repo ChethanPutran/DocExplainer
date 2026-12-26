@@ -29,6 +29,7 @@ from .protocols import OPERATIONS, PROTOCOLS, RequestSpec, make_protocol
 DEFAULT_URL = "http://127.0.0.1:8000"
 DEFAULT_TIMEOUT = 120.0  # model calls are slow
 LAB_TIMEOUT = 600.0      # reading a paper's model or building it: up to a few model calls in a row
+REGION_TIMEOUT = 180.0          # a model that looks at a picture and writes a table
 
 Style = Union[m.ExplanationStyle, Dict[str, Any]]
 
@@ -424,6 +425,15 @@ class DocExplainerClient(_Base):
     def get_terms(self, doc_id: str, upto: Optional[int] = None) -> List[m.Term]:
         """The concepts met up to reading position ``upto`` (default: all), with the definition and place the text has given by then."""
         return m.Terms.model_validate(self._call("terms", doc_id=doc_id, upto=upto)).terms
+
+    def get_regions(self, doc_id: str, page: int) -> List[m.Region]:
+        """The equations, figures and tables on a page (from 1) of a PDF; none for other formats."""
+        return m.Regions.model_validate(self._call("regions", doc_id=doc_id, page=page)).regions
+
+    def explain_region(self, doc_id: str, region_id: str, again: bool = False, *, timeout: float = REGION_TIMEOUT) -> m.RegionExplanation:
+        """What the parts of an equation, figure or table mean, and where the document says so. The first request asks the model; the
+        answer is kept. ``again`` asks it once more."""
+        return m.RegionExplanation.model_validate(self._call("explain_region", _timeout=timeout, doc_id=doc_id, region_id=region_id, again=again))
 
     def get_section_knowledge(self, doc_id: str, section_id: int) -> m.SectionKnowledge:
         return m.SectionKnowledge.model_validate(self._call("section_knowledge", doc_id=doc_id, section_id=section_id))
@@ -941,6 +951,15 @@ class AsyncDocExplainerClient(_Base):
     async def get_terms(self, doc_id: str, upto: Optional[int] = None) -> List[m.Term]:
         """The concepts met up to reading position ``upto`` (default: all), with the definition and place the text has given by then."""
         return m.Terms.model_validate(await self._call("terms", doc_id=doc_id, upto=upto)).terms
+
+    async def get_regions(self, doc_id: str, page: int) -> List[m.Region]:
+        """The equations, figures and tables on a page (from 1) of a PDF; none for other formats."""
+        return m.Regions.model_validate(await self._call("regions", doc_id=doc_id, page=page)).regions
+
+    async def explain_region(self, doc_id: str, region_id: str, again: bool = False, *, timeout: float = REGION_TIMEOUT) -> m.RegionExplanation:
+        """What the parts of an equation, figure or table mean, and where the document says so. The first request asks the model; the
+        answer is kept. ``again`` asks it once more."""
+        return m.RegionExplanation.model_validate(await self._call("explain_region", _timeout=timeout, doc_id=doc_id, region_id=region_id, again=again))
 
     async def get_section_knowledge(self, doc_id: str, section_id: int) -> m.SectionKnowledge:
         return m.SectionKnowledge.model_validate(await self._call("section_knowledge", doc_id=doc_id, section_id=section_id))

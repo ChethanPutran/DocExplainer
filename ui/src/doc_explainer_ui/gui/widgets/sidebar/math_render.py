@@ -68,6 +68,14 @@ def _rows(tex: str) -> List[str]:
 
 
 def _equation(tex: str, display: bool, size: float, colour: str) -> str:
+    joined = typeset(tex, size, colour, display)
+    if joined is None:
+        return f"<code>{html.escape(tex.strip())}</code>"
+    return f'<br><span>&nbsp;&nbsp;&nbsp;{joined}</span><br>' if display else joined
+
+
+def typeset(tex: str, size: float = 10.0, colour: str = "#000000", display: bool = False) -> Optional[str]:
+    """HTML with the equation as pictures, one for each line of a display; None if it cannot be typeset."""
     drawn = []
     for row in _rows(tex) if display else [tex]:
         clean = " ".join(row.split())
@@ -75,13 +83,12 @@ def _equation(tex: str, display: bool, size: float, colour: str) -> str:
             clean = re.sub(pattern, repl, clean)
         picture = _picture(clean, size + (1 if display else 0), colour)
         if picture is None:
-            return f"<code>{html.escape(tex.strip())}</code>"
+            return None
         uri, width, height = picture
         if width > _MAX_WIDTH:
             width, height = _MAX_WIDTH, max(1, height * _MAX_WIDTH // width)
         drawn.append(f'<img src="{uri}" width="{width}" height="{height}" style="vertical-align: middle;">')
-    joined = "<br>".join(drawn)
-    return f'<br><span>&nbsp;&nbsp;&nbsp;{joined}</span><br>' if display else joined
+    return "<br>".join(drawn) or None
 
 
 def mark_links(text: str, places: Sequence[int]) -> str:

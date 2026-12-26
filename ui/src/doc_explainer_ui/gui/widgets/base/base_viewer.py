@@ -48,6 +48,7 @@ class BaseDocumentViewer(BaseWidget):
     highlights_changed = Signal()   # or their notes
     passage_requested = Signal(dict)  # {page, section, passage}: go there
     hint = Signal(str)              # for the status bar
+    region_requested = Signal(dict)  # an equation, figure or table to explain
     pages_changed = Signal()        # pages were locked or unlocked, or the contents became known
     
     def __init__(self, parent=None, signals=None):
@@ -239,6 +240,9 @@ class BaseDocumentViewer(BaseWidget):
     def _build_menu(self, pos: QPoint) -> QMenu:
         """The options that apply right now. AI options exist only once the server has the document."""
         menu = QMenu(self)
+        if region := self.region_at(pos):
+            menu.addAction(icon("ask_library"), f"Explain this {region['kind']}", lambda: self.region_requested.emit(region))
+            menu.addSeparator()
         self._edit_actions(menu)
         text, page, what = self._context_target(pos)
         if menu.actions():
@@ -278,6 +282,11 @@ class BaseDocumentViewer(BaseWidget):
         summarize.triggered.connect(lambda: emit(self.signals.summarize_requested, text))
         ask.triggered.connect(lambda: self._ask(text, page))
         return menu
+
+    # ------------------------------------------------------------------ equations and figures (docs/design/d14-equations-and-figures.md)
+    def region_at(self, pos: QPoint) -> Optional[dict]:
+        """The equation, figure or table at a point of the view; None where none is known."""
+        return None
 
     # ------------------------------------------------------------------ cutting out a picture to ask about
     SNIP_MAX_SIDE = 1600                        # pixels; more costs tokens and adds nothing

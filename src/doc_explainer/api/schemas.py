@@ -344,6 +344,18 @@ class KnowledgeParams(DocIdParams):
     upto: Optional[int] = Field(default=None, ge=0)        # reading-order position; None = the whole document
 
 
+class RegionsParams(DocIdParams):
+    page: int = Field(ge=1)
+
+
+class RegionExplainBody(_Request):
+    again: bool = False            # ask the model again, though there is an explanation
+
+
+class RegionExplainParams(DocIdParams, RegionExplainBody):
+    region_id: str = Field(max_length=100)
+
+
 class SectionParams(DocIdParams):
     section_id: int = Field(ge=0)
 
@@ -469,6 +481,56 @@ class CitationOut(_Response):
     sentence: str = ""             # the part of it closest to the statement
     doc_id: str = ""               # of which document, when the question was put to several
     title: str = ""
+
+
+class RegionOut(_Response):
+    """An equation, a figure or a table on a page of a PDF."""
+    id: str
+    kind: str                      # equation | figure | table
+    page: int                      # from 1
+    bbox: List[float]              # x0, y0, x1, y1 in points, from the top left corner of the page
+    label: str = ""                # its number in the document
+    text: str = ""                 # as the file has it; for a figure or table, the caption
+
+
+class RegionsOut(_Response):
+    regions: List[RegionOut]
+
+
+class RegionPlaceOut(_Response):
+    page: int
+    section: str = ""
+    passage: str
+    sentence: str = ""             # the words that say it
+
+
+class RegionSymbolOut(_Response):
+    symbol: str                    # LaTeX
+    meaning: str
+    place: Optional[RegionPlaceOut] = None     # None: the usual meaning, the document does not state it
+
+
+class RegionPartOut(_Response):
+    name: str
+    meaning: str
+
+
+class RegionExplanationOut(_Response):
+    id: str
+    kind: str
+    page: int
+    label: str = ""
+    latex: str = ""                # equations, from here
+    in_words: str = ""
+    symbols: List[RegionSymbolOut] = Field(default_factory=list)
+    purpose: str = ""
+    shows: str = ""                # figures and tables, from here
+    parts: List[RegionPartOut] = Field(default_factory=list)
+    finding: str = ""
+    place: Optional[RegionPlaceOut] = None     # where the authors say what they conclude; None: not found
+    caution: str = ""
+    model: str = ""
+    created_at: float = 0.0
 
 
 class CoverageOut(_Response):

@@ -97,10 +97,10 @@ B1 can be built at any time; D14 and D15 do not depend on the others; D16 needs 
 - [ ] **V4** Export for Anki. Done when: imported in Anki twice without doubles.
 
 ### Equations and figures ([D14](docs/design/d14-equations-and-figures.md))
-- [ ] **E1** `regions.py`. Done when: 18 of 20 equations and 8 of 10 figures in 3 real papers are framed correctly; ordinals are unchanged.
-- [ ] **E2** `core/common/quotes.py`, moved out of `core/lab`. Done when: the lab's tests pass unchanged.
-- [ ] **E3** Explanation with checked quotes, stored, API and SDK. Done when: an invented quote has no link; a second request makes no call.
-- [ ] **E4** Frames and card in the app. Done when: tried in the running app, with a live model and the owner's permission.
+- [x] **E1** `regions.py`. Done when: 18 of 20 equations and 8 of 10 figures in 3 real papers are framed correctly; ordinals are unchanged.
+- [x] **E2** `core/common/quotes.py`, moved out of `core/lab`. Done when: the lab's tests pass unchanged.
+- [x] **E3** Explanation with checked quotes, stored, API and SDK. Done when: an invented quote has no link; a second request makes no call.
+- [ ] **E4** Frames and card in the app. Done when: tried in the running app, with a live model and the owner's permission. Built 2026-12-26; not yet tried in the running app, nor with a live model.
 
 ### Compare papers ([D15](docs/design/d15-compare-papers.md))
 - [ ] **C1** Cards with checked entries (needs E2), store, API and SDK. Done when: "not stated" and "not read yet" are told apart; the reader's changes survive.

@@ -694,6 +694,15 @@ class ChatPanel(QWidget):
         self._scroll_down()
         return bubble
 
+    def add_card(self, card: QWidget) -> None:
+        """Something that stands between the messages and is no part of the conversation."""
+        if self.empty_label is not None and self.empty_label.parent() is not None:
+            self.thread.removeWidget(self.empty_label)
+            self.empty_label.deleteLater()
+            self.empty_label = None
+        self.thread.addWidget(card)
+        self._scroll_down()
+
     def messages(self) -> List[MessageBubble]:
         return [self.thread.itemAt(i).widget() for i in range(self.thread.count())
                 if isinstance(self.thread.itemAt(i).widget(), MessageBubble)]
