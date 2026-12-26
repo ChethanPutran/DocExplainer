@@ -87,6 +87,9 @@ delete, papers, roadmap), `concepts/known`, `progress`. Existing endpoints do no
   belongs to one collection; ordering that part moves its papers among their own places, so other topics stay where they are.
 - **Adding a paper by its link** (built 2026-12-26, `utils/paper_link.py`): title, authors and year come from the `citation_...` tags of the
   page the reader gave, or from doi.org for a DOI. Nothing else is asked, and nothing is saved before the reader presses Save.
+- **Suggested papers** (built 2026-12-26, `utils/paper_suggestions.py`): two buttons for the selected paper, "Suggest prerequisite papers" (its
+  references) and "Suggest follow-up papers" (what cites it). The reader ticks papers; only then are they added and linked, in the right
+  direction. Papers already in the list are recognised, and a link that would close a circle is left out and named. See section 10 for the source.
 - **Collections**, **Progress**: table and chart patterns from `LibraryWindow` and `ProgressWindow`.
 - **Graph**: `QGraphicsView`, columns by depth, colour plus label for state; click for details, drag between nodes to add a dependency.
 
@@ -97,7 +100,10 @@ Another user's ids look like "not found", as elsewhere.
 
 ## 10. Choices not taken
 - Extending the concept graph: per document and ordered by position; papers are neither.
-- Semantic Scholar/OpenAlex lookups: better metadata, but would send reading habits to a third party. Can be added later behind `references.py`.
+- Semantic Scholar/OpenAlex in the background: would send reading habits to a third party. **Changed by the owner on 2026-12-26 for the two
+  suggestion buttons only:** on a click, that paper's arXiv id, DOI or title is sent; nothing about the reader, no account, no key.
+  Semantic Scholar is asked first for prerequisites (it marks the influential references), OpenAlex first for follow-ups (it sorts by
+  citations); each stands in for the other. The model's own knowledge was not used because it can invent papers.
 - A graph library: the algorithms needed are short.
 
 ## 11. Testing

@@ -11,7 +11,9 @@ from PySide6.QtTest import QTest
 
 from doc_explainer_ui.gui.utils.reading_clock import ReadingClock
 from doc_explainer_ui.gui.utils.url_download import DownloadError
-from doc_explainer_ui.gui.windows.research_window import CollectionDialog, PaperDialog, PickDialog, ResearchWindow, duration, time_of
+from doc_explainer_ui.gui.utils.paper_suggestions import FOLLOW_UPS, PREREQUISITES
+from doc_explainer_ui.gui.windows.research_window import (CollectionDialog, PaperDialog, PickDialog, ResearchWindow, SuggestionsDialog, duration,
+                                                          time_of)
 from test_service_actions import make_wm
 
 
@@ -396,3 +398,102 @@ def test_reading_time_goes_to_the_paper_of_the_document(research, pump):
     wm.track_reading("d1", 1)
     assert pump(lambda: service.calls)
     assert service.calls == [("POST", "papers/b/time", {"seconds": 60.0})]
+
+
+# ---------------------------------------------------------------------------------------------- suggested papers
+def suggestion(title, arxiv="", key=False):
+    return {"title": title, "authors": "", "year": 2020, "arxiv_id": arxiv, "doi": "", "url": "", "citations": 1200, "key": key}
+
+
+def test_the_suggestion_buttons_ask_for_the_selected_paper_once(qapp):
+    empty = shown(papers=(), queue=())
+    assert not empty.suggest_before.isEnabled() and not empty.suggest_after.isEnabled()
+    window = shown()
+    asked = heard(window.suggestions_requested)
+    window.queue_table.selectRow(1)
+    window.suggest_before.click()
+    assert not window.suggest_before.isEnabled()
+    window.suggest_after.click()                                # still asking
+    window.no_suggestions("No suggestions: busy.")
+    assert window.status.text() == "No suggestions: busy."
+    window.tabs.setCurrentIndex(1)                              # another list, with its own selection
+    window.papers_table.selectRow(0)
+    window.suggest_after.click()
+    assert asked == [(B, PREREQUISITES), (A, FOLLOW_UPS)]
+    window.tabs.setCurrentIndex(3)
+    assert window.suggest_bar.isHidden()
+
+
+def test_ticked_suggestions_are_added_and_linked_ones_left_out(qapp, monkeypatch):
+    window = shown()
+    window.show()
+    chosen, seen = heard(window.suggestions_chosen), []
+
+    def use(dialog):
+        seen.append(texts(dialog.table, 0) + texts(dialog.table, 4))
+        assert dialog.ticked() == [] and dialog.wrong()         # nothing is chosen for the reader
+        dialog.table.item(1, 0).setCheckState(Qt.CheckState.Checked)
+        dialog.queue.setChecked(True)
+        assert not dialog.wrong()
+        return 1
+    monkeypatch.setattr(SuggestionsDialog, "exec", use)
+    new = suggestion("New", "2020.00001", True)
+    window.show_suggestions(C, PREREQUISITES, "OpenAlex", [suggestion("Mamba"), suggestion("Attention"), new])      # C builds on Mamba already
+    assert seen == [["Attention", "New", "in your list", "key reference"]] and chosen == [("c", PREREQUISITES, [new], True)]
+    window.show_suggestions(C, PREREQUISITES, "OpenAlex", [suggestion("Mamba")])
+    assert len(seen) == 1 and "already linked" in window.status.text()
+    window.show_suggestions(B, FOLLOW_UPS, "OpenAlex", [suggestion("Hybrid models"), suggestion("X"), suggestion("Y")])
+    assert seen[1][:2] == ["X", "Y"]
+    window.close()
+    window.show_suggestions(C, PREREQUISITES, "OpenAlex", [new])                                                   # an answer after closing
+    assert len(seen) == 2
+
+
+@pytest.mark.parametrize("kind, link", [("prerequisites", ("c", "new")), ("follow_ups", ("new", "c"))])
+def test_chosen_suggestions_are_added_and_linked_in_the_right_direction(research, pump, kind, link):
+    wm, service, _ = research
+    links, refuse = [], []
+
+    def answer(request):
+        path = request.url.path.removeprefix("/v1/research/")
+        if request.method == "POST" and path == "papers":
+            body = json.loads(request.content)
+            service.calls.append(("POST", path, body))
+            return httpx.Response(201, json=paper("new" if body["title"] == "New" else "old", body["title"], "not_started" if body["title"] == "New" else "read"))
+        if request.method == "PUT":
+            links.append(path)
+            if refuse:
+                return service(request)
+            return httpx.Response(200, json={"paper_id": "x", "prerequisite_id": "y", "strength": "required"})
+        if request.method == "POST":
+            service.calls.append(("POST", path, json.loads(request.content)))
+            return httpx.Response(200, json={"items": []})
+        return service(request)
+    wm.client = type(wm.client)("http://srv", http_client=httpx.Client(transport=httpx.MockTransport(answer)))
+    wm.add_suggestions("c", kind, [suggestion("New", "2020.00001"), suggestion("Old")], True)
+    assert pump(lambda: wm.research_window.status.text() == "Added 2 papers.")
+    assert service.calls[0] == ("POST", "papers", {"title": "New", "year": 2020, "arxiv_id": "2020.00001"})
+    assert service.calls[-1][2] == {"paper_ids": ["new"]}                                 # a paper that was read is not queued
+    assert links[0] == "papers/{}/prerequisites/{}".format(*link)
+    refuse.append(1)
+    wm.add_suggestions("c", kind, [suggestion("New")], False)
+    assert pump(lambda: "Not linked" in wm.research_window.status.text() and "“New”" in wm.research_window.status.text())
+
+
+def test_the_answer_of_the_index_reaches_the_window(research, pump, monkeypatch):
+    wm, _, _ = research
+    window, got = wm.research_window, []
+    assert pump(lambda: window.papers)
+    window.show_suggestions = lambda *a: got.append(a)
+    monkeypatch.setattr("doc_explainer_ui.gui.managers.window_manager.suggest", lambda p, kind: ("OpenAlex", [p["title"], kind]))
+    window.tabs.setCurrentIndex(1)
+    window.papers_table.selectRow(0)
+    window.suggest_after.click()
+    assert pump(lambda: got) and got[0][1:] == (FOLLOW_UPS, "OpenAlex", ["Mamba", FOLLOW_UPS])
+
+    def fail(p, kind):
+        raise DownloadError("No suggestions: both are busy.")
+    monkeypatch.setattr("doc_explainer_ui.gui.managers.window_manager.suggest", fail)
+    window.no_suggestions("")
+    window.suggest_before.click()
+    assert pump(lambda: "both are busy" in window.status.text()) and window.suggest_before.isEnabled()

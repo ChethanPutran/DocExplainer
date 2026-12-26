@@ -35,6 +35,9 @@ Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](doc
 
 - [x] **T16** Add a paper by its link: details filled in from the page. Done when: arXiv, DOI and common paper sites work; failures are explained.
 
+- [x] **T17** Suggest prerequisite and follow-up papers for a paper, from public citation indexes (R1). Done when: nothing is sent without a
+  click; ticked papers are added and linked in the right direction; a circle is refused and explained.
+
 ### Phase 4: graph, progress, roadmap
 - [ ] **T11** Graph tab with editing (R5, R6). Done when: states visible without relying on colour; cycle attempt explained.
 - [x] **T12** Progress tab (R11). Done when: matches backend figures.

@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
 from ..styles.icons import ALERT, icon
 from ..utils import clock
 from ..utils.paper_link import doi_link, doi_of
+from ..utils.paper_suggestions import FOLLOW_UPS, PREREQUISITES, known_as
 
 COLUMNS = ("Paper", "State", "Time left", "Priority", "Due")
 COMPLETED = ("read", "understood", "reproduced")
@@ -395,6 +396,54 @@ class PickDialog(_Form):
         self.form.addRow(self.picker)
 
 
+class SuggestionsDialog(_Form):
+    """What a citation index found for one paper. Nothing is ticked at first: the reader decides."""
+
+    def __init__(self, paper: dict, kind: str, source: str, found: Sequence[dict], known: Dict[int, dict], parent=None):
+        """``known`` = the rows that are in the reader's list already."""
+        super().__init__("Suggested prerequisite papers" if kind == PREREQUISITES else "Suggested follow-up papers", parent)
+        self.resize(900, 560)
+        self._found = list(found)
+        order = "The key ones come first" if any(f["key"] for f in found) else "The most cited come first"
+        text = QLabel((f"References of “{paper['title']}”, from {source}. {order}. Tick what you want to read before it." if kind == PREREQUISITES else
+                       f"Papers that cite “{paper['title']}”, from {source}. {order}. Tick what you want to read after it."))
+        text.setWordWrap(True)
+        self.table = QTableWidget(len(self._found), 5)
+        self.table.setHorizontalHeaderLabels(("Paper", "Authors", "Year", "Cited by", ""))
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().hide()
+        for row, f in enumerate(self._found):
+            note = ", ".join(["key reference"] * (f["key"] and kind == PREREQUISITES) + ["builds closely on it"] * (f["key"] and kind == FOLLOW_UPS)
+                             + ["in your list"] * (row in known))
+            for column, value in enumerate((f["title"], f["authors"], str(f["year"] or ""), f"{f['citations']:,}", note)):
+                item = QTableWidgetItem(value)
+                item.setToolTip(value)
+                if column == 0:
+                    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                    item.setCheckState(Qt.CheckState.Unchecked)
+                if column == 3:
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                self.table.setItem(row, column, item)
+        head = self.table.horizontalHeader()
+        head.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        head.resizeSection(1, 200)
+        for column in (2, 3, 4):
+            head.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        self.queue = QCheckBox("Also put them in the reading queue")
+        self.form.addRow(text)
+        self.form.addRow(self.table)
+        self.form.addRow(self.queue)
+        self.buttons.button(QDialogButtonBox.StandardButton.Save).setText("Add ticked papers")
+
+    def ticked(self) -> List[dict]:
+        return [f for row, f in enumerate(self._found) if self.table.item(row, 0).checkState() == Qt.CheckState.Checked]
+
+    def wrong(self) -> str:
+        return "" if self.ticked() else "Tick at least one paper."
+
+
 class WeeklyChart(QWidget):
     """Minutes read in each of the last weeks: one measure, one colour. The numbers are also in the tooltip and on the bars."""
     TOP, BOTTOM, LEFT = 22, 22, 44
@@ -498,6 +547,8 @@ class ResearchWindow(QDialog):
     documents_chosen = Signal(list)                 # document ids
     paper_saved = Signal(str, dict, list, list, bool)   # paper id ("" = new), fields, prerequisites added, removed, put in the queue
     details_requested = Signal(str)                 # a link typed into the paper form; see ``set_details``
+    suggestions_requested = Signal(dict, str)       # a paper, PREREQUISITES or FOLLOW_UPS; see ``show_suggestions``
+    suggestions_chosen = Signal(str, str, list, bool)   # paper id, PREREQUISITES or FOLLOW_UPS, what was ticked, put in the queue
     status_requested = Signal(str, str)
     delete_requested = Signal(str)
     enqueue_requested = Signal(list)
@@ -563,10 +614,30 @@ class ResearchWindow(QDialog):
         root = QVBoxLayout(self)
         root.addWidget(self.finished_bar)
         root.addWidget(self.tabs, 1)
+        root.addWidget(self._suggest_bar())
         root.addLayout(bottom)
         self._update_buttons()
 
     # ------------------------------------------------------------------ building the tabs
+    def _suggest_bar(self) -> QWidget:
+        """One pair of buttons for the paper selected in whichever list is in front."""
+        asks = "Asks Semantic Scholar and OpenAlex, two public indexes. Only this paper's arXiv id, DOI or title is sent."
+        self.suggest_before = _flat("Suggest prerequisite papers", f"What the selected paper builds on. {asks}", "back")
+        self.suggest_after = _flat("Suggest follow-up papers", f"What builds on the selected paper. {asks}", "forward")
+        self._asking = False
+        self.suggest_before.clicked.connect(lambda: self._suggest(PREREQUISITES))
+        self.suggest_after.clicked.connect(lambda: self._suggest(FOLLOW_UPS))
+        self.tabs.currentChanged.connect(self._update_buttons)
+        self.suggest_bar = _page(_row(self.suggest_before, self.suggest_after, None))
+        self.suggest_bar.layout().setContentsMargins(0, 0, 0, 0)
+        return self.suggest_bar
+
+    def _selected(self) -> Optional[dict]:
+        """The paper selected in the list in front."""
+        lists = (self.queue_table, self.papers_table, self.collection_table)
+        front = self.tabs.currentIndex()
+        return self.papers.get(lists[front].selected_id() or "") if front < len(lists) else None
+
     def _paper_buttons(self, table: PaperTable) -> List[QPushButton]:
         """The actions every list of papers has."""
         open_, done, edit = QPushButton("Open"), _flat("Mark as read", sign="check"), _flat("Edit...", sign="edit")
@@ -803,9 +874,12 @@ class ResearchWindow(QDialog):
                                 "" if not p["remaining"] else "Read a little more and a finishing date appears here.")
         self.chart.set_minutes(p["weekly_minutes"])
 
-    def _update_buttons(self) -> None:
-        if not hasattr(self, "status"):
+    def _update_buttons(self, *_) -> None:
+        if not hasattr(self, "suggest_bar"):
             return                                                          # still being built
+        for b in (self.suggest_before, self.suggest_after):
+            b.setEnabled(self._selected() is not None and not self._asking)
+        self.suggest_bar.setVisible(self.tabs.currentIndex() < 3)           # (Progress has no papers to select)
         for table, buttons in ((self.queue_table, self.queue_buttons), (self.papers_table, self.papers_buttons),
                                (self.collection_table, self.collection_buttons)):
             paper = self.papers.get(table.selected_id() or "")
@@ -845,6 +919,35 @@ class ResearchWindow(QDialog):
         """The answer to ``details_requested``."""
         if self.paper_form is not None:
             self.paper_form.set_details(link, found) if found else self.paper_form.no_details(link, problem)
+
+    def _suggest(self, kind: str) -> None:
+        paper = self._selected()
+        if paper and not self._asking:
+            self._asking = True
+            self._update_buttons()
+            self.status.setText(f"Looking for papers that {'come before' if kind == PREREQUISITES else 'follow'} “{paper['title']}”...")
+            self.suggestions_requested.emit(paper, kind)
+
+    def show_suggestions(self, paper: dict, kind: str, source: str, found: List[dict]) -> None:
+        """The answer to ``suggestions_requested``. Papers that are linked already are left out."""
+        self.no_suggestions("")
+        if not self.isVisible():
+            return                                                          # closed meanwhile
+        linked = {d["prerequisite_id"] if kind == PREREQUISITES else d["paper_id"] for d in self.dependencies if d["state"] == "accepted"
+                  and d["paper_id" if kind == PREREQUISITES else "prerequisite_id"] == paper["id"]}
+        same = [(f, known_as(f, self.papers.values())) for f in found]
+        same = [(f, p) for f, p in same if p is None or p["id"] not in linked | {paper["id"]}]
+        if not same:
+            self.status.setText(f"Every paper that {source} suggests is already linked to “{paper['title']}”.")
+            return
+        dialog = SuggestionsDialog(paper, kind, source, [f for f, _ in same], {i: p for i, (_, p) in enumerate(same) if p}, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.suggestions_chosen.emit(paper["id"], kind, dialog.ticked(), dialog.queue.isChecked())
+
+    def no_suggestions(self, problem: str) -> None:
+        self._asking = False
+        self.status.setText(problem)
+        self._update_buttons()
 
     def _sure(self, title: str, question: str) -> bool:
         return QMessageBox.question(self, title, question, QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,

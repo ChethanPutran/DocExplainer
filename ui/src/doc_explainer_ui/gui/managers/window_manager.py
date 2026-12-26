@@ -17,6 +17,7 @@ from ..windows.progress_window import ProgressWindow
 from ..windows.research_window import COMPLETED, ResearchWindow
 from ..utils import clock
 from ..utils.paper_link import file_link, paper_details
+from ..utils.paper_suggestions import PREREQUISITES, suggest
 from ..utils.reading_clock import ReadingClock
 from ..utils.recent_files import RecentFiles
 from ..utils.url_download import download
@@ -334,6 +335,8 @@ class WindowManager:
             w.documents_chosen.connect(lambda ids: self._research("Adding the papers", lambda: c.enqueue([c.add_paper(doc_id=i).id for i in ids])))
             w.paper_saved.connect(self.save_paper)
             w.details_requested.connect(self._find_paper_details)
+            w.suggestions_requested.connect(self._suggest_papers)
+            w.suggestions_chosen.connect(self.add_suggestions)
             w.status_requested.connect(lambda i, status: self.save_paper(i, {"status": status}))
             w.delete_requested.connect(lambda i: self._research("Removing the paper", lambda: c.delete_paper(i)))
             w.enqueue_requested.connect(lambda ids: self._research("Changing the queue", lambda: c.enqueue(ids)))
@@ -406,6 +409,38 @@ class WindowManager:
         window = self.research_window
         self._bg.run(lambda emit, cancel: paper_details(link), on_done=lambda found: window.set_details(link, found),
                      on_error=lambda e: window.set_details(link, None, str(e)))
+
+    def _suggest_papers(self, paper: dict, kind: str) -> None:
+        window = self.research_window
+        self._bg.run(lambda emit, cancel: suggest(paper, kind), on_done=lambda answer: window.show_suggestions(paper, kind, *answer),
+                     on_error=lambda e: window.no_suggestions(str(e)))
+
+    def add_suggestions(self, paper_id: str, kind: str, chosen: List[dict], queue: bool) -> None:
+        """Add the papers and link each with the one they were suggested for. A link that would close a circle is left out and named."""
+        def call():
+            added, circular = [], []
+            for found in chosen:
+                other = self.client.add_paper(**{k: found[k] for k in ("title", "authors", "year", "arxiv_id", "doi", "url") if found[k]})
+                added.append(other)
+                try:
+                    self.client.set_dependency(*((paper_id, other.id) if kind == PREREQUISITES else (other.id, paper_id)))
+                except DocExplainerError as e:
+                    if e.code != "dependency_cycle":
+                        raise
+                    circular.append(other.title)
+            waiting = [p.id for p in added if p.status not in (*COMPLETED, "skipped")]
+            if queue and waiting:
+                self.client.enqueue(waiting)
+            return len(added), circular
+
+        def then(result, _papers):
+            count, circular = result
+            text = f"Added {count} paper{'s' * (count != 1)}."
+            if circular:
+                text += (" Not linked, because they already build on each other the other way round: " + ", ".join(f"“{t}”" for t in circular) + ".")
+            self.research_window.set_error(text)
+
+        self._research("Adding the suggested papers", call, then if self.research_window is not None else None)
 
     def add_front_document(self) -> None:
         doc_id = self.main_window._current_doc_id()
