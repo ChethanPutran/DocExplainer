@@ -217,6 +217,7 @@ class MainWindow(QMainWindow):
         self.toolbar.contents_action.toggled.connect(self.contents_dock.setVisible)
         self.toolbar.zoom_in_action.triggered.connect(lambda: self._zoom("zoom_in"))
         self.toolbar.zoom_out_action.triggered.connect(lambda: self._zoom("zoom_out"))
+        self.toolbar.search_action.triggered.connect(lambda: self.window_manager.show_search())
         self.toolbar.review_action.triggered.connect(lambda: self.window_manager.show_review())
         self.toolbar.progress_action.triggered.connect(lambda: self._with_doc(self.window_manager.show_progress))
         self.toolbar.export_action.triggered.connect(lambda: self._with_doc(self.window_manager.export_chat))
@@ -494,6 +495,19 @@ class MainWindow(QMainWindow):
         else:
             self.open_document(path)
             QTimer.singleShot(200, self, go)                        # only a document on screen has a layout
+
+    def show_highlight(self, path: str, item: dict) -> None:
+        """Go to a highlight or note on the page of any document on this computer."""
+        def go():
+            viewer = self.tabs.currentWidget()
+            if isinstance(viewer, BaseDocumentViewer) and os.path.abspath(viewer.current_path or os.sep) == os.path.abspath(path):
+                viewer.go_to_highlight(item)
+        self.open_document(path)
+        QTimer.singleShot(200, self, go)                            # only a document on screen has a layout
+
+    def show_chat(self) -> None:
+        self.dock.show()
+        self.sidebar.tab_widget.setCurrentWidget(self.sidebar.chat_panel)
 
     def _fill_recent_menu(self):
         menu = self.toolbar.recent_menu

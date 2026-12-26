@@ -42,6 +42,7 @@ from .learning import LearningApi
 from .llm_settings import LlmSettings
 from .lab import LabApi
 from .research import ResearchApi
+from .search import SearchApi
 from .time_zone import zone_of
 from .usage import UsageApi
 from .schemas import (AskBody, ChatBody, ChatResult, CitationOut, ContextOut, DocumentInfo, DocumentList, ExplainBody, ExplanationOut, ExportOut,
@@ -151,6 +152,7 @@ class DocumentApiService:
         self._closing = False
         self._control: Dict[str, str] = {}     # job id -> "pause" | "cancel", read by the running job between steps
         self.learning = LearningApi(system, self._owned, self._registry.list)
+        self.search = SearchApi(system, self._owned, self._registry.list, self._guard)
         self.research = ResearchApi(system, self._owned, self._guard)
         self.lab = LabApi(system, self._owned, self._guard)
         self.llm = LlmSettings(system, settings.llm_config_path)

@@ -28,7 +28,7 @@ class MainToolbar(QToolBar):
         if wanted != self.toolButtonStyle():
             self.setToolButtonStyle(wanted)
             # without names, the icons also move closer together so that the last one still fits
-            self.setStyleSheet("QToolBar { spacing: 1px; } QToolBar QToolButton { padding: 6px 4px; }"
+            self.setStyleSheet("QToolBar { spacing: 0px; } QToolBar QToolButton { padding: 6px 3px; }"
                                "QToolBar::separator { margin: 5px 3px; }"
                                if wanted == Qt.ToolButtonStyle.ToolButtonIconOnly else "")
     
@@ -75,6 +75,11 @@ class MainToolbar(QToolBar):
         self.library_action = QAction(icon("library"), "Library", self)
         self.library_action.setStatusTip("All documents on the server: open or delete them")
         self.addAction(self.library_action)
+
+        self.search_action = QAction(icon("search"), "Search", self)
+        self.search_action.setStatusTip("Find words in all your documents, notes, highlights and conversations (Ctrl+K)")
+        self.search_action.setShortcut("Ctrl+K")
+        self.addAction(self.search_action)
 
         # The reader's papers
         self.research_action = QAction(icon("research"), "Research", self)

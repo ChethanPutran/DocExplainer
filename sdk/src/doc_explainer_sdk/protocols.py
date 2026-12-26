@@ -57,6 +57,7 @@ OPERATIONS: Dict[str, Operation] = {
     "section_text":    Operation("document.section_text", "GET", "/v1/documents/{doc_id}/sections/{section_id}/text"),
     "delete_knowledge": Operation("document.delete_knowledge", "DELETE", "/v1/documents/{doc_id}/knowledge"),
     "review":          Operation("learner.review", "GET", "/v1/documents/{doc_id}/review", query=("limit", "time_zone")),
+    "search":          Operation("search.find", "GET", "/v1/search", query=("q", "kinds", "doc_id", "collection_id", "interactive", "limit")),
     "daily_review":    Operation("review.get", "GET", "/v1/review", query=("time_zone",)),
     "review_questions": Operation("review.questions", "POST", "/v1/review/questions", body=("count", "have", "anyway", "time_zone")),
     "export_review":   Operation("review.export", "GET", "/v1/review/export", query=("doc_id",)),

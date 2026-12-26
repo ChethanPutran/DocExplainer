@@ -2,7 +2,7 @@
 import the backend. Unknown fields from a newer server are ignored."""
 from __future__ import annotations
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -344,6 +344,33 @@ class DailyReview(_Model):
     today: int                     # of those, how many are left for today
     items: List[DueItem]           # what is due, in the order in which it is asked
     next_due_at: Optional[float] = None
+
+
+class SearchHit(_Model):
+    kind: str                      # title | text | note | question | answer
+    doc_id: str = ""               # empty: a paper that has not been opened yet
+    paper_id: str = ""
+    title: str                     # of the document
+    snippet: str = ""
+    marks: List[Tuple[int, int]] = Field(default_factory=list)      # the words found, in the snippet
+    passage: str = ""              # text: the whole paragraph
+    page: Optional[int] = None
+    section: str = ""
+    at: Optional[float] = None
+    session_id: str = ""
+    ref: str = ""                  # the message or note
+    locked: bool = False           # on a page that is not unlocked yet: no text
+
+
+class SearchGroup(_Model):
+    kind: str                      # titles | text | notes | conversations
+    hits: List[SearchHit]
+    more: bool = False
+
+
+class SearchResults(_Model):
+    groups: List[SearchGroup]
+    complete: bool = True          # False: documents from before are still being added
 
 
 class ReviewExport(_Model):

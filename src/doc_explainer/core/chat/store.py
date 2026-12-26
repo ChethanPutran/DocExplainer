@@ -11,7 +11,7 @@ import threading
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Protocol, Sequence, Set, Tuple
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, doc_id TEXT NOT NULL, title TEXT NOT NULL,
@@ -58,7 +58,32 @@ class Note:
     created_at: float
 
 
+@dataclass(frozen=True)
+class Said:
+    """A message or a note with whose it is, for those who keep something about it."""
+    user_id: str
+    doc_id: str
+    session_id: str
+    kind: str                   # message | note
+    id: str
+    role: str                   # user | assistant (a summary is a note by the assistant)
+    text: str
+    at: float
+
+
+class ChatWatcher(Protocol):
+    """Is told what is written, afterwards, and what is about to be deleted, before."""
+
+    def said(self, items: Sequence[Said]) -> None: ...
+
+    def deleting_note(self, note_id: str) -> None: ...
+
+    def deleting_session(self, session_id: str) -> None: ...
+
+
 class SqliteChatStore:
+    watcher: Optional[ChatWatcher] = None
+
     def __init__(self, path: Path):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(str(path), check_same_thread=False)
@@ -99,6 +124,8 @@ class SqliteChatStore:
             self._db.execute("UPDATE sessions SET updated_at=? WHERE id=?", (at, session_id))
 
     def delete_session(self, session_id: str) -> None:
+        if self.watcher:
+            self.watcher.deleting_session(session_id)
         with self._lock, self._db:
             self._db.execute("DELETE FROM messages WHERE session_id=?", (session_id,))
             self._db.execute("DELETE FROM notes WHERE session_id=?", (session_id,))
@@ -117,6 +144,7 @@ class SqliteChatStore:
             cur = self._db.execute("INSERT INTO messages (session_id, role, text, kind, meta, created_at) VALUES (?,?,?,?,?,?)",
                                    (session_id, role, text, kind, json.dumps(meta), at))
             self._db.execute("UPDATE sessions SET updated_at=? WHERE id=?", (at, session_id))
+        self._tell("message", str(cur.lastrowid))
         return Message(cur.lastrowid, session_id, role, text, kind, at, meta)
 
     def messages(self, session_id: str) -> List[Message]:
@@ -131,6 +159,7 @@ class SqliteChatStore:
         with self._lock, self._db:
             self._db.execute("INSERT INTO notes (id, session_id, kind, text, created_at) VALUES (?,?,?,?,?)", (nid, session_id, kind, text, at))
             self._db.execute("UPDATE sessions SET updated_at=? WHERE id=?", (at, session_id))
+        self._tell("note", nid)
         return Note(nid, session_id, kind, text, at)
 
     def notes(self, session_id: str) -> List[Note]:
@@ -141,8 +170,33 @@ class SqliteChatStore:
 
     def update_note(self, session_id: str, note_id: str, text: str) -> bool:
         with self._lock, self._db:
-            return self._db.execute("UPDATE notes SET text=? WHERE id=? AND session_id=?", (text, note_id, session_id)).rowcount == 1
+            changed = self._db.execute("UPDATE notes SET text=? WHERE id=? AND session_id=?", (text, note_id, session_id)).rowcount == 1
+        if changed:
+            self._tell("note", note_id)
+        return changed
 
     def delete_note(self, session_id: str, note_id: str) -> bool:
+        if self.watcher and any(n.id == note_id for n in self.notes(session_id)):
+            self.watcher.deleting_note(note_id)
         with self._lock, self._db:
             return self._db.execute("DELETE FROM notes WHERE id=? AND session_id=?", (note_id, session_id)).rowcount == 1
+
+    # ------------------------------------------------------------------ for the watcher
+    def ids(self) -> Set[Tuple[str, str]]:
+        """("message" or "note", id) of everything there is."""
+        with self._lock:
+            return set(self._db.execute("SELECT 'message', CAST(id AS TEXT) FROM messages UNION ALL SELECT 'note', id FROM notes"))
+
+    def said(self, which: Sequence[Tuple[str, str]]) -> List[Said]:
+        """These messages and notes, without those that are gone."""
+        own = "SELECT s.user_id, s.doc_id, s.id, "
+        sql = {"message": own + "'message', CAST(x.id AS TEXT), x.role, x.text, x.created_at FROM messages x JOIN sessions s ON s.id = x.session_id WHERE x.id=?",
+               "note": own + "'note', x.id, CASE x.kind WHEN 'summary' THEN 'assistant' ELSE 'user' END, x.text, x.created_at "
+                             "FROM notes x JOIN sessions s ON s.id = x.session_id WHERE x.id=?"}
+        with self._lock:
+            rows = [self._db.execute(sql[kind], (i,)).fetchone() for kind, i in which]
+        return [Said(*r) for r in rows if r]
+
+    def _tell(self, kind: str, item_id: str) -> None:
+        if self.watcher:
+            self.watcher.said(self.said([(kind, item_id)]))

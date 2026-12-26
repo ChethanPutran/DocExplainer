@@ -71,6 +71,9 @@ Key ideas
 - **Daily review** (D13): `core/learner/schedule.py` works out when a concept is due from the graded answers in `events` (nothing stored);
   `orchestrator/review.py` (`ReviewPlanner`) makes the list of one document and of all; `QuizService.kept/write` ask the questions, one call for up to five
   over several documents. Limit: `review.daily_limit`. App: `windows/review_window.py`; `WindowManager.show_source(doc_id, {page, passage})` opens a passage of any document.
+- **Search** (D17): `core/search` (FTS5, `search.db`) is a second copy of texts, notes and messages. The content store and the chat store tell `orchestrator/search.py`
+  (`SearchFeeder`) of each change; deletions go to the index first; `catch_up` at each start adds and removes what was missed. App: `windows/search_window.py` (Ctrl+K);
+  highlights are searched on this computer only (`utils/highlight_search.py`, same rules for words: change both).
 - **Tutor** streams plain text + a `===FOLLOW-UPS===` block (`core/tutor/splitter.py` hides the marker). `explain/summarize/ask`
   just read the stream to the end. Events: status(understanding|searching|thinking|writing|finishing), delta, done.
 - **What a question is sent with** (`ask_prompt`): title, how the document begins, what is in front of the reader, similar passages, the last
@@ -226,7 +229,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 
 ## Where things are stored
 - Server data: `~/.doc_explainer/server/` — `uploads/`, `documents.json`, `jobs.json`, and `system/` with `structure.db`,
-  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`, `usage.db`, `lab.db`. (`server/memory` is a leftover.)
+  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`, `usage.db`, `lab.db`, `search.db`. (`server/memory` is a leftover.)
 - Logs: `~/.doc_explainer/logs/` — `app.log`, and `http_logs.log` (server requests: method, path, status, ms, bytes; no bodies, headers
   or queries). The UI writes its own `http_logs.log` (requests it sends) in the same folder.
 - Config: `~/.doc_explainer/config/`. UI extras: `recent.json`, `cache/`.

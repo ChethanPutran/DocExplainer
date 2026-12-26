@@ -40,11 +40,14 @@ def _highlights_in_a_temporary_folder(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _the_look_of_the_app_is_as_before():
-    """A theme that one test puts on must not change the sizes and colours that the next one measures."""
+    """A theme or a window that one test leaves must not change what the next one measures."""
     app = QApplication.instance()
     before = (app.palette(), app.styleSheet()) if app else None
     yield
     app = QApplication.instance()
+    for window in app.topLevelWidgets() if app else ():
+        if window.isVisible():
+            window.hide()                                   # else it keeps the focus that a later test needs
     if app and app.styleSheet() != (before[1] if before else ""):
         app.setStyleSheet(before[1] if before else "")
         if before:

@@ -12,7 +12,7 @@ from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
 from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, UsageReport,
-    Ack, ChatBody, ChatResult, ExportOut, HistoryOut, DailyReviewOut, ReviewExportOut, ReviewOut, ReviewQuestionsBody, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
+    Ack, ChatBody, ChatResult, ExportOut, HistoryOut, DailyReviewOut, ReviewExportOut, ReviewOut, ReviewQuestionsBody, SearchBody, SearchOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
     AnswerBody, AnswerOut, AskBody, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentInfo, DocumentList,
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, KnownBody, LearnerOut, NotSameBody, ProgressBody,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody,
@@ -238,6 +238,13 @@ def build_rest_router() -> APIRouter:
                time_zone: Optional[str] = Query(default=None, max_length=64), user: str = Depends(current_user),
                svc: DocumentApiService = Depends(get_service)):
         return svc.learning.review(user, doc_id, limit, time_zone)
+
+    @router.get("/search", response_model=SearchOut, tags=["search"], summary="Find words in titles, texts, notes and conversations")
+    def search(q: str = Query(min_length=1, max_length=300), kinds: Optional[str] = Query(default=None, max_length=100),
+               doc_id: Optional[str] = Query(default=None, max_length=64), collection_id: Optional[str] = Query(default=None, max_length=64),
+               interactive: Optional[str] = Query(default=None, max_length=20000), limit: int = Query(default=5, ge=1, le=50),
+               user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.search.search(user, SearchBody(q=q, kinds=kinds, doc_id=doc_id, collection_id=collection_id, interactive=interactive, limit=limit))
 
     @router.get("/review", response_model=DailyReviewOut, tags=["learner"], summary="What is due today in all documents")
     def daily_review(time_zone: Optional[str] = Query(default=None, max_length=64), user: str = Depends(current_user),

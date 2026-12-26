@@ -540,6 +540,13 @@ class DocExplainerClient(_Base):
         """Concepts of one document that you showed something about, the most forgotten first (spaced repetition)."""
         return [m.ReviewItem.model_validate(i) for i in (self._call("review", doc_id=doc_id, limit=limit, time_zone=time_zone))["items"]]
 
+    def search(self, query: str, kinds: Sequence[str] = (), doc_id: Optional[str] = None, collection_id: Optional[str] = None,
+               interactive: Sequence[str] = (), limit: int = 5) -> m.SearchResults:
+        """Find words in titles, texts, notes and conversations (``kinds``: "titles", "text", "notes", "conversations"; all when empty).
+        ``interactive``: documents read page by page, of which locked pages give no text. ``limit``: hits in each group."""
+        return m.SearchResults.model_validate(self._call("search", q=query, kinds=",".join(kinds) or None, doc_id=doc_id,
+                                              collection_id=collection_id, interactive=",".join(interactive) or None, limit=limit))
+
     def daily_review(self, time_zone: Optional[str] = None) -> m.DailyReview:
         """What is due in all your documents. ``time_zone`` ("Asia/Kolkata"): where your days begin."""
         return m.DailyReview.model_validate(self._call("daily_review", time_zone=time_zone))
@@ -992,6 +999,13 @@ class AsyncDocExplainerClient(_Base):
     async def get_review(self, doc_id: str, limit: int = 20, time_zone: Optional[str] = None) -> List[m.ReviewItem]:
         """Concepts of one document that you showed something about, the most forgotten first (spaced repetition)."""
         return [m.ReviewItem.model_validate(i) for i in (await self._call("review", doc_id=doc_id, limit=limit, time_zone=time_zone))["items"]]
+
+    async def search(self, query: str, kinds: Sequence[str] = (), doc_id: Optional[str] = None, collection_id: Optional[str] = None,
+                     interactive: Sequence[str] = (), limit: int = 5) -> m.SearchResults:
+        """Find words in titles, texts, notes and conversations (``kinds``: "titles", "text", "notes", "conversations"; all when empty).
+        ``interactive``: documents read page by page, of which locked pages give no text. ``limit``: hits in each group."""
+        return m.SearchResults.model_validate(await self._call("search", q=query, kinds=",".join(kinds) or None, doc_id=doc_id,
+                                              collection_id=collection_id, interactive=",".join(interactive) or None, limit=limit))
 
     async def daily_review(self, time_zone: Optional[str] = None) -> m.DailyReview:
         """What is due in all your documents. ``time_zone`` ("Asia/Kolkata"): where your days begin."""

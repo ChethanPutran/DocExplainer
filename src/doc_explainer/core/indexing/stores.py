@@ -16,7 +16,7 @@ import tempfile
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional, Protocol
 
 from ..common.structure import DocumentStructure, EdgeKind
 
@@ -137,7 +137,17 @@ class SqliteStructureStore:
                     for row in self._db.execute(f"SELECT * FROM {table}") for v in row if isinstance(v, str)]
 
 
+class ContentWatcher(Protocol):
+    """Is told of a text that was saved, afterwards, and of one that is about to be deleted, before."""
+
+    def saved(self, structure: DocumentStructure) -> None: ...
+
+    def deleting(self, doc_id: str) -> None: ...
+
+
 class JsonContentStore:
+    watcher: Optional[ContentWatcher] = None
+
     def __init__(self, directory: Path):
         self._dir = Path(directory)
         self._dir.mkdir(parents=True, exist_ok=True)
@@ -150,6 +160,16 @@ class JsonContentStore:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(structure.to_dict(), f, ensure_ascii=False)
         os.replace(tmp, self._path(structure.doc_id))
+        if self.watcher:
+            self.watcher.saved(structure)
+
+    def key(self, doc_id: str) -> str:
+        """The name a document has in ``states``; ``load`` and ``exists`` take it too."""
+        return self._path(doc_id).stem
+
+    def states(self) -> Dict[str, str]:
+        """Every document there is, with something that changes whenever its text is saved again."""
+        return {p.stem: f"{s.st_mtime_ns}-{s.st_size}" for p in self._dir.glob("*.json") for s in (p.stat(),)}
 
     def load(self, doc_id: str) -> DocumentStructure:
         with open(self._path(doc_id), encoding="utf-8") as f:
@@ -159,4 +179,6 @@ class JsonContentStore:
         return self._path(doc_id).exists()
 
     def delete(self, doc_id: str) -> None:
+        if self.watcher:
+            self.watcher.deleting(doc_id)
         self._path(doc_id).unlink(missing_ok=True)
