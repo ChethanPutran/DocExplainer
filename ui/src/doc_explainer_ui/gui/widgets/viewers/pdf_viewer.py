@@ -401,7 +401,7 @@ class PDFViewer(Highlights, DocumentViewer):
         item = {"page": page, "color": colour, "rects": [[round(v, 2) for v in r] for r in self._line_rects(page, first, last)],
                 "text": self.get_selected_text()}
         keep = [h for h in self.highlights() if h["page"] != page or h["rects"] != item["rects"]]
-        self._highlights = keep + [item]
+        self._highlights = keep + [self._made(item, [h for h in self.highlights() if h not in keep])]
         self._selection = None
         self._changed()
 
@@ -479,10 +479,6 @@ class PDFViewer(Highlights, DocumentViewer):
                 scale = min(4.0, self.SNIP_MAX_SIDE / max(clip.width, clip.height))
                 return self.doc[page].get_pixmap(matrix=fitz.Matrix(scale, scale), clip=clip).tobytes("png"), page + 1
         return super().capture(rect)
-
-    def remove_highlight(self, index: int) -> None:
-        del self._highlights[index]
-        self._changed()
 
     def export_highlighted(self, path: str) -> None:
         """A copy of the PDF with the highlights as real annotations, readable by any PDF program."""

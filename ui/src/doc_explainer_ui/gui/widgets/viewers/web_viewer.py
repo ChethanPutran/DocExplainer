@@ -543,7 +543,7 @@ class WebViewer(Highlights, DocumentViewer):
                 return
             new = json.loads(value)
             keep = [h for h in self._highlights if h["end"] <= new["start"] or h["start"] >= new["end"]]     # repainting replaces
-            self._highlights = keep + [{**new, "color": colour}]
+            self._highlights = keep + [self._made({**new, "color": colour}, [h for h in self._highlights if h not in keep])]
             self._changed()
         self._run("selection()", got)
 
@@ -556,11 +556,6 @@ class WebViewer(Highlights, DocumentViewer):
 
     def highlight_at(self, pos) -> int:
         return getattr(self, "_under_mouse", -1)
-
-    def remove_highlight(self, index: int) -> None:
-        if 0 <= index < len(self._highlights):
-            del self._highlights[index]
-            self._changed()
 
     def export_highlighted(self, path: str) -> None:
         self.page.printToPdf(path)

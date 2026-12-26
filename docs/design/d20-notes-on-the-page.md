@@ -2,7 +2,8 @@
 
 Purpose: write a note at a place in a document, see that it is there, and find it again.
 
-Status: approved by the owner 2026-12-26, with the proposals in section 9. Not built.
+Status: approved by the owner 2026-12-26, with the proposals in section 9. Built: N1 (section 3, and the fields of section 2 in `highlights.py`). There is no way to
+write a note in the app yet: that is N2.
 
 ## 1. What exists, what is missing
 | Today | Limit |
@@ -24,7 +25,7 @@ colour). In other viewers text must be selected.
 Notes in the chat panel stay what they are: notes about a conversation. The two are named apart: "Add note here" and "Save to conversation notes".
 
 ## 3. Notes must not get lost
-Losing a colour is a nuisance; losing a written thought is not acceptable. Four things have to change first (ISS-0062):
+Losing a colour is a nuisance; losing a written thought is not acceptable. Four things had to change first (ISS-0062; built 2026-12-26):
 1. **Highlighting over a highlight** replaced it. Now the new highlight takes the note over; if there are several, their texts are put one below the other. (In a PDF
    only a highlight of exactly the same words is replaced; others lie on top of each other.)
 2. **"Clear highlights"** removed everything without asking. Now it asks, keeps highlights with notes, and says how many. "Delete all notes..." is a separate entry that asks.

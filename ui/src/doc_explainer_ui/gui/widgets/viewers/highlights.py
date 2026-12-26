@@ -1,6 +1,9 @@
 """Coloured highlights: kept per file (by its content, so a moved or renamed file keeps them) and written into PDFs.
 
 The reader's file is never modified: "Save highlighted PDF" writes a copy.
+
+A highlight can hold a note of the reader (``note``). What somebody wrote must not get lost: no action here drops a note without
+asking or offering to undo it, and a file that cannot be read is never written over. See docs/design/d20-notes-on-the-page.md.
 """
 from __future__ import annotations
 
@@ -8,13 +11,17 @@ import hashlib
 import json
 import logging
 import os
+import tempfile
+import time
+import uuid
 from pathlib import Path
-from typing import List
+from typing import List, Sequence
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QPageSize, QPdfWriter, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QTextEdit
 
+from ..common.undo_bar import UndoBar
 from .passage import find_passage
 
 logger = logging.getLogger(__name__)
@@ -43,35 +50,52 @@ class HighlightStore:
     def __init__(self, document: str):
         with open(document, "rb") as f:
             self.file = self.folder / (hashlib.sha256(f.read()).hexdigest()[:32] + ".json")
+        self.set_aside: Path | None = None      # where a damaged file was moved to by ``load``
 
     def load(self) -> List[dict]:
+        """Raises ``OSError`` if there is a file but it cannot be read or moved: then nothing may be saved over it."""
         try:
-            return list(json.loads(self.file.read_text(encoding="utf-8")))
+            items = json.loads(self.file.read_bytes().decode("utf-8"))
+            if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+                raise ValueError("not a list of highlights")
+            return items
         except FileNotFoundError:
             return []
-        except (OSError, ValueError, TypeError) as e:
-            logger.warning("Could not read the highlights in %s: %s", self.file, e)
+        except ValueError as e:
+            logger.warning("The highlights in %s are damaged: %s", self.file, e)
+            aside, n = self.file.with_suffix(".corrupt"), 1
+            while aside.exists():
+                n += 1
+                aside = self.file.with_suffix(f".corrupt{n}")
+            os.replace(self.file, aside)
+            self.set_aside = aside
             return []
 
     def save(self, items: List[dict]) -> None:
+        """All or nothing: on an ``OSError`` the file is as it was before."""
+        if not items:
+            self.file.unlink(missing_ok=True)
+            return
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        fd, new = tempfile.mkstemp(dir=self.file.parent, suffix=".tmp")
         try:
-            if items:
-                self.file.parent.mkdir(parents=True, exist_ok=True)
-                self.file.write_text(json.dumps(items), encoding="utf-8")
-            else:
-                self.file.unlink(missing_ok=True)
-        except OSError as e:
-            logger.warning("Could not save the highlights: %s", e)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(items, f)
+            os.replace(new, self.file)
+        except BaseException:
+            Path(new).unlink(missing_ok=True)
+            raise
 
 
 class Highlights:
-    """What every viewer that can highlight shares. A viewer adds ``highlight_selection``, ``remove_highlight_at``,
+    """What every viewer that can highlight shares. A viewer adds ``highlight_selection``, ``highlight_at``,
     ``_repaint_highlights`` and ``export_highlighted``."""
 
     _highlights: list
     _store = None
     _cited: list = []            # the source of an answer, marked for a while; never saved
     _cited_timer = None
+    _undo_bar = None
 
     def _mark_cited(self, marks: list) -> None:
         if self._cited_timer is None:
@@ -91,20 +115,93 @@ class Highlights:
         try:
             self._store = HighlightStore(path)
             self._highlights = self._store.load()
-        except OSError:
+            if self._store.set_aside:
+                self._tell("The highlights and notes of this document could not be read, because their file is damaged. It was kept "
+                           f"as {self._store.set_aside}. New highlights are saved as usual.")
+        except OSError as e:
+            logger.warning("No highlights for this document: %s", e)
             self._store, self._highlights = None, []
+            self._tell(f"The highlights and notes of this document cannot be read, so new ones will not be saved: {e}")
 
-    def _changed(self) -> None:
+    def _changed(self) -> bool:
+        """Save and draw. False if it could not be saved: the reader is told, and what is on the screen stays."""
+        saved = True
         if self._store is not None:
-            self._store.save(self._highlights)
+            try:
+                self._store.save(self._highlights)
+            except OSError as e:
+                logger.warning("Could not save the highlights: %s", e)
+                saved = False
+                self._tell(f"The highlights and notes of this document could not be saved: {e}\n\nThey stay on the screen, and "
+                           "saving is tried again with the next change.")
         self._repaint_highlights()
+        return saved
+
+    def _tell(self, message: str) -> None:
+        """Without waiting for an answer: tabs are opened at the start, one after the other."""
+        box = QMessageBox(QMessageBox.Icon.Warning, "Highlights and notes", message, QMessageBox.StandardButton.Ok, self)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box.open()
+
+    @staticmethod
+    def _made(item: dict, replaced: Sequence[dict] = ()) -> dict:
+        """``item`` as a new highlight. It takes over the notes of those it replaces."""
+        noted = [h for h in replaced if h.get("note")]
+        now = time.time()
+        if not noted:
+            return {**item, "id": uuid.uuid4().hex, "created_at": now}
+        return {**item, "id": noted[0].get("id") or uuid.uuid4().hex, "created_at": noted[0].get("created_at", now), "changed_at": now,
+                "note": "\n\n".join(h["note"] for h in noted)}
 
     def highlights(self) -> list:
         return list(getattr(self, "_highlights", []))
 
-    def clear_highlights(self) -> None:
-        self._highlights = []
+    def notes(self) -> list:
+        return [h for h in self.highlights() if h.get("note")]
+
+    def set_note(self, index: int, text: str) -> bool:
+        """Write (or with an empty text, take away) the note of a highlight. False if it could not be saved."""
+        item = {k: v for k, v in self._highlights[index].items() if k != "note"}
+        self._highlights[index] = {**item, **({"note": text} if text.strip() else {}), "changed_at": time.time()}
+        return self._changed()
+
+    def remove_highlight(self, index: int) -> None:
+        if not 0 <= index < len(self._highlights):
+            return
+        item, store = self._highlights[index], self._store
+        self._highlights = self._highlights[:index] + self._highlights[index + 1:]
         self._changed()
+        if item.get("note"):
+            def back():
+                if self._store is store:                    # (not on another page that was opened meanwhile)
+                    self._highlights = self._highlights[:index] + [item] + self._highlights[index:]
+                    self._changed()
+            if self._undo_bar is None:
+                self._undo_bar = UndoBar(self)
+            self._undo_bar.offer("Note deleted.", back)
+
+    def clear_highlights(self) -> None:
+        """All colours. Highlights that hold a note stay."""
+        self._highlights = self.notes()
+        self._changed()
+
+    def ask_clear(self) -> None:
+        notes = len(self.notes())
+        count = len(self.highlights()) - notes
+        stay = f" {notes} with a note {'stays' if notes == 1 else 'stay'}." if notes else ""
+        if self._sure("Clear highlights", f"Remove {count} highlight{'' if count == 1 else 's'} from this document?{stay}"):
+            self.clear_highlights()
+
+    def ask_delete_notes(self) -> None:
+        count = len(self.notes())
+        if self._sure("Delete all notes", f"Delete {count} note{'' if count == 1 else 's'} of this document, with what you wrote? "
+                                          "This cannot be undone."):
+            self._highlights = [h for h in self._highlights if not h.get("note")]
+            self._changed()
+
+    def _sure(self, title: str, question: str) -> bool:
+        return QMessageBox.question(self, title, question, QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                                    QMessageBox.StandardButton.Cancel) == QMessageBox.StandardButton.Yes
 
     def ask_export(self) -> None:
         stem = os.path.splitext(self.current_path)[0]
@@ -129,17 +226,14 @@ class TextHighlights(Highlights):
             return
         start, end = cursor.selectionStart(), cursor.selectionEnd()
         keep = [h for h in self.highlights() if h["end"] <= start or h["start"] >= end]      # repainting replaces
-        self._highlights = keep + [{"start": start, "end": end, "color": colour, "text": cursor.selectedText()}]
+        replaced = [h for h in self.highlights() if h not in keep]
+        self._highlights = keep + [self._made({"start": start, "end": end, "color": colour, "text": cursor.selectedText()}, replaced)]
         self._changed()
 
     def highlight_at(self, pos) -> int:
         """Index of the highlight under a point of the text widget's viewport, else -1."""
         at = self._text_widget().cursorForPosition(pos).position()
         return next((i for i, h in enumerate(self.highlights()) if h["start"] <= at <= h["end"]), -1)
-
-    def remove_highlight(self, index: int) -> None:
-        del self._highlights[index]
-        self._changed()
 
     def _cursor_for(self, document, item: dict) -> QTextCursor:
         last = max(0, document.characterCount() - 1)

@@ -74,7 +74,7 @@ def show(qapp, pump, site, tmp_path):
         viewer.show()
         assert viewer.load(path)
         made.append(viewer)
-        assert pump(lambda: viewer._headings, timeout=20)
+        assert pump(lambda: viewer._headings and viewer._height, timeout=20)         # two answers of the page, in either order
         return viewer
 
     yield make
