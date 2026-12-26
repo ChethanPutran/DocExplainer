@@ -39,10 +39,28 @@ class LoggingConfig:
 
 
 @dataclass
+class ModelwrightConfig:
+    url: str = _D["modelwright"]["url"]
+    project: str = _D["modelwright"]["project"]
+    studio_url: str = _D["modelwright"]["studio_url"]
+    token_env: str = _D["modelwright"]["token_env"]
+    timeout_seconds: float = _D["modelwright"]["timeout_seconds"]
+    allow_remote: bool = _D["modelwright"]["allow_remote"]
+
+
+@dataclass
+class LabConfig:
+    max_paper_chars: int = _D["lab"]["max_paper_chars"]
+    repair_rounds: int = _D["lab"]["repair_rounds"]
+
+
+@dataclass
 class BackendConfig:
     knowledge_graph: KnowledgeGraphConfig = field(default_factory=KnowledgeGraphConfig)
     embeddings: EmbeddingConfig = field(default_factory=EmbeddingConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
+    modelwright: ModelwrightConfig = field(default_factory=ModelwrightConfig)
+    lab: LabConfig = field(default_factory=LabConfig)
 
     @classmethod
     def load(cls, filepath: Optional[str] = None) -> "BackendConfig":
@@ -52,6 +70,8 @@ class BackendConfig:
             knowledge_graph=KnowledgeGraphConfig(**known_keys_only(KnowledgeGraphConfig, data.get("knowledge_graph"))),
             embeddings=EmbeddingConfig(**known_keys_only(EmbeddingConfig, data.get("embeddings"))),
             logging=LoggingConfig(**known_keys_only(LoggingConfig, data.get("logging"))),
+            modelwright=ModelwrightConfig(**known_keys_only(ModelwrightConfig, data.get("modelwright"))),
+            lab=LabConfig(**known_keys_only(LabConfig, data.get("lab"))),
         )
         cfg.logging.level = str(cfg.logging.level).upper()
         return cfg
@@ -65,6 +85,16 @@ class BackendConfig:
             raise ValueError("logging.backup_count cannot be negative.")
         if not self.embeddings.model:
             raise ValueError("embeddings.model cannot be empty.")
+        if not str(self.modelwright.url).startswith(("http://", "https://")):
+            raise ValueError("modelwright.url must start with http:// or https://.")
+        if "{graph_id}" not in self.modelwright.studio_url:
+            raise ValueError("modelwright.studio_url must contain {graph_id}.")
+        if self.modelwright.timeout_seconds <= 0:
+            raise ValueError("modelwright.timeout_seconds must be greater than 0.")
+        if self.lab.max_paper_chars < 1000:
+            raise ValueError("lab.max_paper_chars must be at least 1000.")
+        if not 0 <= self.lab.repair_rounds <= 10:
+            raise ValueError("lab.repair_rounds must be between 0 and 10.")
 
     @property
     def log_directory(self) -> Path:

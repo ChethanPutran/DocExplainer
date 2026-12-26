@@ -10,6 +10,7 @@ from ..core.common.learner import Belief, BeliefChange, Evidence, EvidenceKind, 
 from ..core.common.structure import DocumentStructure, NodeKind
 from ..core.indexing import JsonContentStore
 from ..core.knowledge import KnowledgeView, SqliteKnowledgeStore, normalize_name
+from ..core.lab import Passage
 from ..core.learner import Candidate, LearnerTracker, classify_question, plan_diagnostic
 from ..core.tutor import SectionConcepts
 
@@ -197,3 +198,25 @@ class DocumentSummary:
 
     def forget(self, doc_id: str) -> None:
         self._cache.pop(doc_id, None)
+
+
+class PaperTextAdapter:
+    """The paper as the lab reads it: paragraphs, tables, equations and captions with their page and section heading, up to the reference
+    list (what follows it is not the model)."""
+    _REFERENCES = re.compile(r"^\W*(?:\d+\W+)?(?:references|bibliography)\W*$", re.I)
+    _KINDS = (NodeKind.PARAGRAPH, NodeKind.TABLE, NodeKind.EQUATION, NodeKind.FIGURE)
+
+    def __init__(self, structures: "StructureLoader"):
+        self.structures = structures
+
+    def passages(self, doc_id: str) -> List[Passage]:
+        out: List[Passage] = []
+        heading = ""
+        for node in self.structures.load(doc_id).nodes:
+            if node.kind is NodeKind.SECTION:
+                if self._REFERENCES.match(node.title or ""):
+                    break
+                heading = node.title or heading
+            elif node.kind in self._KINDS and (node.text or "").strip():
+                out.append(Passage(page=node.page_start or 1, heading=heading, text=node.text.strip()))
+        return out

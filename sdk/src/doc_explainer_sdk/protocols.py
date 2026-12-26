@@ -106,6 +106,17 @@ OPERATIONS: Dict[str, Operation] = {
     "suggest_groups": Operation("research.groups", "GET", "/v1/research/groups"),
     "delete_collection": Operation("research.delete_collection", "DELETE", "/v1/research/collections/{collection_id}"),
     "research_progress": Operation("research.progress", "GET", "/v1/research/progress", query=("time_zone",)),
+    "lab_status":      Operation("lab.status", "GET", "/v1/lab/status"),
+    "extract_spec":    Operation("lab.extract_spec", "POST", "/v1/documents/{doc_id}/lab/spec"),
+    "get_spec":        Operation("lab.spec", "GET", "/v1/documents/{doc_id}/lab/spec"),
+    "update_spec":     Operation("lab.update_spec", "PUT", "/v1/documents/{doc_id}/lab/spec", body=("spec",)),
+    "build_model":     Operation("lab.build_model", "POST", "/v1/documents/{doc_id}/lab/models", body=("role", "idea", "based_on", "name")),
+    "lab_models":      Operation("lab.models", "GET", "/v1/documents/{doc_id}/lab/models"),
+    "remove_lab_model": Operation("lab.remove_model", "DELETE", "/v1/documents/{doc_id}/lab/models/{model_id}"),
+    "start_experiment": Operation("lab.start_experiment", "POST", "/v1/documents/{doc_id}/lab/experiments",
+                                  body=("model_ids", "dataset", "seeds", "data_seed", "metric", "settings", "name")),
+    "lab_experiments": Operation("lab.experiments", "GET", "/v1/documents/{doc_id}/lab/experiments"),
+    "lab_experiment":  Operation("lab.experiment", "GET", "/v1/documents/{doc_id}/lab/experiments/{experiment_id}"),
 }
 
 

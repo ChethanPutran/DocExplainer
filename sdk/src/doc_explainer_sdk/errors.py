@@ -82,6 +82,12 @@ _BY_CODE = {
     "dependency_not_found": NotFoundError,
     "dependency_cycle": InvalidRequestError,
     "paper_exists": InvalidRequestError,
+    "lab_unavailable": ServerUnavailableError,
+    "lab_unsupported": InvalidRequestError,
+    "lab_failed": ProcessingError,
+    "spec_not_found": NotFoundError,
+    "lab_model_not_found": NotFoundError,
+    "lab_experiment_not_found": NotFoundError,
     "internal_error": ServerError,
 }
 

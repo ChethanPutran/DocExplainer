@@ -28,6 +28,7 @@ from .protocols import OPERATIONS, PROTOCOLS, RequestSpec, make_protocol
 
 DEFAULT_URL = "http://127.0.0.1:8000"
 DEFAULT_TIMEOUT = 120.0  # model calls are slow
+LAB_TIMEOUT = 600.0      # reading a paper's model or building it: up to a few model calls in a row
 
 Style = Union[m.ExplanationStyle, Dict[str, Any]]
 
@@ -165,10 +166,13 @@ class DocExplainerClient(_Base):
     def __exit__(self, *exc) -> None:
         self.close()
 
-    def _call(self, op: str, **params: Any) -> Any:
+    def _call(self, op: str, _timeout: Optional[float] = None, **params: Any) -> Any:
         spec = self._prepare(op, params)
+        kwargs = self._kwargs(spec)
+        if _timeout is not None:                        # a call known to take longer than most
+            kwargs["timeout"] = max(_timeout, self._timeout or 0)
         try:
-            response = self._http.request(spec.method, spec.url, **self._kwargs(spec))
+            response = self._http.request(spec.method, spec.url, **kwargs)
         except httpx.HTTPError as e:
             raise self._unavailable(e) from e
         return self._proto.parse(response, spec.request_id)
@@ -477,6 +481,49 @@ class DocExplainerClient(_Base):
         """Progress over all papers, each counted once. ``time_zone`` ("Asia/Kolkata"): where the reader's weeks begin."""
         return m.ResearchProgress.model_validate(self._call("research_progress", time_zone=time_zone))
 
+    # ---- the lab: from a paper to a model in Modelwright (D09)
+    def lab_status(self) -> m.LabStatus:
+        """Whether Modelwright answers, and what it can train."""
+        return m.LabStatus.model_validate(self._call("lab_status"))
+
+    def extract_spec(self, doc_id: str, *, timeout: float = LAB_TIMEOUT) -> m.Spec:
+        """Read the model a paper proposes into a spec (a model call). Each fact has the page and quote it rests on, or is marked not stated."""
+        return m.Spec.model_validate(self._call("extract_spec", _timeout=timeout, doc_id=doc_id))
+
+    def get_spec(self, doc_id: str) -> m.Spec:
+        return m.Spec.model_validate(self._call("get_spec", doc_id=doc_id))
+
+    def update_spec(self, doc_id: str, spec: Union[m.Spec, Dict[str, Any]]) -> m.Spec:
+        """Save the reader's corrections. What the reader changed is marked as theirs, never as stated by the paper."""
+        data = spec.model_dump() if isinstance(spec, m.Spec) else spec
+        return m.Spec.model_validate(self._call("update_spec", doc_id=doc_id, spec=data))
+
+    def build_model(self, doc_id: str, *, role: str = "baseline", idea: Optional[str] = None, based_on: Optional[str] = None,
+                    name: Optional[str] = None, timeout: float = LAB_TIMEOUT) -> m.LabModel:
+        """Build the paper's model in Modelwright (``role="baseline"``), or a variant: ``idea`` applied to the model ``based_on``."""
+        return m.LabModel.model_validate(self._call("build_model", _timeout=timeout, doc_id=doc_id, role=role, idea=idea,
+                                                         based_on=based_on, name=name))
+
+    def lab_models(self, doc_id: str) -> List[m.LabModel]:
+        return [m.LabModel.model_validate(x) for x in (self._call("lab_models", doc_id=doc_id))["models"]]
+
+    def remove_lab_model(self, doc_id: str, model_id: str) -> None:
+        """Forget a model of the paper; its graph stays in Modelwright."""
+        self._call("remove_lab_model", doc_id=doc_id, model_id=model_id)
+
+    def start_experiment(self, doc_id: str, model_ids: List[str], *, dataset: str, seeds: List[int], data_seed: int, metric: str,
+                         settings: Optional[Dict[str, Any]] = None, name: Optional[str] = None) -> m.LabExperiment:
+        """Train the models over the same seeds and validation split in Modelwright, to compare them fairly."""
+        return m.LabExperiment.model_validate(self._call("start_experiment", doc_id=doc_id, model_ids=model_ids, dataset=dataset,
+                                                              seeds=seeds, data_seed=data_seed, metric=metric, settings=settings or {}, name=name))
+
+    def lab_experiments(self, doc_id: str) -> List[m.LabExperiment]:
+        return [m.LabExperiment.model_validate(x) for x in (self._call("lab_experiments", doc_id=doc_id))["experiments"]]
+
+    def lab_experiment(self, doc_id: str, experiment_id: str) -> m.LabExperimentDetail:
+        """Modelwright's result, with the numbers the paper reports."""
+        return m.LabExperimentDetail.model_validate(self._call("lab_experiment", doc_id=doc_id, experiment_id=experiment_id))
+
     def index_pages(self, doc_id: str, up_to_page: int) -> m.Job:
         """Process a partly indexed document up to ``up_to_page``; returns the background job."""
         return m.Job.model_validate(self._call("index_pages", doc_id=doc_id, up_to_page=up_to_page))
@@ -557,10 +604,13 @@ class AsyncDocExplainerClient(_Base):
     async def __aexit__(self, *exc) -> None:
         await self.aclose()
 
-    async def _call(self, op: str, **params: Any) -> Any:
+    async def _call(self, op: str, _timeout: Optional[float] = None, **params: Any) -> Any:
         spec = self._prepare(op, params)
+        kwargs = self._kwargs(spec)
+        if _timeout is not None:                        # a call known to take longer than most
+            kwargs["timeout"] = max(_timeout, self._timeout or 0)
         try:
-            response = await self._http.request(spec.method, spec.url, **self._kwargs(spec))
+            response = await self._http.request(spec.method, spec.url, **kwargs)
         except httpx.HTTPError as e:
             raise self._unavailable(e) from e
         return self._proto.parse(response, spec.request_id)
@@ -856,6 +906,49 @@ class AsyncDocExplainerClient(_Base):
     async def research_progress(self, time_zone: Optional[str] = None) -> m.ResearchProgress:
         """Progress over all papers, each counted once. ``time_zone`` ("Asia/Kolkata"): where the reader's weeks begin."""
         return m.ResearchProgress.model_validate(await self._call("research_progress", time_zone=time_zone))
+
+    # ---- the lab: from a paper to a model in Modelwright (D09)
+    async def lab_status(self) -> m.LabStatus:
+        """Whether Modelwright answers, and what it can train."""
+        return m.LabStatus.model_validate(await self._call("lab_status"))
+
+    async def extract_spec(self, doc_id: str, *, timeout: float = LAB_TIMEOUT) -> m.Spec:
+        """Read the model a paper proposes into a spec (a model call). Each fact has the page and quote it rests on, or is marked not stated."""
+        return m.Spec.model_validate(await self._call("extract_spec", _timeout=timeout, doc_id=doc_id))
+
+    async def get_spec(self, doc_id: str) -> m.Spec:
+        return m.Spec.model_validate(await self._call("get_spec", doc_id=doc_id))
+
+    async def update_spec(self, doc_id: str, spec: Union[m.Spec, Dict[str, Any]]) -> m.Spec:
+        """Save the reader's corrections. What the reader changed is marked as theirs, never as stated by the paper."""
+        data = spec.model_dump() if isinstance(spec, m.Spec) else spec
+        return m.Spec.model_validate(await self._call("update_spec", doc_id=doc_id, spec=data))
+
+    async def build_model(self, doc_id: str, *, role: str = "baseline", idea: Optional[str] = None, based_on: Optional[str] = None,
+                    name: Optional[str] = None, timeout: float = LAB_TIMEOUT) -> m.LabModel:
+        """Build the paper's model in Modelwright (``role="baseline"``), or a variant: ``idea`` applied to the model ``based_on``."""
+        return m.LabModel.model_validate(await self._call("build_model", _timeout=timeout, doc_id=doc_id, role=role, idea=idea,
+                                                         based_on=based_on, name=name))
+
+    async def lab_models(self, doc_id: str) -> List[m.LabModel]:
+        return [m.LabModel.model_validate(x) for x in (await self._call("lab_models", doc_id=doc_id))["models"]]
+
+    async def remove_lab_model(self, doc_id: str, model_id: str) -> None:
+        """Forget a model of the paper; its graph stays in Modelwright."""
+        await self._call("remove_lab_model", doc_id=doc_id, model_id=model_id)
+
+    async def start_experiment(self, doc_id: str, model_ids: List[str], *, dataset: str, seeds: List[int], data_seed: int, metric: str,
+                         settings: Optional[Dict[str, Any]] = None, name: Optional[str] = None) -> m.LabExperiment:
+        """Train the models over the same seeds and validation split in Modelwright, to compare them fairly."""
+        return m.LabExperiment.model_validate(await self._call("start_experiment", doc_id=doc_id, model_ids=model_ids, dataset=dataset,
+                                                              seeds=seeds, data_seed=data_seed, metric=metric, settings=settings or {}, name=name))
+
+    async def lab_experiments(self, doc_id: str) -> List[m.LabExperiment]:
+        return [m.LabExperiment.model_validate(x) for x in (await self._call("lab_experiments", doc_id=doc_id))["experiments"]]
+
+    async def lab_experiment(self, doc_id: str, experiment_id: str) -> m.LabExperimentDetail:
+        """Modelwright's result, with the numbers the paper reports."""
+        return m.LabExperimentDetail.model_validate(await self._call("lab_experiment", doc_id=doc_id, experiment_id=experiment_id))
 
     async def index_pages(self, doc_id: str, up_to_page: int) -> m.Job:
         """Process a partly indexed document up to ``up_to_page``; returns the background job."""

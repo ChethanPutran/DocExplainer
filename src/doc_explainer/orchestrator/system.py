@@ -16,10 +16,11 @@ from ..core.common.structure import DocumentStructure
 from ..core.indexing import (ChromaVectorIndex, Indexer, JsonContentStore, SentenceTransformerEmbedder, SqliteStructureStore)
 from ..core.knowledge import (Canonicalizer, ConceptExtractor, KnowledgeView, SqliteKnowledgeStore, TemporalKnowledgeBuilder)
 from ..core.learner import LearnerTracker, SqliteLearnerStore
+from ..core.lab import LabService, ModelStudio, SqliteLabStore
 from ..core.research import ResearchService, SqliteResearchStore
 from ..core.usage import UsageLedger
 from ..core.tutor import QuizService, SqliteQuizStore, TutorService
-from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, StoreGraph, StructureLoader
+from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, PaperTextAdapter, StoreGraph, StructureLoader
 from .ingestion import IngestionPipeline, IngestReport
 from .llm_client import LLMJsonClient
 
@@ -36,10 +37,14 @@ class SystemConfig:
     embedding_model: Optional[str] = None
     embedding_check_for_updates: Optional[bool] = None
     knowledge_enabled: bool = True
+    # The lab's settings (``config.backend.LabConfig``); None = the packaged defaults. Not imported here: importing the configuration
+    # loads .env, which must not happen before the server has read its own settings (ISS-0004, ISS-0054).
+    lab: Optional[Any] = None
 
 
 class System:
-    def __init__(self, config: SystemConfig, llm: Optional[JsonLLM] = None, embedder: Optional[Embedder] = None):
+    def __init__(self, config: SystemConfig, llm: Optional[JsonLLM] = None, embedder: Optional[Embedder] = None,
+                 studio: Optional[ModelStudio] = None):
         d = Path(config.data_dir)
         d.mkdir(parents=True, exist_ok=True)
         self.config = config
@@ -67,6 +72,7 @@ class System:
         self.quiz_store = SqliteQuizStore(d / "quiz.db")
         self.chat_store = SqliteChatStore(d / "chat.db")
         self.research_store = SqliteResearchStore(d / "research.db")
+        self.lab_store = SqliteLabStore(d / "lab.db")
         # services
         self.indexer = Indexer(self.embedder, self.vectors, self.structure_store, self.content_store)
         self.knowledge_builder = TemporalKnowledgeBuilder(ConceptExtractor(self.llm), Canonicalizer(self.embedder), self.knowledge_store)
@@ -82,6 +88,13 @@ class System:
         self.chat = ChatService(self.chat_store, self.llm)
         self.summaries = DocumentSummary(self.content_store)
         self.research = ResearchService(self.research_store, embedder=self.embedder, summary_of=self.summaries)
+        self.studio = studio            # Modelwright; None = not set up (the lab then says so)
+        lab = config.lab
+        if lab is None:
+            from ..config.backend import LabConfig
+            lab = LabConfig()
+        self.lab = LabService(self.lab_store, self.llm, PaperTextAdapter(self.structures), studio,
+                              max_paper_chars=lab.max_paper_chars, repair_rounds=lab.repair_rounds)
 
     # ------------------------------------------------------------------ the language model
     def try_llm(self, wrapper, image: Optional[str] = None) -> None:
@@ -107,6 +120,7 @@ class System:
         self.summaries.forget(doc_id)
         self.chat.forget_document(doc_id)
         self.research.forget_document(doc_id)
+        self.lab.forget_document(doc_id)
 
     def structure(self, doc_id: str) -> DocumentStructure:
         return self.structures.load(doc_id)
@@ -117,5 +131,6 @@ class System:
         return section.ordinal if section is not None else 0
 
 
-def build_system(config: SystemConfig, llm: Optional[JsonLLM] = None, embedder: Optional[Embedder] = None) -> System:
-    return System(config, llm=llm, embedder=embedder)
+def build_system(config: SystemConfig, llm: Optional[JsonLLM] = None, embedder: Optional[Embedder] = None,
+                 studio: Optional[ModelStudio] = None) -> System:
+    return System(config, llm=llm, embedder=embedder, studio=studio)
