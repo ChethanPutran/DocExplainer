@@ -87,6 +87,11 @@ class MainToolbar(QToolBar):
         self.research_action.setShortcut("Ctrl+R")
         self.addAction(self.research_action)
 
+        # What happened in the field; the number of issues that were not read is the only notification there is
+        self.news_action = QAction(icon("bell"), "News", self)
+        self.news_action.setStatusTip("What happened in your field: once or twice a week, a page of two minutes")
+        self.addAction(self.news_action)
+
         self.addSeparator()
         
         # View actions
@@ -153,6 +158,11 @@ class MainToolbar(QToolBar):
         self.toggle_sidebar_action.setCheckable(True)
         self.toggle_sidebar_action.setChecked(True)
         self.addAction(self.toggle_sidebar_action)
+
+    def set_news_count(self, count: int) -> None:
+        self.news_action.setIcon(numbered("bell", count))
+        self.news_action.setText(f"News ({count})" if count else "News")
+        self.news_action.setToolTip(f"{count} new issue{'s' * (count != 1)}" if count else "What happened in your field")
 
     def set_review_count(self, count: int) -> None:
         self.review_action.setIcon(numbered("review", count))

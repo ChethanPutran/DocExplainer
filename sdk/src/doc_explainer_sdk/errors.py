@@ -85,6 +85,8 @@ _BY_CODE = {
     "review_has_text": InvalidRequestError,
     "guess_first": InvalidRequestError,
     "paper_not_opened": InvalidRequestError,
+    "news_not_found": NotFoundError,
+    "news_not_due": InvalidRequestError,
     "empty_summary": ProcessingError,
     "paper_not_found": NotFoundError,
     "collection_not_found": NotFoundError,

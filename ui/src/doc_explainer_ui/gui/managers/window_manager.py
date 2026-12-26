@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from doc_explainer_sdk import DocExplainerClient, DocExplainerError, JobCancelledError, JobTimeoutError
 
 from .comparisons import PaperComparisons
+from .news import NewsDesk
 from .placements import PaperPlacement
 from .library_chat import LibraryChat
 from .review_drafts import ReviewDrafts
@@ -58,6 +59,7 @@ class WindowManager:
     library_chat: Optional[LibraryChat] = None              # made when it is first asked for
     comparisons: Optional[PaperComparisons] = None          # the same
     placements: Optional[PaperPlacement] = None             # the same
+    news: Optional[NewsDesk] = None                         # the same
     review_drafts: Optional[ReviewDrafts] = None            # the same
     _highlight_search: Optional[HighlightSearch] = None
     _going_to: tuple = ()                      # (document, conversation, message or note) a search leads to, until it is on screen
@@ -414,6 +416,17 @@ class WindowManager:
                 self.select_session(d, hit["session_id"])
                 if self._chatting:                              # refused while a reply is being written: not later either
                     self._going_to = ()
+
+    def _news(self) -> NewsDesk:
+        if self.news is None:
+            self.news = NewsDesk(self)
+        return self.news
+
+    def show_news(self) -> None:
+        self._news().show()
+
+    def check_news(self) -> None:
+        self._news().check()
 
     def count_review(self, quiet: bool = True) -> None:
         """The number in the toolbar, and the review window if it is open. Without the service there is just no number."""

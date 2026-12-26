@@ -29,6 +29,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 from pydantic import BaseModel
 
 from doc_explainer.core.chat import ChatError
+from doc_explainer.core.news import NewsError
 from doc_explainer.core.lab import LabError
 from doc_explainer.core.research import ResearchError
 from doc_explainer.core.synthesis import SynthesisError
@@ -47,6 +48,7 @@ from .lab import LabApi
 from .library import LibraryApi
 from .regions import RegionsApi
 from .research import ResearchApi
+from .news import NewsApi
 from .reviews import ReviewsApi
 from .search import SearchApi
 from .synthesis import SynthesisApi
@@ -161,6 +163,7 @@ class DocumentApiService:
         self.synthesis = SynthesisApi(system, self._owned, self._registry.list, self._guard)
         self.drafts = ReviewsApi(system, self._registry.list, self._guard)
         self.research = ResearchApi(system, self._owned, self._guard, self.library.delete_collection)
+        self.news = NewsApi(system, self._guard)
         self.regions = RegionsApi(system, self._owned, self._guard)
         self.lab = LabApi(system, self._owned, self._guard)
         self.llm = LlmSettings(system, settings.llm_config_path)
@@ -182,7 +185,7 @@ class DocumentApiService:
     def _translate(e: BaseException) -> ServiceError:
         if isinstance(e, ServiceError):
             return e
-        if isinstance(e, (ChatError, ResearchError, LabError, SynthesisError)):
+        if isinstance(e, (ChatError, ResearchError, LabError, SynthesisError, NewsError)):
             return ServiceError(e.code, str(e))
         if isinstance(e, NothingToSearch):
             return ServiceError("nothing_to_search", str(e))

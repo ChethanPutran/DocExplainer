@@ -3,7 +3,7 @@ implementations. This is the only module that knows two core packages at once.""
 from __future__ import annotations
 
 import re
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..core.common.knowledge import Concept, RelationType
 from ..core.common.learner import Belief, BeliefChange, Evidence, EvidenceKind, LearnerProfile
@@ -12,6 +12,8 @@ from ..core.indexing import JsonContentStore
 from ..core.knowledge import KnowledgeView, SqliteKnowledgeStore, normalize_name
 from ..core.lab import Passage
 from ..core.learner import Candidate, LearnerTracker, classify_question, plan_diagnostic
+from ..core.research import PlacementService, ResearchService
+from ..core.research.models import COMPLETED, Status
 from ..core.tutor import SectionConcepts
 
 _WORD = re.compile(r"[\w\-]+")
@@ -280,3 +282,28 @@ class PaperTextAdapter:
             elif node.kind in self._KINDS and (node.text or "").strip():
                 out.append(Passage(page=node.page_start or 1, heading=heading, text=node.text.strip()))
         return out
+
+
+class NewsReader:
+    """What an issue of the news needs to know of the reader (``core.news.service.Reader``)."""
+
+    def __init__(self, research: ResearchService, placements: PlacementService, summary_of: DocumentSummary):
+        self._research, self._placements, self._summary_of = research, placements, summary_of
+
+    def papers(self, user_id: str) -> List[Dict[str, Any]]:
+        return [{"id": p.id, "title": p.title, "abstract": self._summary_of(p.doc_id) if p.doc_id else "", "arxiv_id": p.arxiv_id, "dropped": p.status is Status.SKIPPED}
+                for p in self._research.store.papers(user_id)]
+
+    def areas(self, user_id: str) -> List[Dict[str, str]]:
+        return [{"id": a.id, "name": a.name, "search": a.search} for a in self._placements.areas(user_id)]
+
+    def next_paper(self, user_id: str) -> Optional[Dict[str, str]]:
+        queue = [q["paper"] for q in self._research.queue(user_id)]
+        first = next((p for p in queue if not p["blocked_by"]), None)
+        return {"id": first["id"], "title": first["title"]} if first else None
+
+    def week(self, user_id: str, start: float, end: float) -> Dict[str, Any]:
+        store = self._research.store
+        return {"minutes": round(sum(s.seconds for s in store.sessions(user_id) if start <= s.started_at < end) / 60),
+                "finished": [p.title for p in store.papers(user_id) if p.status in COMPLETED and start <= p.completed_at < end],
+                "placed": sum(start <= parts["final"]["at"] < end for parts in store.placements(user_id).values() if "final" in parts)}

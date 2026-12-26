@@ -17,12 +17,13 @@ from ..core.indexing import (ChromaVectorIndex, Indexer, JsonContentStore, Sente
 from ..core.knowledge import (Canonicalizer, ConceptExtractor, KnowledgeView, SqliteKnowledgeStore, TemporalKnowledgeBuilder)
 from ..core.learner import LearnerTracker, SqliteLearnerStore
 from ..core.lab import LabService, ModelStudio, SqliteLabStore
+from ..core.news import NewsService, SqliteNewsStore
 from ..core.research import PlacementService, References, ResearchService, SqliteResearchStore
 from ..core.usage import UsageLedger
 from ..core.search import SqliteSearchStore
 from ..core.synthesis import CardService, ReviewService, SqliteReviewStore, SqliteSynthesisStore
 from ..core.tutor import LibraryTutor, QuizService, RegionExplainer, SqliteQuizStore, SqliteRegionStore, TutorService
-from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, LearnerFollowsNames, PaperTextAdapter, StoreGraph, StructureLoader
+from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, LearnerFollowsNames, NewsReader, PaperTextAdapter, StoreGraph, StructureLoader
 from .ingestion import IngestionPipeline, IngestReport
 from .llm_client import LLMJsonClient
 from .review import ReviewPlanner
@@ -120,6 +121,7 @@ class System:
             placing = ResearchConfig()
         self.placements = PlacementService(self.research, self.llm, PaperTextAdapter(self.structures), areas=placing.areas,
                                            max_paper_chars=placing.max_paper_chars, max_reference_chars=placing.max_reference_chars)
+        self.news = NewsService(SqliteNewsStore(d / "news.db"), self.llm, self.embedder, NewsReader(self.research, self.placements, self.summaries))
         self.studio = studio            # Modelwright; None = not set up (the lab then says so)
         lab = config.lab
         if lab is None:

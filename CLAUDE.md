@@ -49,6 +49,7 @@ core/knowledge   temporal knowledge graph, built section by section, only earlie
 core/learner     learner model: BKT per concept, evidence, diagnostic planner
 core/tutor       adaptation policy, prompts, streamed answers, quizzes, in-document + web resources
 core/chat        sessions, messages, notes, summaries (per user AND document)
+core/news        what happened in the field: periods, growth, choice, summary (D22)
 core/research    the reader's papers: prerequisites, readiness, reading queue, collections, time estimates (D03)
 core/llm         provider wrappers + LLMFactory (shared clients, shared rate limiter)
 orchestrator     composition root: adapters, IngestionPipeline, System, LLMJsonClient
@@ -88,6 +89,9 @@ Key ideas
   Areas: `research.areas` in `backend_config.yaml` until the reader changes them. Change the prompt: raise `PROMPT_VERSION`.
   App: `managers/placements.py` + `windows/place_window.py` (nothing found is taken over without a click); the Map tab is `widgets/common/paper_map.py`, its places are worked out without Qt
   in `utils/map_layout.py`. Tabs of the Research window are counted: `MAP` is the last one that shows papers.
+- **News, the bell** (D22): the APP asks Hugging Face and arXiv (`gui/utils/news_feed.py`: only days and the areas' search words leave), the service chooses, writes and keeps
+  (`core/news`, `news.db`, one request for each issue). `GET /news` says what is `due`; nothing else decides that. Sentences without a paper of the list, or with a number it does not
+  have, are dropped (`summary.read`). App: `managers/news.py` (every 3 hours), `windows/news_window.py`; setting `news.every: week|half|off` (YAML reads a bare off as False).
 - **References** (D16): `core/research/references.py` + `bibtex.py`, table `bibliography` in `research.db` (key and fields as imported). A key, once given out, never
   changes: it is in the reader's own LaTeX file. LaTeX text goes through `core/common/latex.py`.
 - **Definitions on hover** (D18): `GET .../terms?upto=`; the app keeps the terms (`WindowManager.keep_terms`, further when the reader comes further), finds them with
@@ -256,7 +260,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 
 ## Where things are stored
 - Server data: `~/.doc_explainer/server/` — `uploads/`, `documents.json`, `jobs.json`, and `system/` with `structure.db`,
-  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`, `usage.db`, `lab.db`, `search.db`, `regions.db`, `synthesis.db`. (`server/memory` is a leftover.)
+  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`, `usage.db`, `lab.db`, `search.db`, `regions.db`, `synthesis.db`, `news.db`. (`server/memory` is a leftover.)
 - Logs: `~/.doc_explainer/logs/` — `app.log`, and `http_logs.log` (server requests: method, path, status, ms, bytes; no bodies, headers
   or queries). The UI writes its own `http_logs.log` (requests it sends) in the same folder.
 - Config: `~/.doc_explainer/config/`. UI extras: `recent.json`, `cache/`.

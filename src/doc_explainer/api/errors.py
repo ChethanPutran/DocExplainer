@@ -48,6 +48,8 @@ ERRORS = {
     "review_has_text":        ErrorSpec(409, -32034),
     "guess_first":            ErrorSpec(409, -32035),
     "paper_not_opened":       ErrorSpec(409, -32036),
+    "news_not_found":         ErrorSpec(404, -32037),
+    "news_not_due":           ErrorSpec(409, -32038),
 }
 
 
