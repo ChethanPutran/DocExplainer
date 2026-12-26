@@ -14,6 +14,7 @@ What is planned and why. Change a document in the same branch as the code it des
 | D07 | [What the language model costs](d07-usage.md) | Ledger of requests, report, what is left |
 | D08 | [From an answer to its passage](d08-citations.md) | Sources of an answer, links in the chat, marks in the document |
 | D09 | [From a paper to a model](d09-paper-to-model.md) | The paper's model as a checked spec, graphs in Modelwright, the reader's ideas, experiments |
+| D10 | [Documents for a personal assistant](d10-mcp-server.md) | MCP server: tools, whole-document questions, temporary sessions, slow answers |
 | - | [Issues](ISSUES.md) | Bugs, gaps and debt (`ISS-NNNN`) |
 
 Planned work that is not a defect is in [`TODO.md`](../../TODO.md).

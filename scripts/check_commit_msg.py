@@ -31,6 +31,7 @@ SCOPES = (
     "config",
     # the other packages
     "sdk",
+    "mcp",
     "ui",
     "viewer",
     "voice",

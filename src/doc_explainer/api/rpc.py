@@ -84,6 +84,7 @@ METHODS: Dict[str, RpcMethod] = {
     "document.structure":   RpcMethod(DocIdParams, lambda s, u, p: s.learning.structure(u, p.doc_id)),
     "document.knowledge":   RpcMethod(KnowledgeParams, lambda s, u, p: s.learning.knowledge(u, p.doc_id, p.upto)),
     "document.section_knowledge": RpcMethod(SectionParams, lambda s, u, p: s.learning.section_knowledge(u, p.doc_id, p.section_id)),
+    "document.section_text": RpcMethod(SectionParams, lambda s, u, p: s.learning.section_text(u, p.doc_id, p.section_id)),
     "document.growth":      RpcMethod(DocIdParams, lambda s, u, p: s.learning.growth(u, p.doc_id)),
     "concept.prerequisites":   RpcMethod(PrerequisiteParams, lambda s, u, p: s.learning.prerequisites(u, p.doc_id, p.name, p.max_depth)),
     "concept.learning_path":   RpcMethod(LearningPathParams, lambda s, u, p: s.learning.learning_path(u, p.doc_id, p.name)),

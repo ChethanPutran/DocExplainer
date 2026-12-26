@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "doc-explainer-mcp"
+version = "1.0.0"
+description = "MCP server for Doc Explainer: lets a personal assistant list documents and ask about them."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "doc-explainer-sdk",         # ../sdk, installed from this repository
+    "mcp>=2.4,<3",
+    "httpx>=0.27",
+    "pydantic>=2.12",
+    "starlette>=0.27",
+    "uvicorn>=0.31.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4.0", "pytest-asyncio>=0.21.0"]
+
+[project.scripts]
+doc-explainer-mcp = "doc_explainer_mcp.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

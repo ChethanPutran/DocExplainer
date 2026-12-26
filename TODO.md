@@ -67,6 +67,13 @@ side: `../modelwright/feature-work/paper-models-2026-12-26/01-requirements.md` (
   specs and graphs, and tune the prompts.
 - [ ] **M5** Make extract and build background jobs if they outgrow a request (ISS-0053).
 
+## Documents for a personal assistant (MCP)
+Asked for by the owner 2026-12-26. Design: [D10](docs/design/d10-mcp-server.md).
+- [x] **P1** MCP server in `mcp-server/` with ten tools, and the text of a section in the API. Done when: a real MCP client gets every tool's result
+  from the real backend with the scripted model; a slow answer costs one model call.
+- [ ] **P2** Use it from PAI with a real model, with the owner's permission.
+- [ ] **P3** Answer a quiz from the assistant. Needs a tool that is not in the first version.
+
 ## Later: learn the explanation level from feedback
 Asked for by the owner; to be done after the research journey. Write a design first.
 - [ ] **L1** Record each verdict with what the answer was like: level, length, topic, kind of question, also when no concept is involved.
