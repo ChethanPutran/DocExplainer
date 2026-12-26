@@ -118,6 +118,9 @@ class FollowUp(QPushButton):
         return self.layout().minimumSize()
 
 
+FOUND_MS = 6000                             # how long a message found by a search stays marked
+
+
 class MessageBubble(QFrame):
     """One message. The assistant's grows while it streams and gets follow-up questions underneath when it is done."""
     follow_up_clicked = Signal(str)
@@ -502,6 +505,7 @@ class ChatPanel(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         holder = QWidget()
+        self.notes_scroll = scroll
         self.notes_layout = QVBoxLayout(holder)
         self.notes_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         scroll.setWidget(holder)
@@ -576,6 +580,7 @@ class ChatPanel(QWidget):
         self._clear_thread()
         for m in messages:
             bubble = self._add_bubble(m["role"], m["text"], m.get("created_at"))
+            bubble.item_id = str(m.get("id", ""))
             if m["role"] == "assistant":
                 meta = m.get("meta") or {}
                 bubble.set_text(m["text"], meta.get("citations") or [])
@@ -583,6 +588,34 @@ class ChatPanel(QWidget):
                 bubble.finish(meta.get("follow_ups", []), [], [])
         self.set_notes(notes)
         self._scroll_down()
+
+    def show_item(self, item_id: str) -> None:
+        """Go to a message or note of the conversation on screen, and mark it for a while."""
+        notes = self.note_cards()
+        for widget in (*self.messages(), *notes):
+            if getattr(widget, "item_id", None) == item_id:
+                self.notes_button.setChecked(widget in notes)
+                scroll = self.notes_scroll if widget in notes else self.scroll
+                self._mark_found(widget, True)
+                bar, count = scroll.verticalScrollBar(), len(self.messages())
+
+                def go():
+                    if len(self.messages()) == count:                       # (the reader goes on: follow the new message instead)
+                        bar.setValue(widget.y())
+                following = bar.rangeChanged.connect(go)                    # the messages above it get their height one after the other
+                QTimer.singleShot(50, widget, go)                           # after the scrolling down of ``show_history``
+
+                def leave():
+                    bar.rangeChanged.disconnect(following)
+                    self._mark_found(widget, False)
+                QTimer.singleShot(FOUND_MS, widget, leave)
+                return
+
+    @staticmethod
+    def _mark_found(widget: QWidget, on: bool) -> None:
+        widget.setProperty("found", on)
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
 
     def clear(self) -> None:
         self._abort_reply()
@@ -867,6 +900,7 @@ class ChatPanel(QWidget):
         card = QFrame()
         card.setObjectName("noteCard")
         card.setProperty("kind", n["kind"])
+        card.item_id = n["id"]
         box = QVBoxLayout(card)
         box.addWidget(_label("Summary" if n["kind"] == "summary" else "Note", "font-size: 8pt; font-weight: bold;", muted=True))
         box.addWidget(_label(n["text"], markdown=True))

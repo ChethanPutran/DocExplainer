@@ -2,7 +2,11 @@
 
 Purpose: one box that finds words in documents, notes, highlights and old conversations, and goes to the place.
 
-Status: proposed 2026-12-26, asked for by the owner. Not built. Decisions for the owner are in section 8.
+Status: built 2026-12-26 on `feat/search` (S1, S2), with the proposals of section 8. Not yet tried in the running app. Different from the plan:
+- Titles are looked up as they are at the moment of the search, not kept in the index: they are few and they change.
+- One letter alone does not match as a beginning (it begins almost everything, and took 260 ms).
+- "Ask my library" comes with [D11](d11-ask-across-documents.md).
+- The request has one more field, `interactive`: the documents read page by page, because only the app knows the reading mode.
 
 ## 1. What exists, what is missing
 | What | Where it is | Searchable today |

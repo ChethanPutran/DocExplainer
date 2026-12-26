@@ -20,6 +20,7 @@ _SHAPES = {
     "link": '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
     "recent": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
     "library": '<path d="M5 4v16M9 4v16M13 4v16M16 5l4 15"/>',
+    "search": _GLASS,
     "zoom_in": _GLASS + '<path d="M7 10h6M10 7v6"/>',
     "zoom_out": _GLASS + '<path d="M7 10h6"/>',
     "pages": _PAGE + '<path d="M9 12h6M9 16h6"/>',

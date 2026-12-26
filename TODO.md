@@ -123,8 +123,8 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [x] **N4** Web pages, and bookmarks as notes. Done when: a note on a page that changed is still in the list.
 
 ### Search everything ([D17](docs/design/d17-search-everything.md))
-- [ ] **S1** `core/search` with FTS5, fed and cleared with documents, notes and messages; API and SDK. Done when: nothing of a deleted document is left; users isolated.
-- [ ] **S2** The box (Ctrl+K), with highlights searched by the app. Done when: tried in the running app; every hit leads to its place.
+- [x] **S1** `core/search` with FTS5, fed and cleared with documents, notes and messages; API and SDK. Done when: nothing of a deleted document is left; users isolated.
+- [ ] **S2** The box (Ctrl+K), with highlights searched by the app. Done when: tried in the running app; every hit leads to its place. (Built and tested off screen 2026-12-26; still to be tried in the running app.)
 
 ### Definitions on hover ([D18](docs/design/d18-hover-definitions.md))
 - [ ] **D1** `GET /documents/{id}/terms`, and ISS-0061 fixed. Done when: no definition from after the reader's position is returned.

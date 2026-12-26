@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import base64
 import binascii
-from typing import Annotated, Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -685,6 +685,43 @@ class ReviewExportOut(_Response):
     text: str
     cards: int
     left_out: int                  # concepts without a definition in the text
+
+
+# ----------------------------------------------------------------------------- search
+class SearchBody(_Request):
+    q: str = Field(min_length=1, max_length=300)
+    kinds: Optional[str] = Field(default=None, max_length=100)              # separated by commas: titles,text,notes,conversations; all when left out
+    doc_id: Optional[str] = Field(default=None, max_length=64)
+    collection_id: Optional[str] = Field(default=None, max_length=64)
+    interactive: Optional[str] = Field(default=None, max_length=20000)      # documents read page by page (ids, commas): what is locked stays hidden
+    limit: int = Field(default=5, ge=1, le=50)                              # in each group
+
+
+class SearchHit(_Response):
+    kind: str                      # title | text | note | question | answer
+    doc_id: str = ""               # empty: a paper that has not been opened yet
+    paper_id: str = ""
+    title: str                     # of the document
+    snippet: str = ""
+    marks: List[Tuple[int, int]] = Field(default_factory=list)              # the words found, in the snippet
+    passage: str = ""              # text: the whole paragraph, to find it on the page
+    page: Optional[int] = None
+    section: str = ""
+    at: Optional[float] = None     # notes and conversations: when
+    session_id: str = ""
+    ref: str = ""                  # the message or note
+    locked: bool = False           # on a page the reader has not unlocked: no text
+
+
+class SearchGroup(_Response):
+    kind: str                      # titles | text | notes | conversations
+    hits: List[SearchHit]
+    more: bool = False
+
+
+class SearchOut(_Response):
+    groups: List[SearchGroup]
+    complete: bool = True          # False: documents from before are still being added to the index
 
 
 class HistoryPointOut(_Response):

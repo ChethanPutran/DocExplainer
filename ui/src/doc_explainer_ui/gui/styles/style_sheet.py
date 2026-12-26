@@ -83,6 +83,7 @@ class StyleSheet:
         QToolButton#saveReply {{ border: none; color: {t.text_secondary}; font-size: 8pt; }}
         QToolButton#copyMessage {{ border: none; background: transparent; padding: 1px; }}
         QToolButton#copyMessage:hover {{ background: {t.hover}; border-radius: 4px; }}
+        QFrame#noteCard[found="true"], QFrame[speaker][found="true"] {{ border: 2px solid {t.accent_primary}; }}
         QFrame#noteCard {{ background: {t.background_secondary}; border: 1px solid {t.border_color};
                           border-left: 3px solid {t.warning}; border-radius: 6px; }}
         QFrame#noteCard[kind="summary"] {{ border-left-color: {t.success}; }}
@@ -129,6 +130,7 @@ class StyleSheet:
             border: 1px solid {t.border_color}; border-radius: {r}px; gridline-color: transparent; outline: none;
             selection-background-color: {t.accent_soft}; selection-color: {t.text_primary}; }}
         QTableView::item, QListView::item, QTreeView::item {{ padding: 6px 8px; border: none; }}
+        QListWidget#searchHits::item {{ padding: 0; }}      /* its rows are labels, with a margin of their own */
         QTableView::item:selected, QListView::item:selected, QTreeView::item:selected {{
             background-color: {t.accent_soft}; color: {t.text_primary}; }}
         QTableView::item:hover, QListView::item:hover {{ background-color: {t.hover}; }}

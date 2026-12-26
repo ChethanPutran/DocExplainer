@@ -16,7 +16,9 @@ from ..windows.library_window import LibraryWindow
 from ..windows.progress_window import ProgressWindow
 from ..windows.review_window import ReviewWindow
 from ..windows.research_window import COMPLETED, ResearchWindow
+from ..windows.search_window import SearchWindow
 from ..utils import clock
+from ..utils.highlight_search import HighlightSearch
 from ..utils.paper_link import file_link, paper_details
 from ..utils.paper_suggestions import PREREQUISITES, suggest
 from ..utils.reading_clock import ReadingClock
@@ -28,6 +30,7 @@ from ..managers.theme_manager import ThemeManager
 from ..managers.shortcut_manager import ShortcutManager
 from ..factories.widget_factory import WidgetFactory
 from ..widgets.sidebar.learn_panel import known_before
+from ..widgets.viewers.highlights import HighlightStore
 from ..utils.signal_utils import SignalInspector
 from ..models.signals import UISignals
 from ..utils.background import Background, Cancelled
@@ -40,6 +43,9 @@ class WindowManager:
     _jobs_refreshing = False
     research_window: Optional[ResearchWindow] = None
     review_window: Optional[ReviewWindow] = None
+    search_window: Optional[SearchWindow] = None
+    _highlight_search: Optional[HighlightSearch] = None
+    _going_to: tuple = ()                      # (document, conversation, message or note) a search leads to, until it is on screen
     _paper_of: Optional[Dict[str, str]] = None      # doc_id -> its paper; None = not asked for yet
     _papers_before: Optional[set] = None            # the ids shown last, to notice papers that were just added
     
@@ -259,6 +265,82 @@ class WindowManager:
         self.review_window.raise_()
         self.review_window.activateWindow()
         self.count_review(quiet=False)
+
+    # ------------------------------------------------------------------ search everything
+    def show_search(self) -> None:
+        if self.search_window is None:
+            self.search_window = window = SearchWindow(self.main_window if isinstance(self.main_window, QWidget) else None)
+            window.searched.connect(self._search)
+            window.chosen.connect(self._open_hit)
+            self._highlight_search = HighlightSearch(HighlightStore.folder, self.recents.file.with_name("document_hashes.json"))
+        window = self.search_window
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        window.start(bool(self._front_path()))
+        self._bg.run(lambda emit, cancel: self.client.list_collections(), on_done=lambda found: window.set_collections([c.model_dump() for c in found]),
+                     on_error=lambda e: None)               # the search itself says that the service does not answer
+
+    def _front_path(self) -> str:
+        return getattr(self.main_window.tabs.currentWidget(), "current_path", None) or ""
+
+    def _search(self, number: int, wanted: dict) -> None:
+        window, client, group = self.search_window, self.client, wanted["group"]
+        links, front = self.recents.links(), self._front_path() if wanted["only_this"] else ""
+        doc_id = self.main_window._current_doc_id() if front else None
+        # of a document read page by page, the service must keep the locked pages to itself
+        by_page = [d for d, p in links.items() if p.lower().endswith(".pdf") and (self.recents.mode_for(p) or self.config.indexing.mode) == "interactive"]
+        kinds = [k for k in ("titles", "text", "notes", "conversations") if group in ("", k)]
+
+        def failed(kind_names):
+            return lambda e: window.set_problem(number, kind_names, getattr(e, "message", None) or str(e))
+
+        def done(r):
+            window.add_results(number, [g.model_dump() for g in r.groups], r.complete)
+        if kinds and (doc_id or not front):
+            self._bg.run(lambda emit, cancel: client.search(wanted["q"], kinds, doc_id, wanted["collection_id"], by_page, wanted["limit"]),
+                         on_done=done, on_error=failed(kinds))
+        elif kinds:
+            window.set_problem(number, kinds, "The service does not have this document yet, so only its highlights are searched.")
+        if group not in ("", "highlights"):
+            return
+        paths = [front] if front else [*links.values(), *self.recents.paths()]
+
+        def highlights(emit, cancel):
+            known = paths
+            if wanted["collection_id"]:
+                inside = {p.doc_id for p in client.research_papers(wanted["collection_id"])}
+                known = [p for d, p in links.items() if d in inside]
+            hits = self._highlight_search.search(wanted["q"], known)
+            if front or wanted["collection_id"]:
+                hits = [h for h in hits if h["path"]]
+            names = {p: os.path.basename(p) for p in known}
+            return [{**h, "kind": "highlight", "title": names.get(h["path"], "Document not found on this computer")} for h in hits]
+        self._bg.run(highlights, on_done=lambda hits: window.add_results(number, [{"kind": "highlights", "hits": hits[:wanted["limit"]],
+                                                                                   "more": len(hits) > wanted["limit"]}]),
+                     on_error=failed(["highlights"]))
+
+    def _open_hit(self, hit: dict) -> None:
+        window, d = self.search_window, hit.get("doc_id", "")
+        if hit["kind"] == "highlight":
+            if hit["path"]:
+                self.main_window.show_highlight(hit["path"], hit["item"])
+            else:
+                self._status("The document of this highlight was moved or deleted.", 6000)
+        elif not d:
+            self.show_research()
+        elif hit["kind"] == "text":
+            self.show_source(d, hit, window)
+        elif self.main_window.focus_document(d) or (path := self._file_of(d, window)):
+            if hit["kind"] != "title":
+                self._going_to = (d, hit["session_id"], hit["ref"])
+                self.main_window.show_chat()
+            if self.main_window.viewer_for(d) is None:
+                self.main_window.open_document(path)            # its conversations are loaded when the service has it
+            elif self._going_to:
+                self.select_session(d, hit["session_id"])
+                if self._chatting:                              # refused while a reply is being written: not later either
+                    self._going_to = ()
 
     def count_review(self, quiet: bool = True) -> None:
         """The number in the toolbar, and the review window if it is open. Without the service there is just no number."""
@@ -933,10 +1015,11 @@ class WindowManager:
     def load_sessions(self, doc_id: str, select: Optional[str] = None, show: bool = True) -> None:
         """Fetch the document's sessions; ``show`` also displays the chosen one's history."""
         d = str(doc_id)
+        going = self._going_to if show and self._going_to[:1] == (d,) else ()
 
         def work(emit, cancel):
             sessions = self.client.list_sessions(d)
-            chosen = select or self._sessions.get(d) or (sessions[0].id if sessions else "")
+            chosen = select or (going[1] if going else "") or self._sessions.get(d) or (sessions[0].id if sessions else "")
             if chosen and not any(s.id == chosen for s in sessions):
                 chosen = sessions[0].id if sessions else ""
             detail = self.client.get_session(d, chosen) if (show and chosen) else None
@@ -958,6 +1041,9 @@ class WindowManager:
                 else:
                     panel.show_history([], [])
                 self.main_window.sidebar.on_history([m.model_dump() for m in detail.messages] if detail is not None else [])
+                if going and going == self._going_to:
+                    self._going_to = ()
+                    panel.show_item(going[2])
 
         self._bg.run(work, on_done=done, on_error=lambda e: self._notify_error("Loading conversations", e))
 

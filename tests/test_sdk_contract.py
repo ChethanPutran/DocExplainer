@@ -344,3 +344,28 @@ async def test_the_daily_review_with_the_async_client(tmp_path, book, protocol):
         await c.say_known(d, "ATP", False)
         assert (await c.daily_review()).due == 0 and len(await c.get_review(d)) == 1
         assert [q.concept for q in await c.review_questions(anyway=True)] == ["ATP"] and (await c.export_review()).cards
+
+
+# ----------------------------------------------------------------------------- search (D17)
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_search_over_both_protocols(tmp_path, book, protocol):
+    c = sync_client(make_app(tmp_path), protocol)
+    d = c.register_document(book, poll_interval=0.02).doc_id
+    r = c.search("chloro")
+    assert [g.kind for g in r.groups] == ["titles", "text", "notes", "conversations"] and r.complete
+    [hit, *_] = r.groups[1].hits
+    assert hit.doc_id == d and hit.title == "Photosynthesis" and hit.snippet[slice(*hit.marks[0])].lower().startswith("chloro")
+    [only] = c.search("chloro", kinds=["text"], doc_id=d, interactive=[d], limit=1).groups
+    assert len(only.hits) == 1
+    with pytest.raises(sdk.DocExplainerError):
+        c.search("")
+    with pytest.raises(sdk.NotFoundError):
+        c.search("x", doc_id="nope")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+async def test_search_with_the_async_client(tmp_path, book, protocol):
+    async with async_client(make_app(tmp_path), protocol) as c:
+        d = (await c.register_document(book, poll_interval=0.02)).doc_id
+        assert (await c.search("chloro", kinds=["text"], limit=1)).groups[0].hits[0].doc_id == d

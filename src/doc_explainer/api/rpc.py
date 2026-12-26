@@ -20,7 +20,7 @@ from .schemas import (BalanceBody, IndexParams, LlmBody, LlmModelsParams, UsageP
     Ack, ChatParams, NoteEditParams, NoteIdParams, NoteParams, SessionCreateParams, SessionExportParams, SessionIdParams, SessionRenameParams, TimeZoneParams,
     AnswerParams, AskParams, ConceptParams, ContextParams, DiagnosticParams, DocIdParams, ExplainParams, FeedbackParams,
     JobIdParams, KnowledgeParams, KnownParams, LearningPathParams, NoParams, NotSameParams, PrerequisiteParams, ProgressParams, QuizParams, RecommendParams,
-    LimitParams, RegisterParams, ReviewExportParams, ReviewParams, ReviewQuestionsBody, SectionAtParams, SectionParams, SummarizeParams,
+    LimitParams, RegisterParams, ReviewExportParams, ReviewParams, ReviewQuestionsBody, SearchBody, SectionAtParams, SectionParams, SummarizeParams,
 )
 from .schemas import (CollectionBody, CollectionChangesParams, CollectionIdParams, DependencyIdParams, DependencyParams, PaperBody,
                       PaperChangesParams, PaperFilterParams, PaperGraphParams, PaperIdParams, QueueBody, ReadingTimeParams)
@@ -79,6 +79,7 @@ METHODS: Dict[str, RpcMethod] = {
     "document.delete":      RpcMethod(DocIdParams, lambda s, u, p: (s.delete_document(u, p.doc_id), Ack())[1]),
     "document.delete_knowledge": RpcMethod(DocIdParams, lambda s, u, p: (s.delete_knowledge(u, p.doc_id), Ack())[1]),
     "learner.review":       RpcMethod(ReviewParams, lambda s, u, p: s.learning.review(u, p.doc_id, p.limit, p.time_zone)),
+    "search.find":          RpcMethod(SearchBody, lambda s, u, p: s.search.search(u, p)),
     "review.get":           RpcMethod(TimeZoneParams, lambda s, u, p: s.learning.daily_review(u, p.time_zone)),
     "review.questions":     RpcMethod(ReviewQuestionsBody, lambda s, u, p: s.learning.review_questions(u, p)),
     "review.export":        RpcMethod(ReviewExportParams, lambda s, u, p: s.learning.export_review(u, p.doc_id)),

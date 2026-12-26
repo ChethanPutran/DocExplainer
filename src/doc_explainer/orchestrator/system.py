@@ -19,12 +19,14 @@ from ..core.learner import LearnerTracker, SqliteLearnerStore
 from ..core.lab import LabService, ModelStudio, SqliteLabStore
 from ..core.research import ResearchService, SqliteResearchStore
 from ..core.usage import UsageLedger
+from ..core.search import SqliteSearchStore
 from ..core.tutor import QuizService, SqliteQuizStore, TutorService
 from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, LearnerFollowsNames, PaperTextAdapter, StoreGraph, StructureLoader
 from .ingestion import IngestionPipeline, IngestReport
 from .llm_client import LLMJsonClient
 from .review import ReviewPlanner
 from .same_concepts import SameConcepts
+from .search import SearchFeeder
 
 
 @dataclass
@@ -77,6 +79,8 @@ class System:
         self.chat_store = SqliteChatStore(d / "chat.db")
         self.research_store = SqliteResearchStore(d / "research.db")
         self.lab_store = SqliteLabStore(d / "lab.db")
+        self.search = SearchFeeder(SqliteSearchStore(d / "search.db"))
+        self.search.watch(self.content_store, self.chat_store)
         # services
         self.indexer = Indexer(self.embedder, self.vectors, self.structure_store, self.content_store)
         self.knowledge_builder = TemporalKnowledgeBuilder(ConceptExtractor(self.llm), Canonicalizer(self.embedder), self.knowledge_store,

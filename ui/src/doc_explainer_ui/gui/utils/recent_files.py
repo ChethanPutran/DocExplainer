@@ -110,6 +110,10 @@ class RecentFiles:
         path = self._by_doc.get(str(doc_id))
         return path if path and os.path.exists(path) else None
 
+    def links(self) -> Dict[str, str]:
+        """Document id -> file, also of files that are gone."""
+        return dict(self._by_doc)
+
     def linked_paths(self) -> List[str]:
         return list(self._by_doc.values())
 
