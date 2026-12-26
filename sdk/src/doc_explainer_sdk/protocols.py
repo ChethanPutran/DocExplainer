@@ -27,6 +27,7 @@ class Operation:
     upload: bool = False           # REST: multipart file upload
 
 
+LIBRARY_CHAT = ("text", "collection_id", "doc_ids", "only_read", "session_id", "level", "background", "visualize")
 OPERATIONS: Dict[str, Operation] = {
     "health":          Operation("system.health", "GET", "/v1/health"),
     "register":        Operation("document.register", "POST", "/v1/documents", upload=True),
@@ -58,6 +59,18 @@ OPERATIONS: Dict[str, Operation] = {
     "section_text":    Operation("document.section_text", "GET", "/v1/documents/{doc_id}/sections/{section_id}/text"),
     "delete_knowledge": Operation("document.delete_knowledge", "DELETE", "/v1/documents/{doc_id}/knowledge"),
     "review":          Operation("learner.review", "GET", "/v1/documents/{doc_id}/review", query=("limit", "time_zone")),
+    "ask_library":     Operation("library.chat", "POST", "/v1/library/chat", body=LIBRARY_CHAT),
+    "ask_library_stream": Operation("library.chat", "POST", "/v1/library/chat/stream", body=LIBRARY_CHAT),
+    "list_library_sessions": Operation("library.session.list", "GET", "/v1/library/sessions", query=("collection_id",)),
+    "create_library_session": Operation("library.session.create", "POST", "/v1/library/sessions", body=("title", "collection_id")),
+    "get_library_session": Operation("library.session.get", "GET", "/v1/library/sessions/{session_id}"),
+    "rename_library_session": Operation("library.session.rename", "PATCH", "/v1/library/sessions/{session_id}", body=("title",)),
+    "delete_library_session": Operation("library.session.delete", "DELETE", "/v1/library/sessions/{session_id}"),
+    "summarize_library_session": Operation("library.session.summarize", "POST", "/v1/library/sessions/{session_id}/summary"),
+    "export_library_session": Operation("library.session.export", "GET", "/v1/library/sessions/{session_id}/export", query=("time_zone",)),
+    "add_library_note": Operation("library.note.add", "POST", "/v1/library/sessions/{session_id}/notes", body=("text", "kind")),
+    "edit_library_note": Operation("library.note.edit", "PUT", "/v1/library/sessions/{session_id}/notes/{note_id}", body=("text",)),
+    "delete_library_note": Operation("library.note.delete", "DELETE", "/v1/library/sessions/{session_id}/notes/{note_id}"),
     "search":          Operation("search.find", "GET", "/v1/search", query=("q", "kinds", "doc_id", "collection_id", "interactive", "limit")),
     "daily_review":    Operation("review.get", "GET", "/v1/review", query=("time_zone",)),
     "review_questions": Operation("review.questions", "POST", "/v1/review/questions", body=("count", "have", "anyway", "time_zone")),

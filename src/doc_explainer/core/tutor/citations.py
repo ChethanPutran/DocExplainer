@@ -29,6 +29,8 @@ class Citation:
     section: str
     passage: str                # the paragraph
     sentence: str               # the part of it closest to the statement; "" = not known
+    doc_id: str = ""            # of which document, when the question was put to several
+    title: str = ""
 
 
 class MarkerFilter:
@@ -65,19 +67,27 @@ class MarkerFilter:
             self._buf = self._buf[m.end():]
 
 
-class Sources:
-    """The numbered passages of one prompt."""
+@dataclass(frozen=True)
+class _From:
+    structure: DocumentStructure
+    doc_id: str = ""
+    title: str = ""
 
-    def __init__(self, structure: DocumentStructure):
-        self._structure = structure
+
+class Sources:
+    """The numbered passages of one prompt. They are from ``structure``, or from the one that is given with them."""
+
+    def __init__(self, structure: Optional[DocumentStructure] = None):
+        self._own = _From(structure)
         self._nodes: Dict[int, List[Node]] = {}
+        self._from: Dict[int, _From] = {}
 
     def __bool__(self) -> bool:
         return bool(self._nodes)
 
-    def _label(self, nodes: List[Node]) -> str:
+    def _label(self, nodes: List[Node], origin: Optional[_From] = None) -> str:
         number = len(self._nodes) + 1
-        self._nodes[number] = nodes
+        self._nodes[number], self._from[number] = nodes, origin or self._own
         return f"P{number}"
 
     def number(self, nodes: Sequence[Node], limit: int) -> str:
@@ -91,21 +101,25 @@ class Sources:
             out.append(f"[{self._label([n])}, page {n.page_start}] {text}")
         return "\n\n".join(out)
 
-    def number_hits(self, hits: Sequence[Hit], max_chars: int = 6000) -> str:
+    def number_hits(self, hits: Sequence[Hit], max_chars: int = 6000, structure: Optional[DocumentStructure] = None, doc_id: str = "",
+                    title: str = "") -> str:
+        """``structure`` with ``doc_id`` and ``title``: the document of these hits, if there are several."""
+        origin = _From(structure, doc_id, title) if structure is not None else self._own
         out, used = [], 0
         for h in hits:
             text = h.chunk.text.strip()
             if used + len(text) > max_chars:
                 break
             used += len(text)
-            nodes = self._nodes_of(h)
-            label = f"[{self._label(nodes)}] " if nodes else ""
+            nodes = self._nodes_of(h, origin.structure)
+            label = f"[{self._label(nodes, origin)}] " if nodes else ""
             out.append(f"{label}({h.chunk.section_path or 'document'}, page {h.chunk.page})\n{text}")
         return "\n\n".join(out) or "(no passages found)"
 
-    def _nodes_of(self, hit: Hit) -> List[Node]:
+    @staticmethod
+    def _nodes_of(hit: Hit, structure: DocumentStructure) -> List[Node]:
         """What a retrieved piece was made of: paragraphs in a row, sentences of a long one, or a table or figure."""
-        chunk, structure = hit.chunk, self._structure
+        chunk = hit.chunk
         if chunk.node_id not in structure:
             return []
         first = structure.node(chunk.node_id)
@@ -121,7 +135,7 @@ class Sources:
         wanted = [(min(at, len(text)), n) for at, n in dict.fromkeys(found) if n in self._nodes]
         if not wanted:
             return []
-        choices = {n: self._sentences(self._nodes[n]) for _, n in wanted}
+        choices = {n: self._sentences(self._nodes[n], self._from[n].structure) for _, n in wanted}
         try:
             best = self._closest([(self._statement(text, at), choices[n]) for at, n in wanted], embedder)
         except Exception as e:  # noqa: BLE001 - the answer is already written: do not lose it over its sources
@@ -131,10 +145,10 @@ class Sources:
         for (at, n), chosen in zip(wanted, best):
             paragraph, sentence = choices[n][chosen or 0]
             where = sentence or paragraph
-            passage = self._paragraph(paragraph)
-            citation = Citation(at, where.page_start if self._structure.page_count > 1 else None,
-                                " > ".join(self._structure.section_path(paragraph.id)), passage[:MAX_PASSAGE_CHARS],
-                                sentence.text if sentence is not None and chosen is not None else "")
+            passage, origin = self._paragraph(paragraph), self._from[n]
+            citation = Citation(at, where.page_start if origin.structure.page_count > 1 else None,
+                                " > ".join(origin.structure.section_path(paragraph.id)), passage[:MAX_PASSAGE_CHARS],
+                                sentence.text if sentence is not None and chosen is not None else "", origin.doc_id, origin.title)
             if citation not in out:                          # two markers can lead to one sentence
                 out.append(citation)
         return out
@@ -142,14 +156,15 @@ class Sources:
     def _paragraph(self, node: Node) -> str:
         return node.text or node.attrs.get("caption", "")
 
-    def _sentences(self, nodes: List[Node]) -> List[Tuple[Node, Optional[Node]]]:
+    @staticmethod
+    def _sentences(nodes: List[Node], structure: DocumentStructure) -> List[Tuple[Node, Optional[Node]]]:
         """(paragraph, sentence) for each sentence; (node, None) for what has none, like a table."""
         out: List[Tuple[Node, Optional[Node]]] = []
         for n in nodes:
             if n.kind is NodeKind.SENTENCE:
-                out.append((self._structure.node(n.parent_id), n))
+                out.append((structure.node(n.parent_id), n))
                 continue
-            sentences = [s for s in self._structure.children(n.id) if s.kind is NodeKind.SENTENCE and s.text]
+            sentences = [s for s in structure.children(n.id) if s.kind is NodeKind.SENTENCE and s.text]
             out += [(n, s) for s in sentences] or [(n, None)]
         return out
 

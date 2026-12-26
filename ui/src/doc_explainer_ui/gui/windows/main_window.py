@@ -146,7 +146,8 @@ class MainWindow(QMainWindow):
         for name, keys, text, slot in (("find", "Ctrl+F", "Find", self._open_find),
                                        ("find_next", "F3", "Find next", lambda: self._find_step(True)),
                                        ("find_prev", "Shift+F3", "Find previous", lambda: self._find_step(False)),
-                                       ("add_note", "Ctrl+Shift+N", "Write a note here", self._add_note)):
+                                       ("add_note", "Ctrl+Shift+N", "Write a note here", self._add_note),
+                                       ("ask_library", "Ctrl+Shift+K", "Ask my library", lambda: self.window_manager.show_library_chat())):
             action = self.shortcut_manager.register_action(name, keys, text, lambda _=False, f=slot: f(), parent=self)
             self.addAction(action)
 
@@ -251,8 +252,9 @@ class MainWindow(QMainWindow):
         chat.note_edit_requested.connect(lambda nid, text: self._with_doc(wm.edit_note, nid, text))
         chat.note_delete_requested.connect(lambda nid: self._with_doc(wm.delete_note, nid))
         chat.summarize_requested.connect(lambda: self._with_doc(wm.summarize_session))
+        self._voice_panel = chat                                    # where the spoken words go
         chat.mic_toggled.connect(self._toggle_microphone)
-        self.voice_input.recording_changed.connect(chat.set_listening)
+        self.voice_input.recording_changed.connect(lambda on: self._voice_panel.set_listening(on))
         self.voice_input.status_changed.connect(self._on_voice_status)
         learn, recs = self.sidebar.learn_panel, self.sidebar.recommendations_panel
         learn.diagnostic_requested.connect(lambda level, topics: self._with_doc(self.window_manager.start_diagnostic, level, topics))
@@ -289,7 +291,7 @@ class MainWindow(QMainWindow):
         self._tabs_timer.start(5000)
 
         # Spoken words go into the chat box
-        self.voice_input.voice_text.connect(chat.add_transcription)
+        self.voice_input.voice_text.connect(lambda text: self._voice_panel.add_transcription(text))
 
         # Document signals
         self.signals.text_selected.connect(self._on_text_selected)
@@ -377,22 +379,35 @@ class MainWindow(QMainWindow):
         self.sidebar.show_learn_tab()
         self._practice()
 
-    def _toggle_microphone(self, on: bool):
-        if on and not self._current_doc_id():
-            self.sidebar.chat_panel.set_listening(False)
+    def share_voice(self, panel) -> None:
+        """A second conversation with the same microphone."""
+        panel.mic_button.setVisible(self.config.voice.enabled)
+        panel.speaker_button.setChecked(False)
+        panel.mic_toggled.connect(lambda on: self._toggle_microphone(on, panel))
+
+    def _toggle_microphone(self, on: bool, panel=None):
+        panel = panel or self.sidebar.chat_panel
+        if on and panel is self.sidebar.chat_panel and not self._current_doc_id():
+            panel.set_listening(False)
             self.statusBar().showMessage("Open a document and wait until it is ready first.", 5000)
+            return
+        if on and panel is not self._voice_panel:               # what was said for the other one stays there
+            self.voice_input.stop_listening()
+            self._voice_panel.set_listening(False)
+            self._voice_panel = panel
+        elif not on and panel is not self._voice_panel:
             return
         (self.voice_input.start_listening if on else self.voice_input.stop_listening)()
 
     def _on_voice_status(self, text: str):
-        if not self.sidebar.chat_panel._busy:            # a reply's own status ("Writing the reply") takes precedence
-            self.sidebar.chat_panel.set_status(text if self.voice_input.is_recording else "")
+        if not self._voice_panel._busy:                  # a reply's own status ("Writing the reply") takes precedence
+            self._voice_panel.set_status(text if self.voice_input.is_recording else "")
 
     def _on_tab_changed(self, index: int):
         self.lifecycle.activate(index)
         self._resume(self.tabs.currentWidget())
         self.remember_tabs()
-        if self.voice_input.is_recording:               # never let a question meant for one document reach another
+        if self.voice_input.is_recording and self._voice_panel is self.sidebar.chat_panel:       # never let a question meant for one document reach another
             self.voice_input.stop_listening()
         self._show_contents()
         self.sidebar.clear()

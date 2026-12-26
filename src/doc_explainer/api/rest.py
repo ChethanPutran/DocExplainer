@@ -17,7 +17,7 @@ from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, Usage
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, KnownBody, LearnerOut, NotSameBody, ProgressBody,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody,
 )
-from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, PaperBody, PaperChanges,
+from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, LibraryChatBody, LibrarySessionCreateBody, PaperBody, PaperChanges,
                       PaperDetail, PaperGraph, PaperList, PaperOut, QueueBody, QueueOut, ReadingTimeBody, ResearchProgress, Status)
 from .schemas import (BuildModelBody, ExperimentBody, LabExperimentDetail, LabExperimentList, LabExperimentOut, LabModelList, LabModelOut,
                       LabStatus, Spec, SpecBody)
@@ -48,6 +48,14 @@ def current_user(request: Request, x_user_id: Optional[str] = Header(default=Non
     if not _USER_RE.match(user):
         raise ServiceError("invalid_params", "X-User-Id may only contain letters, digits and _.@-")
     return user
+
+
+def _as_stream(session: SessionOut, events) -> StreamingResponse:
+    def sse():
+        yield f"event: session\ndata: {json.dumps(session.model_dump(mode='json'))}\n\n"
+        for ev in events:
+            yield f"event: {ev['event']}\ndata: {json.dumps(ev['data'])}\n\n"
+    return StreamingResponse(sse(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 def build_rest_router() -> APIRouter:
@@ -134,14 +142,7 @@ def build_rest_router() -> APIRouter:
     @router.post("/documents/{doc_id}/chat/stream", tags=["chat"],
                  summary="One turn of the conversation as a server-sent event stream: session, status, delta..., done | error")
     def chat_stream(doc_id: str, body: ChatBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
-        session, events = svc.chat_stream(user, doc_id, body)      # validation errors surface as normal JSON errors
-
-        def sse():
-            yield f"event: session\ndata: {json.dumps(session.model_dump(mode='json'))}\n\n"
-            for ev in events:
-                yield f"event: {ev['event']}\ndata: {json.dumps(ev['data'])}\n\n"
-        return StreamingResponse(sse(), media_type="text/event-stream",
-                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+        return _as_stream(*svc.chat_stream(user, doc_id, body))    # validation errors surface as normal JSON errors
 
     @router.post("/documents/{doc_id}/chat", response_model=ChatResult, tags=["chat"], summary="The same turn, answered in one piece")
     def chat(doc_id: str, body: ChatBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
@@ -190,6 +191,62 @@ def build_rest_router() -> APIRouter:
                  summary="Have the tutor write a summary of the conversation, kept as a note")
     def summarize_session(doc_id: str, session_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
         return svc.summarize_session(user, doc_id, session_id)
+
+    # ---- the same about several documents: a collection or the whole library
+    @router.post("/library/chat/stream", tags=["library"], summary="A question to a collection or the library, as a server-sent event stream")
+    def library_chat_stream(body: LibraryChatBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return _as_stream(*svc.library.chat_stream(user, body))
+
+    @router.post("/library/chat", response_model=ChatResult, tags=["library"], summary="The same question, answered in one piece")
+    def library_chat(body: LibraryChatBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.library.chat_once(user, body)
+
+    @router.get("/library/sessions", response_model=SessionList, tags=["library"])
+    def list_library_sessions(collection_id: Optional[str] = Query(default=None, max_length=64), user: str = Depends(current_user),
+                              svc: DocumentApiService = Depends(get_service)):
+        return svc.library.list_sessions(user, collection_id)
+
+    @router.post("/library/sessions", response_model=SessionOut, status_code=201, tags=["library"])
+    def create_library_session(body: LibrarySessionCreateBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.library.create_session(user, body.title, body.collection_id)
+
+    @router.get("/library/sessions/{session_id}", response_model=SessionDetail, tags=["library"])
+    def get_library_session(session_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.library.get_session(user, session_id)
+
+    @router.patch("/library/sessions/{session_id}", response_model=SessionOut, tags=["library"])
+    def rename_library_session(session_id: str, body: SessionRenameBody, user: str = Depends(current_user),
+                               svc: DocumentApiService = Depends(get_service)):
+        return svc.library.rename_session(user, session_id, body.title)
+
+    @router.delete("/library/sessions/{session_id}", status_code=204, tags=["library"])
+    def delete_library_session(session_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        svc.library.delete_session(user, session_id)
+        return Response(status_code=204)
+
+    @router.post("/library/sessions/{session_id}/notes", response_model=NoteOut, status_code=201, tags=["library"])
+    def add_library_note(session_id: str, body: NoteBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.library.add_note(user, session_id, body.text, body.kind)
+
+    @router.put("/library/sessions/{session_id}/notes/{note_id}", status_code=204, tags=["library"])
+    def edit_library_note(session_id: str, note_id: str, body: NoteBody, user: str = Depends(current_user),
+                          svc: DocumentApiService = Depends(get_service)):
+        svc.library.edit_note(user, session_id, note_id, body.text)
+        return Response(status_code=204)
+
+    @router.delete("/library/sessions/{session_id}/notes/{note_id}", status_code=204, tags=["library"])
+    def delete_library_note(session_id: str, note_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        svc.library.delete_note(user, session_id, note_id)
+        return Response(status_code=204)
+
+    @router.post("/library/sessions/{session_id}/summary", response_model=NoteOut, status_code=201, tags=["library"])
+    def summarize_library_session(session_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.library.summarize_session(user, session_id)
+
+    @router.get("/library/sessions/{session_id}/export", response_model=ExportOut, tags=["library"])
+    def export_library_session(session_id: str, time_zone: Optional[str] = Query(default=None, max_length=64),
+                               user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.library.export_session(user, session_id, time_zone)
 
     # ---- the document's structure and its knowledge graph
     @router.delete("/documents/{doc_id}", status_code=204, tags=["documents"])

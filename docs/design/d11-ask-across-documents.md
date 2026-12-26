@@ -2,7 +2,16 @@
 
 Purpose: one question to a collection or to the whole library, answered from several documents, with a link to the passage in each.
 
-Status: proposed 2026-12-26, asked for by the owner. Not built. Decisions for the owner are in section 9.
+Status: built 2026-12-26 on `feat/ask-library` (A1 to A3), with the proposals of section 9. Not yet tried in the running app or with the real model.
+Differences from the text below:
+- Searching 50 documents of 60 passages each takes about 110 ms, so the loop stays.
+- Passages stand in one block for each document, under its title; the labels stay `[P3]`, as for one document.
+- `partly_searched` is not a state of its own: each document has `pages` and `searched_pages`. New state `not_read`: left out by "Only what I have read".
+- Conversations of the library are addressed by their id alone; only listing and creating them need `collection_id`.
+- They are found by the search (D17), too. When a search finds nothing, it offers to ask the library with the same words.
+- There is no toolbar button: with one more, the names of the buttons no longer fit on a screen 1920 pixels wide. The ways in are Ctrl+Shift+K and buttons in the
+  Library, Research and search windows.
+- An exported conversation names the sources under each answer.
 
 ## 1. What exists, what is missing
 | Piece | Today | Needed |

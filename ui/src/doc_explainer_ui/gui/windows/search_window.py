@@ -1,4 +1,4 @@
-"""One box that finds words in titles, texts, notes, highlights and conversations (Ctrl+K; docs/design/d17-search.md).
+"""One box that finds words in titles, texts, notes, highlights and conversations (Ctrl+K; docs/design/d17-search-everything.md).
 
 A pure view. Every search has a number, and an answer that is not to the newest one is dropped."""
 from __future__ import annotations
@@ -7,7 +7,7 @@ import html
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout)
 
 from ..utils import clock
 
@@ -42,6 +42,7 @@ def describe(hit: dict) -> str:
 class SearchWindow(QDialog):
     searched = Signal(int, dict)            # its number; q, group ("" = all), collection_id, only_this, limit
     chosen = Signal(dict)                   # a hit
+    ask_requested = Signal(str, str)        # the words, a collection id: ask the tutor instead
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -71,6 +72,10 @@ class SearchWindow(QDialog):
         self.message = QLabel()
         self.message.setWordWrap(True)
         self.message.setProperty("muted", True)
+        self.ask_button = QPushButton("Ask my library")
+        self.ask_button.setToolTip("Put these words to the tutor as a question. You can change them before you send them")
+        self.ask_button.setAutoDefault(False)
+        self.ask_button.clicked.connect(lambda: self.ask_requested.emit(self.words.text().strip(), self.collection.currentData() or ""))
         row = QHBoxLayout()
         row.addWidget(self.group)
         row.addWidget(self.collection)
@@ -81,6 +86,7 @@ class SearchWindow(QDialog):
         box.addLayout(row)
         box.addWidget(self.list, 1)
         box.addWidget(self.message)
+        box.addWidget(self.ask_button, alignment=Qt.AlignmentFlag.AlignLeft)
 
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -172,8 +178,10 @@ class SearchWindow(QDialog):
         notes = [self._problem] if self._problem else []
         if not self._groups:
             notes.append("Type a word you remember.")
-        elif not rows and not self.list.count() and not waiting and not self._problem:
+        nothing = bool(self._groups) and not self.list.count() and not waiting and not self._problem
+        if nothing:
             notes.append("Nothing found.")
+        self.ask_button.setVisible(nothing)
         if not self._complete:
             notes.append("Documents from before are still being added, so something may be missing.")
         self.message.setText("  ".join(notes))

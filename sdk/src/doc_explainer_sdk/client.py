@@ -126,8 +126,14 @@ class _Base:
         return dict(doc_id=doc_id, kind=kind, text=text, section_id=section_id, session_id=session_id, level=level,
                     context=None if context == "earlier" else context, visualize=visualize or None, image=image, background=background or None)
 
-    def _stream_spec(self, params: Dict[str, Any]):
-        return self._proto.build(OPERATIONS["chat_stream"], params)
+    def _stream_spec(self, params: Dict[str, Any], operation: str = "chat_stream"):
+        return self._proto.build(OPERATIONS[operation], params)
+
+    @staticmethod
+    def _library_params(text: str, collection_id: Optional[str], doc_ids: Sequence[str], only_read: bool, session_id: Optional[str],
+                        level: Optional[str], background: str, visualize: bool) -> Dict[str, Any]:
+        return dict(text=text, collection_id=collection_id or None, doc_ids=list(doc_ids) or None, only_read=only_read or None, session_id=session_id,
+                    level=getattr(level, "value", level), background=background or None, visualize=visualize or None)
 
     @staticmethod
     def _events_of(result: "m.ChatResult") -> List["m.StreamEvent"]:
@@ -310,7 +316,9 @@ class DocExplainerClient(_Base):
         if self.protocol != "rest":
             yield from self._events_of(self.chat(doc_id, text, kind=kind, section_id=section_id, session_id=session_id, level=level, context=context, visualize=visualize, image=image, background=background))
             return
-        spec = self._stream_spec(params)
+        yield from self._events(self._stream_spec(params))
+
+    def _events(self, spec) -> Iterator[m.StreamEvent]:
         try:
             with self._http.stream(spec.method, spec.url, json=spec.json, headers=self._headers, timeout=self._timeout) as response:
                 if not response.is_success:
@@ -353,6 +361,57 @@ class DocExplainerClient(_Base):
     def summarize_session(self, doc_id: str, session_id: str) -> m.Note:
         """Have the tutor write a summary of the conversation; it is kept as a note of the session."""
         return m.Note.model_validate(self._call("summarize_session", doc_id=doc_id, session_id=session_id))
+
+    # ---- several documents at once: a collection or the whole library
+    def ask_library(self, text: str, *, collection_id: Optional[str] = None, doc_ids: Sequence[str] = (), only_read: bool = False,
+                    session_id: Optional[str] = None, level: Optional[str] = None, background: str = "", visualize: bool = False) -> m.ChatResult:
+        """One question to the documents ``doc_ids``, else to a collection, else to all. ``only_read``: nothing after the reader's position in each.
+        ``coverage`` of the result says which ones could be searched; each citation names its document."""
+        return m.ChatResult.model_validate(self._call("ask_library", **self._library_params(
+            text, collection_id, doc_ids, only_read, session_id, level, background, visualize)))
+
+    def ask_library_stream(self, text: str, *, collection_id: Optional[str] = None, doc_ids: Sequence[str] = (), only_read: bool = False,
+                           session_id: Optional[str] = None, level: Optional[str] = None, background: str = "",
+                           visualize: bool = False) -> Iterator[m.StreamEvent]:
+        """``ask_library`` as it happens; the events are those of ``chat_stream``."""
+        params = self._library_params(text, collection_id, doc_ids, only_read, session_id, level, background, visualize)
+        if self.protocol != "rest":
+            for ev in self._events_of(m.ChatResult.model_validate(self._call("ask_library", **params))):
+                yield ev
+            return
+        for ev in self._events(self._stream_spec(params, "ask_library_stream")):
+            yield ev
+
+    def list_library_sessions(self, collection_id: Optional[str] = None) -> List[m.Session]:
+        """The conversations about a collection, or (without one) about the library."""
+        return [m.Session.model_validate(s) for s in (self._call("list_library_sessions", collection_id=collection_id or None))["sessions"]]
+
+    def create_library_session(self, title: str = "", collection_id: Optional[str] = None) -> m.Session:
+        return m.Session.model_validate(self._call("create_library_session", title=title, collection_id=collection_id or None))
+
+    def get_library_session(self, session_id: str) -> m.SessionDetail:
+        return m.SessionDetail.model_validate(self._call("get_library_session", session_id=session_id))
+
+    def rename_library_session(self, session_id: str, title: str) -> m.Session:
+        return m.Session.model_validate(self._call("rename_library_session", session_id=session_id, title=title))
+
+    def delete_library_session(self, session_id: str) -> None:
+        self._call("delete_library_session", session_id=session_id)
+
+    def summarize_library_session(self, session_id: str) -> m.Note:
+        return m.Note.model_validate(self._call("summarize_library_session", session_id=session_id))
+
+    def export_library_session(self, session_id: str, time_zone: Optional[str] = None) -> m.Export:
+        return m.Export.model_validate(self._call("export_library_session", session_id=session_id, time_zone=time_zone))
+
+    def add_library_note(self, session_id: str, text: str, kind: str = "note") -> m.Note:
+        return m.Note.model_validate(self._call("add_library_note", session_id=session_id, text=text, kind=kind))
+
+    def edit_library_note(self, session_id: str, note_id: str, text: str) -> None:
+        self._call("edit_library_note", session_id=session_id, note_id=note_id, text=text)
+
+    def delete_library_note(self, session_id: str, note_id: str) -> None:
+        self._call("delete_library_note", session_id=session_id, note_id=note_id)
 
     # ---- the document's structure and knowledge
     def get_structure(self, doc_id: str) -> m.Structure:
@@ -773,7 +832,10 @@ class AsyncDocExplainerClient(_Base):
             for ev in self._events_of(await self.chat(doc_id, text, kind=kind, section_id=section_id, session_id=session_id, level=level, context=context, visualize=visualize, image=image, background=background)):
                 yield ev
             return
-        spec = self._stream_spec(params)
+        async for ev in self._events(self._stream_spec(params)):
+            yield ev
+
+    async def _events(self, spec) -> AsyncIterator[m.StreamEvent]:
         try:
             async with self._http.stream(spec.method, spec.url, json=spec.json, headers=self._headers, timeout=self._timeout) as response:
                 if not response.is_success:
@@ -816,6 +878,57 @@ class AsyncDocExplainerClient(_Base):
     async def summarize_session(self, doc_id: str, session_id: str) -> m.Note:
         """Have the tutor write a summary of the conversation; it is kept as a note of the session."""
         return m.Note.model_validate(await self._call("summarize_session", doc_id=doc_id, session_id=session_id))
+
+    # ---- several documents at once: a collection or the whole library
+    async def ask_library(self, text: str, *, collection_id: Optional[str] = None, doc_ids: Sequence[str] = (), only_read: bool = False,
+                    session_id: Optional[str] = None, level: Optional[str] = None, background: str = "", visualize: bool = False) -> m.ChatResult:
+        """One question to the documents ``doc_ids``, else to a collection, else to all. ``only_read``: nothing after the reader's position in each.
+        ``coverage`` of the result says which ones could be searched; each citation names its document."""
+        return m.ChatResult.model_validate(await self._call("ask_library", **self._library_params(
+            text, collection_id, doc_ids, only_read, session_id, level, background, visualize)))
+
+    async def ask_library_stream(self, text: str, *, collection_id: Optional[str] = None, doc_ids: Sequence[str] = (), only_read: bool = False,
+                           session_id: Optional[str] = None, level: Optional[str] = None, background: str = "",
+                           visualize: bool = False) -> AsyncIterator[m.StreamEvent]:
+        """``ask_library`` as it happens; the events are those of ``chat_stream``."""
+        params = self._library_params(text, collection_id, doc_ids, only_read, session_id, level, background, visualize)
+        if self.protocol != "rest":
+            for ev in self._events_of(m.ChatResult.model_validate(await self._call("ask_library", **params))):
+                yield ev
+            return
+        async for ev in self._events(self._stream_spec(params, "ask_library_stream")):
+            yield ev
+
+    async def list_library_sessions(self, collection_id: Optional[str] = None) -> List[m.Session]:
+        """The conversations about a collection, or (without one) about the library."""
+        return [m.Session.model_validate(s) for s in (await self._call("list_library_sessions", collection_id=collection_id or None))["sessions"]]
+
+    async def create_library_session(self, title: str = "", collection_id: Optional[str] = None) -> m.Session:
+        return m.Session.model_validate(await self._call("create_library_session", title=title, collection_id=collection_id or None))
+
+    async def get_library_session(self, session_id: str) -> m.SessionDetail:
+        return m.SessionDetail.model_validate(await self._call("get_library_session", session_id=session_id))
+
+    async def rename_library_session(self, session_id: str, title: str) -> m.Session:
+        return m.Session.model_validate(await self._call("rename_library_session", session_id=session_id, title=title))
+
+    async def delete_library_session(self, session_id: str) -> None:
+        await self._call("delete_library_session", session_id=session_id)
+
+    async def summarize_library_session(self, session_id: str) -> m.Note:
+        return m.Note.model_validate(await self._call("summarize_library_session", session_id=session_id))
+
+    async def export_library_session(self, session_id: str, time_zone: Optional[str] = None) -> m.Export:
+        return m.Export.model_validate(await self._call("export_library_session", session_id=session_id, time_zone=time_zone))
+
+    async def add_library_note(self, session_id: str, text: str, kind: str = "note") -> m.Note:
+        return m.Note.model_validate(await self._call("add_library_note", session_id=session_id, text=text, kind=kind))
+
+    async def edit_library_note(self, session_id: str, note_id: str, text: str) -> None:
+        await self._call("edit_library_note", session_id=session_id, note_id=note_id, text=text)
+
+    async def delete_library_note(self, session_id: str, note_id: str) -> None:
+        await self._call("delete_library_note", session_id=session_id, note_id=note_id)
 
     # ---- the document's structure and knowledge
     async def get_structure(self, doc_id: str) -> m.Structure:

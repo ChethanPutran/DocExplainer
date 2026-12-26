@@ -30,6 +30,7 @@ def human_size(n: int) -> str:
 class LibraryWindow(QDialog):
     refresh_requested = Signal()
     open_requested = Signal(str)       # doc id
+    ask_requested = Signal()
     delete_requested = Signal(str)     # doc id
     build_graph_requested = Signal(str)  # doc id
     remove_graph_requested = Signal(str)  # doc id
@@ -72,10 +73,13 @@ class LibraryWindow(QDialog):
         self.delete_button.clicked.connect(self._delete)
         refresh.clicked.connect(self.refresh_requested.emit)
         close.clicked.connect(self.close)
+        self.ask_button = QPushButton("Ask my library")
+        self.ask_button.setToolTip("One question to all documents, or to a collection (Ctrl+Shift+K)")
+        self.ask_button.clicked.connect(self.ask_requested.emit)
         row = QHBoxLayout()
         row.addWidget(self.status)
         row.addStretch()
-        for b in (self.open_button, self.graph_button, self.drop_graph_button, self.delete_button, refresh, close):
+        for b in (self.ask_button, self.open_button, self.graph_button, self.drop_graph_button, self.delete_button, refresh, close):
             row.addWidget(b)
         root = QVBoxLayout(self)
         root.addWidget(self.search)

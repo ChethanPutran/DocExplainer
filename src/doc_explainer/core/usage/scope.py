@@ -12,7 +12,7 @@ T = TypeVar("T")
 @dataclass(frozen=True)
 class Charge:
     user_id: str = ""
-    activity: str = "other"             # chat | summary | knowledge | quiz | settings | other
+    activity: str = "other"             # chat | library | summary | knowledge | quiz | settings | other
     doc_id: str = ""
     session_id: str = ""
 

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from doc_explainer_sdk import DocExplainerClient, DocExplainerError, JobCancelledError, JobTimeoutError
 
+from .library_chat import LibraryChat
 from ..windows.main_window import MainWindow
 from ..windows.about_window import AboutWindow
 from ..windows.jobs_window import JobStatusWindow
@@ -49,6 +50,7 @@ class WindowManager:
     research_window: Optional[ResearchWindow] = None
     review_window: Optional[ReviewWindow] = None
     search_window: Optional[SearchWindow] = None
+    library_chat: Optional[LibraryChat] = None              # made when it is first asked for
     _highlight_search: Optional[HighlightSearch] = None
     _going_to: tuple = ()                      # (document, conversation, message or note) a search leads to, until it is on screen
     _paper_of: Optional[Dict[str, str]] = None      # doc_id -> its paper; None = not asked for yet
@@ -244,20 +246,20 @@ class WindowManager:
             self._status("There is no conversation to export yet.", 5000)
             return
 
-        def done(export):
-            from PySide6.QtWidgets import QFileDialog
-            path, _ = QFileDialog.getSaveFileName(self.main_window, "Export conversation", export.filename,
-                                                  "Markdown (*.md);;PDF (*.pdf)")
-            if not path:
-                return
-            try:
-                self.write_export(path, export.markdown)
-                self._status(f"Saved {os.path.basename(path)}", 5000)
-            except OSError as e:
-                self._notify_error("Saving the conversation", e)
-
-        self._bg.run(lambda emit, cancel: self.client.export_session(d, session, clock.zone_name()), on_done=done,
+        self._bg.run(lambda emit, cancel: self.client.export_session(d, session, clock.zone_name()),
+                     on_done=lambda export: self.save_export(export, self.main_window),
                      on_error=lambda e: self._notify_error("Exporting the conversation", e))
+
+    def save_export(self, export, parent) -> None:
+        from PySide6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getSaveFileName(parent, "Export conversation", export.filename, "Markdown (*.md);;PDF (*.pdf)")
+        if not path:
+            return
+        try:
+            self.write_export(path, export.markdown)
+            self._status(f"Saved {os.path.basename(path)}", 5000)
+        except OSError as e:
+            self._notify_error("Saving the conversation", e)
 
     # ------------------------------------------------------------------ the daily review
     def show_review(self) -> None:
@@ -274,12 +276,21 @@ class WindowManager:
         self.review_window.activateWindow()
         self.count_review(quiet=False)
 
+    # ------------------------------------------------------------------ a question to several documents
+    def show_library_chat(self, collection_id: Optional[str] = None, **where) -> None:
+        if self.library_chat is None:
+            self.library_chat = LibraryChat(self)
+            if hasattr(self.main_window, "share_voice"):
+                self.main_window.share_voice(self.library_chat.panel)
+        self.library_chat.show(collection_id, **where)
+
     # ------------------------------------------------------------------ search everything
     def show_search(self) -> None:
         if self.search_window is None:
             self.search_window = window = SearchWindow(self.main_window if isinstance(self.main_window, QWidget) else None)
             window.searched.connect(self._search)
             window.chosen.connect(self._open_hit)
+            window.ask_requested.connect(lambda words, collection: self.show_library_chat(collection, words=words))
             self._highlight_search = HighlightSearch(HighlightStore.folder, self.recents.file.with_name("document_hashes.json"))
         window = self.search_window
         window.show()
@@ -337,6 +348,8 @@ class WindowManager:
                 self._status("The document of this highlight was moved or deleted.", 6000)
         elif not d:
             self.show_research()
+        elif d == "library" or d.startswith("collection:"):
+            self.show_library_chat(d.partition(":")[2], name=hit["title"], session_id=hit["session_id"], item_id=hit["ref"])
         elif hit["kind"] == "text":
             self.show_source(d, hit, window)
         elif self.main_window.focus_document(d) or (path := self._file_of(d, window)):
@@ -397,6 +410,7 @@ class WindowManager:
             self.library_window = LibraryWindow(self.main_window if isinstance(self.main_window, QWidget) else None)
             self.library_window.refresh_requested.connect(self.refresh_library)
             self.library_window.open_requested.connect(self.open_from_library)
+            self.library_window.ask_requested.connect(lambda: self.show_library_chat(""))
             self.library_window.delete_requested.connect(self.delete_from_library)
             self.library_window.build_graph_requested.connect(self.build_graph_for)
             self.library_window.remove_graph_requested.connect(self.remove_graph_for)
@@ -510,6 +524,7 @@ class WindowManager:
             w.enqueue_requested.connect(lambda ids: self._research("Changing the queue", lambda: c.enqueue(ids)))
             w.dequeue_requested.connect(lambda i: self._research("Changing the queue", lambda: c.dequeue(i)))
             w.reorder_requested.connect(lambda ids: self._research("Changing the queue", lambda: c.reorder_queue(ids)))
+            w.ask_requested.connect(lambda i, name: self.show_library_chat(i, name=name))
             w.collection_saved.connect(lambda i, f: self._research("Saving the collection", lambda: c.update_collection(i, **f) if i else c.add_collection(**f)))
             w.collection_deleted.connect(lambda i: self._research("Deleting the collection", lambda: c.delete_collection(i)))
             w.collection_papers_changed.connect(lambda i, ids: self._research("Saving the collection", lambda: c.update_collection(i, paper_ids=ids)))
@@ -893,6 +908,9 @@ class WindowManager:
         """One turn, streamed: the question appears at once, then status messages, then the reply as it is written."""
         d = str(doc_id)
         if not self._ready(d):
+            return
+        if self.library_chat is not None and self.library_chat.busy:
+            self._status("The tutor is still answering in the window \"Ask my library\". Stop it there, or wait a moment.", 5000)
             return
         if self._chatting:
             self._status("The tutor is still answering. Stop it first, or wait a moment.", 4000)

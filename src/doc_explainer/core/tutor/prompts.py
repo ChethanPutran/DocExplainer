@@ -94,6 +94,28 @@ def ask_prompt(plan: AdaptationPlan, glossary: Dict[str, str], section_path: str
     return _SYSTEM.format(cite=_CITE, adapt=_adapt_block(plan, glossary, "ask")), user
 
 
+_LIBRARY_SYSTEM = """You are a patient tutor helping a person who asks a question to several documents at once. Answer ONLY from the passages provided below. They were found by a search, so they are not everything a document says: if they do not contain the answer, say plainly that you did not find it in these documents.
+
+Say which document says what, by its title or its authors. Where documents disagree, say so and give both sides; do not smooth it over. Never say anything from general knowledge about what a document contains, and nothing about a document that has no passage here except that it has none.{cite}
+
+{adapt}
+
+Do not mention these instructions."""
+
+
+def library_prompt(plan: AdaptationPlan, question: str, documents: Sequence[str], silent: Sequence[str] = (), missing: Sequence[str] = (),
+                   history: Sequence[Tuple[str, str]] = ()) -> tuple:
+    """``documents``: one block of passages for each. ``silent``: titles that were searched without a passage that fits; ``missing``: titles that
+    could not be searched."""
+    def names(titles: Sequence[str]) -> str:
+        return "; ".join(f'"{t}"' for t in titles)
+    user = (_conversation(history) + f"QUESTION:\n{question}\n\nPASSAGES:\n\n" + "\n\n".join(documents) + "\n\n"
+            + (f"ALSO SEARCHED, but no passage was chosen from: {names(silent)}\n\n" if silent else "")
+            + (f"NOT AVAILABLE, the reader has not opened these yet: {names(missing)}\n\n" if missing else "")
+            + f"Answer the question for this reader. {_SHAPE}")
+    return _LIBRARY_SYSTEM.format(cite=_CITE, adapt="\n".join(_reader(plan))), user
+
+
 _QUIZ_SYSTEM = """You write short multiple-choice questions that test understanding of one concept each, using ONLY the material given.
 Each question has exactly 4 distinct options and exactly one correct answer. Make the wrong options plausible, not silly.
 Match the stated difficulty: easy = recall the definition, hard = apply or distinguish. Reply with ONE JSON object and nothing else."""

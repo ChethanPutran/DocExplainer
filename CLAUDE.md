@@ -74,6 +74,9 @@ Key ideas
 - **Search** (D17): `core/search` (FTS5, `search.db`) is a second copy of texts, notes and messages. The content store and the chat store tell `orchestrator/search.py`
   (`SearchFeeder`) of each change; deletions go to the index first; `catch_up` at each start adds and removes what was missed. App: `windows/search_window.py` (Ctrl+K);
   highlights are searched on this computer only (`utils/highlight_search.py`, same rules for words: change both).
+- **Ask across documents** (D11): `core/tutor/across.py` (`LibraryTutor`, one model call), `api/library.py` (what is searched and what is not: `coverage`).
+  A session's `doc_id` is then `library` or `collection:<id>`. App: `managers/library_chat.py` + `windows/ask_window.py` (Ctrl+Shift+K), with a second `ChatPanel`
+  (`several=True`). What a conversation needs on both sides is in `api/conversation.py`; the reading of a model's reply in `core/tutor/written.py`.
 - **Definitions on hover** (D18): `GET .../terms?upto=`; the app keeps the terms (`WindowManager.keep_terms`, further when the reader comes further), finds them with
   `gui/utils/terms.py` and shows them with `viewers/term_hover.py`. A viewer supplies `words_at(pos, then)`. Hovering makes no request and is no evidence.
   Never install a Python event filter on the `QApplication`: it crashes when a web page is opened.

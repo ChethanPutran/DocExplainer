@@ -1,4 +1,4 @@
-"""Search everything (docs/design/d17-search.md): the index, how it follows what it is a copy of, and what a reader gets to see."""
+"""Search everything (docs/design/d17-search-everything.md): the index, how it follows what it is a copy of, and what a reader gets to see."""
 import random
 import time
 from pathlib import Path
