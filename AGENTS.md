@@ -9,7 +9,8 @@ Read this before writing, changing or reviewing code. It applies to people and t
 ## 1. What this project is
 
 A personal document tutor: open a document in a desktop app and ask questions about it. Three packages in one repo:
-`ui/` (PySide6 app) → `sdk/` (client) → `src/doc_explainer` (FastAPI service).
+`ui/` (PySide6 app) → `sdk/` (client) → `src/doc_explainer` (FastAPI service). A fourth, optional one, `mcp-server/`, lets a personal assistant use the
+service, also through the SDK.
 
 ## 2. Commands
 
@@ -20,9 +21,10 @@ A personal document tutor: open a document in a desktop app and ask questions ab
 | Backend tests (about 4 min) | `.venv/bin/python -m pytest tests -q` |
 | SDK tests | `(cd sdk && ../.venv/bin/python -m pytest tests -q)` |
 | UI tests | `(cd ui && QT_QPA_PLATFORM=offscreen PYTHONPATH=src:../sdk/src ../.venv/bin/python -m pytest tests -q)` |
+| MCP server tests | `(cd mcp-server && ../.venv/bin/python -m pytest tests -q)` |
 | Check a commit message | `python3 scripts/check_commit_msg.py --title "fix(api): ..."` |
 
-Use the one `.venv` at the repo root. The three suites do not depend on each other and can run side by side.
+Use the one `.venv` at the repo root. The suites do not depend on each other and can run side by side.
 
 ## 3. Rules that protect the owner
 
@@ -73,7 +75,7 @@ Fixes ISS-NNNN
 ```
 
 - **Types:** feat, fix, docs, refactor, perf, test, build, ci, chore, revert, style.
-- **Scopes (optional):** api, document, indexing, knowledge, learner, tutor, chat, llm, research, orchestrator, config, sdk, ui,
+- **Scopes (optional):** api, document, indexing, knowledge, learner, tutor, chat, llm, research, orchestrator, config, sdk, mcp, ui,
   viewer, voice, security, design, deps, docker, scripts, tests, ci. The list lives in `scripts/check_commit_msg.py`.
 - For incompatible changes add `!` after the scope and a `BREAKING CHANGE:` line.
 - **Pull requests:** the title uses the same format. Fill in every section of the template, with "None" where it does not apply.

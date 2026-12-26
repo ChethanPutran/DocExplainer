@@ -258,7 +258,8 @@ src/doc_explainer/
   orchestrator     composition root: adapters, ingestion pipeline
   api              FastAPI service: jobs, REST, JSON-RPC, streaming
   config           layered config
-tests/ sdk/tests/ ui/tests/
+mcp-server/ doc_explainer_mcp   MCP server: a personal assistant can list documents and ask about them (see its README)
+tests/ sdk/tests/ ui/tests/ mcp-server/tests/
 ```
 
 A core package imports only itself and `core.common`; `tests/test_core_independence.py` enforces it.

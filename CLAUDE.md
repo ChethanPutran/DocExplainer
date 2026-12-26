@@ -204,6 +204,15 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   comparisons after each change). Modelwright's status is asked once per run and on Refresh. Page links go through `_show_citation`.
   Defaults for comparisons: `lab:` in `ui_config.yaml`.
 
+## MCP server for a personal assistant (D10, added 2026-12-26)
+- `mcp-server/` (`doc_explainer_mcp`, command `doc-explainer-mcp`, port 9102): ten tools over streamable HTTP, stateless, through the SDK's async client only.
+  Its own bearer token (`DOC_EXPLAINER_MCP_TOKEN`); never call a module `mcp`. Setup and PAI: `mcp-server/README.md`.
+- `section_id=0` means "where the reader is", not "everything". `ask_document` without a section asks from the LAST section.
+- Each question gets a temporary chat session, deleted afterwards (only `/chat` has citations, and the app opens the session used last).
+- `answers.py`: model work is a task of the process; after 20 s the caller gets an `answer_id`. The same request joins the one running.
+- Tool names, parameters and results are a contract with PAI. `PlainServer` in `tools.py` keeps errors to one sentence and logs without text.
+- `GET /documents/{id}/sections/{section_id}/text` (SDK `get_section_text`) was added for it.
+
 ## Where things are stored
 - Server data: `~/.doc_explainer/server/` — `uploads/`, `documents.json`, `jobs.json`, and `system/` with `structure.db`,
   `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`, `usage.db`, `lab.db`. (`server/memory` is a leftover.)

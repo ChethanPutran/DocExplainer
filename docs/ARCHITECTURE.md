@@ -42,6 +42,7 @@ Each declares what it needs as a Protocol; `orchestrator/adapters.py` supplies t
 
 ## Service
 
+- `mcp-server/` offers part of the service to a personal assistant over MCP, through the SDK ([D10](design/d10-mcp-server.md)).
 - Registration is a background job (single worker, bounded queue, dedupe by sha256, progress 0–5 % parse, 5–35 % index,
   35–100 % knowledge). Jobs are persisted; jobs interrupted by a restart are reported failed.
 - Privacy: per-user via `X-User-Id`; optional bearer API key. Another user's documents are `not_found`.
@@ -49,7 +50,7 @@ Each declares what it needs as a Protocol; `orchestrator/adapters.py` supplies t
 
 ## Tests
 
-`tests/` (backend, real `System` + scripted LLM), `sdk/tests`, `ui/tests`. `tests/test_sdk_contract.py` runs the SDK against
+`tests/` (backend, real `System` + scripted LLM), `sdk/tests`, `ui/tests`, `mcp-server/tests`. `tests/test_sdk_contract.py` runs the SDK against
 the real app over both protocols.
 
 ## Configuration (one source per setting)
