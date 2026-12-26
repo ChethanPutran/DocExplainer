@@ -10,6 +10,7 @@ import json
 import re
 from typing import Any, Dict, List, Sequence, Tuple
 
+from ..common.passages import select as passages_first
 from ..common.quotes import Finder
 from .models import MODALITIES, TASKS, clean_spec, sourced_parts
 from .ports import Passage
@@ -41,18 +42,7 @@ Leave "quote" empty when the paper does not say it; then the value is your sugge
 def select(passages: Sequence[Passage], limit: int) -> List[Passage]:
     """The passages that go into the prompt, in reading order: all of them when they fit, else the sections about the model,
     its training and its results first, then the rest, until ``limit`` characters."""
-    if sum(len(p.text) for p in passages) <= limit:
-        return list(passages)
-    first = [i for i, p in enumerate(passages) if _FIRST.search(p.heading)]
-    order = first + [i for i in range(len(passages)) if i not in set(first)]
-    chosen, used = set(), 0
-    for i in order:
-        size = len(passages[i].text)
-        if used + size > limit:
-            continue
-        chosen.add(i)
-        used += size
-    return [passages[i] for i in sorted(chosen)]
+    return passages_first(passages, limit, _FIRST)
 
 
 def prompt(passages: Sequence[Passage], limit: int) -> str:

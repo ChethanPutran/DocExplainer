@@ -188,7 +188,7 @@ class UsageDay(UsageAmount):
 
 
 class UsageActivity(UsageAmount):
-    activity: str                        # chat, summary, knowledge, quiz, settings or other
+    activity: str                        # chat, library, summary, knowledge, quiz, lab, synthesis, settings or other
 
 
 class UsageModel(UsageAmount):
@@ -1282,3 +1282,114 @@ class LabExperimentDetail(_Response):
     experiment: LabExperimentOut
     result: Dict[str, Any]                                             # Modelwright's result, as it gives it
     reported: List[SpecResult]                                         # what the paper reports
+
+
+# ----------------------------------------------------------------------------- cards of papers and comparisons (D15)
+_Column = Annotated[str, Field(min_length=1, max_length=200)]       # problem, method, data, results, limitations, code, or a question
+
+
+class CardBody(_Request):
+    columns: Optional[List[_Column]] = Field(default=None, max_length=20)      # None = the six of every card
+    again: bool = False                  # read again what is there already, except what the reader wrote
+
+
+class CardParams(DocIdParams, CardBody):
+    pass
+
+
+class CardChanges(_Request):
+    changes: Dict[_Column, Optional[Annotated[str, Field(max_length=5000)]]] = Field(max_length=20)    # empty or null: take the reader's text away
+
+
+class CardChangesParams(DocIdParams, CardChanges):
+    pass
+
+
+class PaperRef(_Request):
+    paper_id: str = Field(default="", max_length=100)
+    doc_id: str = Field(default="", max_length=100)     # for a document that is not among the reader's papers
+
+
+class ComparisonBody(_Request):
+    name: str = Field(min_length=1, max_length=200)
+    papers: List[PaperRef] = Field(min_length=1, max_length=50)
+    columns: Optional[List[_Column]] = Field(default=None, max_length=20)
+    collection_id: Optional[str] = Field(default=None, max_length=100)
+
+
+class ComparisonChanges(_Request):
+    name: Optional[str] = Field(default=None, max_length=200)
+    papers: Optional[List[PaperRef]] = Field(default=None, max_length=50)       # replaces the papers and their order
+    columns: Optional[List[_Column]] = Field(default=None, max_length=20)
+
+
+class ComparisonIdParams(_Request):
+    comparison_id: str = Field(max_length=100)
+
+
+class ComparisonChangesParams(ComparisonIdParams, ComparisonChanges):
+    pass
+
+
+class ComparisonExportParams(ComparisonIdParams):
+    format: Literal["md", "csv"] = "md"
+
+
+class CellEntry(_Response):
+    value: str
+    state: str                           # stated | unconfirmed (its quote is not in the paper) | by_reader
+    quote: str = ""
+    page: int = 0                        # 0 = no place
+    section: str = ""
+    passage: str = ""
+
+
+class CellOut(_Response):
+    state: str                           # stated | unconfirmed | not_stated (an answer) | by_reader | unread (nobody has looked yet)
+    entries: List[CellEntry] = Field(default_factory=list)
+    outdated: bool = False               # read with an older prompt
+    model: str = ""
+    at: float = 0.0
+
+
+class CardOut(_Response):
+    doc_id: str
+    cells: Dict[str, CellOut]            # by column; a column that is not there has not been read
+
+
+class ComparisonInfo(_Response):
+    id: str
+    name: str
+    collection_id: str = ""
+    papers: int
+    created_at: float
+    updated_at: float
+
+
+class ComparisonList(_Response):
+    comparisons: List[ComparisonInfo]
+
+
+class ComparisonRow(_Response):
+    doc_id: str = ""
+    paper_id: str = ""
+    title: str
+    state: str                           # ready | not_opened | deleted
+    cells: Dict[str, CellOut] = Field(default_factory=dict)
+
+
+class MissingCells(_Response):
+    doc_id: str
+    columns: List[str]
+
+
+class ComparisonOut(ComparisonInfo):
+    columns: List[str]
+    rows: List[ComparisonRow]
+    missing: List[MissingCells]          # to read: one request to the model for each
+    request_cost: Optional[float] = None     # what one has cost lately, in US dollars; None = not known
+
+
+class ComparisonFile(_Response):
+    filename: str
+    text: str

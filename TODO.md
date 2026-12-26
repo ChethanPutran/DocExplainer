@@ -103,9 +103,9 @@ B1 can be built at any time; D14 and D15 do not depend on the others; D16 needs 
 - [ ] **E4** Frames and card in the app. Done when: tried in the running app, with a live model and the owner's permission. Built 2026-12-26; not yet tried in the running app, nor with a live model.
 
 ### Compare papers ([D15](docs/design/d15-compare-papers.md))
-- [ ] **C1** Cards with checked entries (needs E2), store, API and SDK. Done when: "not stated" and "not read yet" are told apart; the reader's changes survive.
-- [ ] **C2** Comparisons, own columns, export. Done when: a new column costs one call for each paper; formulas in CSV are harmless.
-- [ ] **C3** Table in the Research window. Done when: tried on 5 real papers with a live model and the owner's permission, each cell checked.
+- [x] **C1** Cards with checked entries (needs E2), store, API and SDK. Done when: "not stated" and "not read yet" are told apart; the reader's changes survive.
+- [x] **C2** Comparisons, own columns, export. Done when: a new column costs one call for each paper; formulas in CSV are harmless.
+- [ ] **C3** Table in the Research window. Done when: tried on 5 real papers with a live model and the owner's permission, each cell checked. (Built and tested off screen 2026-12-26; the live model is still to be tried.)
 
 ### Literature review ([D16](docs/design/d16-literature-review.md))
 - [ ] **B1** BibTeX in and out. Done when: a Zotero export goes in and out without loss; keys never change.

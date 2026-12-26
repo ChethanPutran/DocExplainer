@@ -31,6 +31,7 @@ from pydantic import BaseModel
 from doc_explainer.core.chat import ChatError
 from doc_explainer.core.lab import LabError
 from doc_explainer.core.research import ResearchError
+from doc_explainer.core.synthesis import SynthesisError
 from doc_explainer.core.common.ports import LLMError
 from doc_explainer.core.tutor import NothingToSearch
 from doc_explainer.core.usage import Charge, charged_to, within
@@ -47,6 +48,7 @@ from .library import LibraryApi
 from .regions import RegionsApi
 from .research import ResearchApi
 from .search import SearchApi
+from .synthesis import SynthesisApi
 from .usage import UsageApi
 from .schemas import (AskBody, ChatBody, ChatResult, CitationOut, ContextOut, DocumentInfo, DocumentList, ExplainBody, ExplanationOut, ExportOut,
                       ExplanationResult, Health, JobError, JobInfo, JobList, NoteOut, SectionRef, SessionDetail,
@@ -155,6 +157,7 @@ class DocumentApiService:
         self.learning = LearningApi(system, self._owned, self._registry.list)
         self.library = LibraryApi(system, self._owned, self._registry.list, self._guard, self._translate)
         self.search = SearchApi(system, self._owned, self._registry.list, self._guard, self.library.scope_names)
+        self.synthesis = SynthesisApi(system, self._owned, self._registry.list, self._guard)
         self.research = ResearchApi(system, self._owned, self._guard, self.library.delete_collection)
         self.regions = RegionsApi(system, self._owned, self._guard)
         self.lab = LabApi(system, self._owned, self._guard)
@@ -177,7 +180,7 @@ class DocumentApiService:
     def _translate(e: BaseException) -> ServiceError:
         if isinstance(e, ServiceError):
             return e
-        if isinstance(e, (ChatError, ResearchError, LabError)):
+        if isinstance(e, (ChatError, ResearchError, LabError, SynthesisError)):
             return ServiceError(e.code, str(e))
         if isinstance(e, NothingToSearch):
             return ServiceError("nothing_to_search", str(e))

@@ -20,6 +20,7 @@ from ..core.lab import LabService, ModelStudio, SqliteLabStore
 from ..core.research import ResearchService, SqliteResearchStore
 from ..core.usage import UsageLedger
 from ..core.search import SqliteSearchStore
+from ..core.synthesis import CardService, SqliteSynthesisStore
 from ..core.tutor import LibraryTutor, QuizService, RegionExplainer, SqliteQuizStore, SqliteRegionStore, TutorService
 from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, LearnerFollowsNames, PaperTextAdapter, StoreGraph, StructureLoader
 from .ingestion import IngestionPipeline, IngestReport
@@ -44,6 +45,7 @@ class SystemConfig:
     # The lab's settings (``config.backend.LabConfig``); None = the packaged defaults. Not imported here: importing the configuration
     # loads .env, which must not happen before the server has read its own settings (ISS-0004, ISS-0054).
     lab: Optional[Any] = None
+    synthesis: Optional[Any] = None                              # ``config.backend.SynthesisConfig``; None = the packaged defaults
     learner: Optional[Any] = None                                # ``config.backend.LearnerConfig``; None = the packaged defaults
     review: Optional[Any] = None                                 # ``config.backend.ReviewConfig``; None = the packaged defaults
 
@@ -118,6 +120,13 @@ class System:
         self.lab = LabService(self.lab_store, self.llm, PaperTextAdapter(self.structures), studio,
                               max_paper_chars=lab.max_paper_chars, repair_rounds=lab.repair_rounds)
 
+        synthesis = config.synthesis
+        if synthesis is None:
+            from ..config.backend import SynthesisConfig
+            synthesis = SynthesisConfig()
+        self.cards = CardService(SqliteSynthesisStore(d / "synthesis.db"), self.llm, PaperTextAdapter(self.structures),
+                                 max_paper_chars=synthesis.max_paper_chars)
+
     # ------------------------------------------------------------------ the language model
     def try_llm(self, wrapper, image: Optional[str] = None) -> None:
         """One tiny request to a model not yet in use; raises if it does not answer."""
@@ -143,6 +152,7 @@ class System:
         self.chat.forget_document(doc_id)
         self.research.forget_document(doc_id)
         self.lab.forget_document(doc_id)
+        self.cards.forget_document(doc_id)
         self.learner_store.delete_document(doc_id)
         self.quiz_store.delete_document(doc_id)
         self.region_store.delete_document(doc_id)

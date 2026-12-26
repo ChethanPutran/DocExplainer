@@ -50,6 +50,13 @@ class UsageLedger:
                              "VALUES (?,?,?,?,?,?,?,?,?,?)", (self._clock(), charge.user_id, charge.activity, charge.doc_id, charge.session_id,
                                                               provider, model, input_tokens, output_tokens, cost))
 
+    def usual_cost(self, user_id: str, activity: str, last: int = 10) -> Optional[float]:
+        """What one request of this kind has cost lately, as the provider reported it; None = nobody knows yet."""
+        with self._lock:
+            row = self._db.execute("SELECT AVG(cost) FROM (SELECT cost FROM requests WHERE user_id=? AND activity=? AND cost IS NOT NULL "
+                                   "ORDER BY id DESC LIMIT ?)", (user_id, activity, last)).fetchone()
+        return row[0]
+
     def report(self, user_id: str, prices: Prices, days: int = 0, zone: Optional[dt.tzinfo] = None) -> Dict[str, Any]:
         """Totals, and the same by day, activity, model and (document, conversation, activity). ``days``: today and the days before it, 0 = all.
         ``estimated`` is the part of ``cost`` worked out from listed prices; ``unpriced`` counts requests whose cost is not known at all."""

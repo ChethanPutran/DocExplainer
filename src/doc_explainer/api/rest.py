@@ -3,7 +3,7 @@ from __future__ import annotations
 import hmac
 import json
 import re
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
@@ -12,7 +12,7 @@ from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
 from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, UsageReport,
-    Ack, ChatBody, ChatResult, ExportOut, HistoryOut, DailyReviewOut, ReviewExportOut, ReviewOut, ReviewQuestionsBody, SearchBody, SearchOut, TermsOut, RegionExplainBody, RegionExplanationOut, RegionsOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
+    Ack, ChatBody, ChatResult, ExportOut, HistoryOut, DailyReviewOut, ReviewExportOut, ReviewOut, ReviewQuestionsBody, SearchBody, SearchOut, TermsOut, CardBody, CardChanges, CardOut, ComparisonBody, ComparisonChanges, ComparisonFile, ComparisonList, ComparisonOut, RegionExplainBody, RegionExplanationOut, RegionsOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
     AnswerBody, AnswerOut, AskBody, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentInfo, DocumentList,
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, KnownBody, LearnerOut, NotSameBody, ProgressBody,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody,
@@ -344,6 +344,45 @@ def build_rest_router() -> APIRouter:
                 summary="The concepts met up to a reading position, with what the text has said about them by then")
     def terms(doc_id: str, upto: Optional[int] = Query(default=None, ge=0), user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
         return svc.learning.terms(user, doc_id, upto)
+
+    @router.get("/documents/{doc_id}/card", response_model=CardOut, tags=["comparisons"], summary="What has been read from a paper into its card")
+    def card(doc_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.synthesis.card(user, doc_id)
+
+    @router.post("/documents/{doc_id}/card", response_model=CardOut, tags=["comparisons"],
+                 summary="Read the columns that are missing: one request to the model, or none")
+    def read_card(doc_id: str, body: CardBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.synthesis.read_card(user, doc_id, body)
+
+    @router.patch("/documents/{doc_id}/card", response_model=CardOut, tags=["comparisons"], summary="What the reader writes; never overwritten by a reading")
+    def change_card(doc_id: str, body: CardChanges, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.synthesis.change_card(user, doc_id, body.changes)
+
+    @router.get("/comparisons", response_model=ComparisonList, tags=["comparisons"])
+    def comparisons(user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.synthesis.comparisons(user)
+
+    @router.post("/comparisons", response_model=ComparisonOut, status_code=201, tags=["comparisons"], summary="Reads nothing: the answer says what is missing")
+    def create_comparison(body: ComparisonBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.synthesis.create(user, body)
+
+    @router.get("/comparisons/{comparison_id}", response_model=ComparisonOut, tags=["comparisons"])
+    def comparison(comparison_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.synthesis.comparison(user, comparison_id)
+
+    @router.patch("/comparisons/{comparison_id}", response_model=ComparisonOut, tags=["comparisons"])
+    def update_comparison(comparison_id: str, body: ComparisonChanges, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.synthesis.update(user, comparison_id, body)
+
+    @router.delete("/comparisons/{comparison_id}", status_code=204, tags=["comparisons"], summary="The cards stay")
+    def delete_comparison(comparison_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        svc.synthesis.delete(user, comparison_id)
+        return Response(status_code=204)
+
+    @router.get("/comparisons/{comparison_id}/export", response_model=ComparisonFile, tags=["comparisons"])
+    def export_comparison(comparison_id: str, format: Literal["md", "csv"] = "md", user: str = Depends(current_user),
+                          svc: DocumentApiService = Depends(get_service)):
+        return svc.synthesis.export(user, comparison_id, format)
 
     @router.get("/documents/{doc_id}/regions", response_model=RegionsOut, tags=["regions"],
                 summary="The equations, figures and tables on a page of a PDF; none for other formats")

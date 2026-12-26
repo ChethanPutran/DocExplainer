@@ -413,6 +413,63 @@ class RegionExplanation(_Model):
     created_at: float = 0.0
 
 
+class CellEntry(_Model):
+    value: str
+    state: str                     # stated | unconfirmed | by_reader
+    quote: str = ""
+    page: int = 0                  # 0 = no place
+    section: str = ""
+    passage: str = ""
+
+
+class Cell(_Model):
+    state: str                     # stated | unconfirmed | not_stated (an answer) | by_reader | unread (nobody has looked yet)
+    entries: List[CellEntry] = Field(default_factory=list)
+    outdated: bool = False
+    model: str = ""
+    at: float = 0.0
+
+
+class Card(_Model):
+    """What a paper says about a few things, each with its place."""
+    doc_id: str
+    cells: Dict[str, Cell]
+
+
+class ComparisonInfo(_Model):
+    id: str
+    name: str
+    collection_id: str = ""
+    papers: int
+    created_at: float = 0.0
+    updated_at: float = 0.0
+
+
+class ComparisonRow(_Model):
+    doc_id: str = ""
+    paper_id: str = ""
+    title: str
+    state: str                     # ready | not_opened | deleted
+    cells: Dict[str, Cell] = Field(default_factory=dict)
+
+
+class MissingCells(_Model):
+    doc_id: str
+    columns: List[str]
+
+
+class Comparison(ComparisonInfo):
+    columns: List[str]
+    rows: List[ComparisonRow]
+    missing: List[MissingCells] = Field(default_factory=list)      # to read with ``read_card``: one request to the model for each
+    request_cost: Optional[float] = None                           # in US dollars; None = not known
+
+
+class ComparisonFile(_Model):
+    filename: str
+    text: str
+
+
 class Terms(_Model):
     terms: List[Term]
 
