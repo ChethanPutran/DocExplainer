@@ -132,9 +132,9 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [x] **D3** Web pages. Done when: the same terms are found as in the saved copy.
 
 ### EPUB books ([D19](docs/design/d19-epub.md))
-- [ ] **H1** Try the conversion with 5 real books. Done when: results are in D19 and the owner has decided on fixed pages.
-- [ ] **H2** `epub_book.py`: checks, conversion in its own process, copy kept. Done when: broken and protected books are refused clearly; damaged scripts are noticed.
-- [ ] **H3** Opening, Recent, deleting. Done when: tried in the running app with a book of more than 800 pages.
+- [ ] **H1** Try the conversion with 5 real books. Done when: results are in D19 and the owner has decided on fixed pages. (Nine books tried 2026-12-27, results in D19; the decision is open.)
+- [x] **H2** `epub_book.py`: checks, conversion in its own process, copy kept. Done when: broken and protected books are refused clearly; damaged scripts are noticed.
+- [ ] **H3** Opening, Recent, deleting. Done when: tried in the running app with a book of more than 800 pages. (Built, tested off screen with 1618 pages 2026-12-27; still to be tried in the running app.)
 
 ### Answers in another language ([D04](docs/design/d04-explanation-levels.md#language-of-the-answers-proposed-2026-12-26-not-built))
 - [ ] **G1** `language` in requests, prompts, quiz and summary; translated search text; citations without a sentence. Done when: `document` leaves every prompt unchanged.
