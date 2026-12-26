@@ -718,6 +718,36 @@ class SuggestedGroup(_Model):
     paper_ids: List[str] = Field(default_factory=list)           # in reading order
 
 
+class Reference(_Model):
+    line: int
+    state: str                     # new | known | unreadable
+    key: str = ""
+    title: str = ""
+    authors: str = ""
+    year: int = 0
+    paper_id: str = ""
+    filled: List[str] = Field(default_factory=list)
+    problem: str = ""
+
+
+class ReferencesRead(_Model):
+    entries: List[Reference] = Field(default_factory=list)
+    saved: bool
+
+
+class IncompleteReference(_Model):
+    paper_id: str
+    key: str
+    missing: List[str]
+
+
+class ReferencesFile(_Model):
+    filename: str
+    text: str
+    count: int
+    incomplete: List[IncompleteReference] = Field(default_factory=list)
+
+
 class GroupSuggestions(_Model):
     """Where the papers that are in no collection could go."""
     groups: List[SuggestedGroup] = Field(default_factory=list)

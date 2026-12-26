@@ -10,7 +10,7 @@ from doc_explainer.core.research import difficulty
 
 from .errors import ServiceError
 from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, PaperBody, PaperChanges,
-                      PaperDetail, PaperGraph, PaperList, PaperOut, QueueOut, ResearchProgress)
+                      PaperDetail, PaperGraph, PaperList, PaperOut, QueueOut, ReferencesBody, ReferencesOut, ReferencesRead, ResearchProgress)
 from .time_zone import zone_of
 
 _REFERENCES = re.compile(r"^\W*(?:\d+\W+)?(?:references|bibliography)\W*$", re.I)
@@ -116,6 +116,13 @@ class ResearchApi:
 
     def suggest_groups(self, user_id: str) -> GroupSuggestions:
         return GroupSuggestions.model_validate(self._guard(lambda: self._research.suggest_groups(user_id)))
+
+    # ------------------------------------------------------------------ references
+    def import_references(self, user_id: str, body: ReferencesBody) -> ReferencesRead:
+        return ReferencesRead.model_validate(self._guard(lambda: self._sys.references.load(user_id, body.text, body.collection_id or "", body.dry_run)))
+
+    def export_references(self, user_id: str, collection_id: Optional[str] = None) -> ReferencesOut:
+        return ReferencesOut.model_validate(self._guard(lambda: self._sys.references.export(user_id, collection_id or "")))
 
     def progress(self, user_id: str, time_zone: Optional[str] = None) -> ResearchProgress:
         return ResearchProgress.model_validate(self._guard(lambda: self._research.progress(user_id, zone_of(time_zone))))

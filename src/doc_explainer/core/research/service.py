@@ -153,7 +153,7 @@ class ResearchService:
                 "dependents": [_plain(d) for d in shown if d.prerequisite_id == paper_id]}
 
     @staticmethod
-    def _same_paper(papers: Iterable[Paper], arxiv_id: str, doi: str, title: str) -> Optional[Paper]:
+    def same_paper(papers: Iterable[Paper], arxiv_id: str, doi: str, title: str) -> Optional[Paper]:
         """By arXiv id, then DOI, then title. Equal titles with different ids are different papers."""
         papers = list(papers)
         for name, value in (("arxiv_id", arxiv_id), ("doi", doi)):
@@ -164,13 +164,17 @@ class ResearchService:
         return next((p for p in papers if key and title_key(p.title) == key
                      and not (p.arxiv_id and arxiv_id) and not (p.doi and doi)), None)
 
+    def collection_papers(self, user_id: str, collection_id: str) -> List[str]:
+        self._collection_of(self._desk(user_id), collection_id)
+        return self.store.members(user_id).get(collection_id, [])
+
     def add_paper(self, user_id: str, title: str, doc_id: str = "", words: int = 0, difficulty: float = 1.0,
                   **details: Any) -> Dict[str, Any]:
         """Add a paper, or complete the one that is already there: a paper exists once, however it is found."""
         given = _cleaned({"title": title, **details}, _PAPER_FIELDS)
         with self.store.transaction():
             papers = self.store.papers(user_id)
-            paper = next((p for p in papers if doc_id and p.doc_id == doc_id), None) or self._same_paper(
+            paper = next((p for p in papers if doc_id and p.doc_id == doc_id), None) or self.same_paper(
                 papers, given.get("arxiv_id", ""), given.get("doi", ""), given["title"])
             new = paper is None
             if paper is None:

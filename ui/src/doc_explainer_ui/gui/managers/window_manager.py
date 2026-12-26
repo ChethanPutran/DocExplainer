@@ -535,6 +535,8 @@ class WindowManager:
             w.reorder_requested.connect(lambda ids: self._research("Changing the queue", lambda: c.reorder_queue(ids)))
             w.ask_requested.connect(lambda i, name: self.show_library_chat(i, name=name))
             w.compare_requested.connect(self.show_comparisons)
+            w.import_requested.connect(self.import_references)
+            w.export_requested.connect(self.export_references)
             w.collection_saved.connect(lambda i, f: self._research("Saving the collection", lambda: c.update_collection(i, **f) if i else c.add_collection(**f)))
             w.collection_deleted.connect(lambda i: self._research("Deleting the collection", lambda: c.delete_collection(i)))
             w.collection_papers_changed.connect(lambda i, ids: self._research("Saving the collection", lambda: c.update_collection(i, paper_ids=ids)))
@@ -598,6 +600,50 @@ class WindowManager:
         window = self.research_window
         self._bg.run(lambda emit, cancel: self.client.suggest_groups(), on_done=lambda answer: window.show_groups(answer.model_dump()),
                      on_error=lambda e: window.no_groups(f"Could not group the papers: {getattr(e, 'message', None) or e}"))
+
+    def import_references(self, path: str) -> None:
+        """Show what a BibTeX file holds, and save it if the reader agrees."""
+        def failed(e):
+            self.research_window.set_error(f"The references could not be read: {getattr(e, 'message', None) or e}")
+
+        def look(emit, cancel):
+            if os.path.getsize(path) > 5_000_000:
+                raise ValueError("the file is larger than 5 MB.")
+            raw = Path(path).read_bytes()
+            try:
+                text = raw.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                text = raw.decode("latin-1")                    # what older reference managers write
+            if not text.strip():
+                raise ValueError("the file is empty.")
+            return text, self.client.import_references(text)
+
+        def ask(found):
+            text, read = found
+            entries = [e.model_dump() for e in read.entries]
+            if not entries:
+                self.research_window.set_error("There are no references in this file.")
+                return
+            into = self.research_window.choose_references(entries)
+            if into is None:
+                return
+            new = sum(e["state"] == "new" for e in entries)
+            self._research("Importing the references", lambda: self.client.import_references(text, into or None, dry_run=False),
+                           lambda *_: self.research_window.set_error(f"Imported: {new} new paper{'s' * (new != 1)}."))
+        self._bg.run(look, on_done=ask, on_error=failed)
+
+    def export_references(self, collection_id: str, path: str) -> None:
+        def work(emit, cancel):
+            out = self.client.export_references(collection_id or None)
+            Path(path).write_text(out.text, encoding="utf-8")
+            return out
+
+        def done(out):
+            names = ", ".join(f"{x.key} ({', '.join(x.missing)})" for x in out.incomplete[:3])
+            more = len(out.incomplete) - 3
+            self.research_window.set_error(f"Saved {out.count} reference{'s' * (out.count != 1)} in {os.path.basename(path)}."
+                                           + (f" Something is missing in {len(out.incomplete)}: {names}{f' and {more} more' if more > 0 else ''}." if names else ""))
+        self._bg.run(work, on_done=done, on_error=lambda e: self.research_window.set_error(f"Exporting failed: {getattr(e, 'message', None) or e}"))
 
     def save_groups(self, groups: List[dict]) -> None:
         """New collections, and papers at the end of existing ones, whose own papers keep their order."""

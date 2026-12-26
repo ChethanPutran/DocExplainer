@@ -17,7 +17,7 @@ from ..core.indexing import (ChromaVectorIndex, Indexer, JsonContentStore, Sente
 from ..core.knowledge import (Canonicalizer, ConceptExtractor, KnowledgeView, SqliteKnowledgeStore, TemporalKnowledgeBuilder)
 from ..core.learner import LearnerTracker, SqliteLearnerStore
 from ..core.lab import LabService, ModelStudio, SqliteLabStore
-from ..core.research import ResearchService, SqliteResearchStore
+from ..core.research import References, ResearchService, SqliteResearchStore
 from ..core.usage import UsageLedger
 from ..core.search import SqliteSearchStore
 from ..core.synthesis import CardService, SqliteSynthesisStore
@@ -112,6 +112,7 @@ class System:
         self.region_store = SqliteRegionStore(d / "regions.db")
         self.regions = RegionExplainer(self.llm, self.embedder, self.vectors, self.structures, self.region_store)
         self.research = ResearchService(self.research_store, embedder=self.embedder, summary_of=self.summaries)
+        self.references = References(self.research)
         self.studio = studio            # Modelwright; None = not set up (the lab then says so)
         lab = config.lab
         if lab is None:
