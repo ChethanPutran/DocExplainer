@@ -20,7 +20,7 @@ from .schemas import (BalanceBody, IndexParams, LlmBody, LlmModelsParams, UsageP
     Ack, ChatParams, NoteEditParams, NoteIdParams, NoteParams, SessionCreateParams, SessionExportParams, SessionIdParams, SessionRenameParams, TimeZoneParams,
     AnswerParams, AskParams, ConceptParams, ContextParams, DiagnosticParams, DocIdParams, ExplainParams, FeedbackParams,
     JobIdParams, KnowledgeParams, KnownParams, LearningPathParams, NoParams, NotSameParams, PrerequisiteParams, ProgressParams, QuizParams, RecommendParams,
-    LimitParams, RegisterParams, SectionAtParams, SectionParams, SummarizeParams,
+    LimitParams, RegisterParams, ReviewExportParams, ReviewParams, ReviewQuestionsBody, SectionAtParams, SectionParams, SummarizeParams,
 )
 from .schemas import (CollectionBody, CollectionChangesParams, CollectionIdParams, DependencyIdParams, DependencyParams, PaperBody,
                       PaperChangesParams, PaperFilterParams, PaperGraphParams, PaperIdParams, QueueBody, ReadingTimeParams)
@@ -78,7 +78,10 @@ METHODS: Dict[str, RpcMethod] = {
     "document.ask":         RpcMethod(AskParams, lambda s, u, p: s.ask(u, p.doc_id, p)),
     "document.delete":      RpcMethod(DocIdParams, lambda s, u, p: (s.delete_document(u, p.doc_id), Ack())[1]),
     "document.delete_knowledge": RpcMethod(DocIdParams, lambda s, u, p: (s.delete_knowledge(u, p.doc_id), Ack())[1]),
-    "learner.review":       RpcMethod(LimitParams, lambda s, u, p: s.learning.review(u, p.doc_id, p.limit)),
+    "learner.review":       RpcMethod(ReviewParams, lambda s, u, p: s.learning.review(u, p.doc_id, p.limit, p.time_zone)),
+    "review.get":           RpcMethod(TimeZoneParams, lambda s, u, p: s.learning.daily_review(u, p.time_zone)),
+    "review.questions":     RpcMethod(ReviewQuestionsBody, lambda s, u, p: s.learning.review_questions(u, p)),
+    "review.export":        RpcMethod(ReviewExportParams, lambda s, u, p: s.learning.export_review(u, p.doc_id)),
     "learner.history":      RpcMethod(LimitParams, lambda s, u, p: s.learning.history(u, p.doc_id, p.limit)),
     "session.export":       RpcMethod(SessionExportParams, lambda s, u, p: s.export_session(u, p.doc_id, p.session_id, p.time_zone)),
     "document.structure":   RpcMethod(DocIdParams, lambda s, u, p: s.learning.structure(u, p.doc_id)),

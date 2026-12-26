@@ -30,6 +30,11 @@ class LearnerConfig:
 
 
 @dataclass
+class ReviewConfig:
+    daily_limit: int = _D["review"]["daily_limit"]
+
+
+@dataclass
 class LoggingConfig:
     level: str = _D["logging"]["level"]
     log_directory: str = _D["logging"]["log_directory"]
@@ -64,6 +69,7 @@ class BackendConfig:
     knowledge_graph: KnowledgeGraphConfig = field(default_factory=KnowledgeGraphConfig)
     embeddings: EmbeddingConfig = field(default_factory=EmbeddingConfig)
     learner: LearnerConfig = field(default_factory=LearnerConfig)
+    review: ReviewConfig = field(default_factory=ReviewConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     modelwright: ModelwrightConfig = field(default_factory=ModelwrightConfig)
     lab: LabConfig = field(default_factory=LabConfig)
@@ -76,6 +82,7 @@ class BackendConfig:
             knowledge_graph=KnowledgeGraphConfig(**known_keys_only(KnowledgeGraphConfig, data.get("knowledge_graph"))),
             embeddings=EmbeddingConfig(**known_keys_only(EmbeddingConfig, data.get("embeddings"))),
             learner=LearnerConfig(**known_keys_only(LearnerConfig, data.get("learner"))),
+            review=ReviewConfig(**known_keys_only(ReviewConfig, data.get("review"))),
             logging=LoggingConfig(**known_keys_only(LoggingConfig, data.get("logging"))),
             modelwright=ModelwrightConfig(**known_keys_only(ModelwrightConfig, data.get("modelwright"))),
             lab=LabConfig(**known_keys_only(LabConfig, data.get("lab"))),
@@ -90,6 +97,8 @@ class BackendConfig:
             raise ValueError("logging.max_file_size_mb must be greater than 0.")
         if self.logging.backup_count < 0:
             raise ValueError("logging.backup_count cannot be negative.")
+        if self.review.daily_limit < 1:
+            raise ValueError("review.daily_limit must be at least 1.")
         if not self.embeddings.model:
             raise ValueError("embeddings.model cannot be empty.")
         if not str(self.modelwright.url).startswith(("http://", "https://")):

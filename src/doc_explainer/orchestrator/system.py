@@ -23,6 +23,7 @@ from ..core.tutor import QuizService, SqliteQuizStore, TutorService
 from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, LearnerFollowsNames, PaperTextAdapter, StoreGraph, StructureLoader
 from .ingestion import IngestionPipeline, IngestReport
 from .llm_client import LLMJsonClient
+from .review import ReviewPlanner
 from .same_concepts import SameConcepts
 
 
@@ -42,6 +43,7 @@ class SystemConfig:
     # loads .env, which must not happen before the server has read its own settings (ISS-0004, ISS-0054).
     lab: Optional[Any] = None
     learner: Optional[Any] = None                                # ``config.backend.LearnerConfig``; None = the packaged defaults
+    review: Optional[Any] = None                                 # ``config.backend.ReviewConfig``; None = the packaged defaults
 
 
 class System:
@@ -89,6 +91,11 @@ class System:
         self.same = SameConcepts(self.knowledge_store, self.learner_store, self.embedder)
         self.tracker = LearnerTracker(self.learner_store, self.graph, same=self.same if learner.carry_over else None)
         self.structures = StructureLoader(self.content_store)
+        review = config.review
+        if review is None:
+            from ..config.backend import ReviewConfig
+            review = ReviewConfig()
+        self.reviews = ReviewPlanner(self.knowledge_store, self.tracker, self.structures, review.daily_limit)
         self.knowledge = KnowledgeAdapter(self.view)
         self.learner = LearnerAdapter(self.tracker)
         self.tutor = TutorService(self.llm, self.embedder, self.vectors, self.knowledge, self.learner, self.structures)

@@ -3,7 +3,7 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QIcon, QAction
 
 from ..base.base_widget import BaseWidget
-from ...styles.icons import icon
+from ...styles.icons import icon, numbered
 
 
 class MainToolbar(QToolBar):
@@ -106,6 +106,11 @@ class MainToolbar(QToolBar):
         self.quiz_action.setStatusTip("Check your level or practise with a quiz on this document")
         self.addAction(self.quiz_action)
 
+        # The daily review; the number of questions for today is the only reminder there is
+        self.review_action = QAction(icon("review"), "Review", self)
+        self.review_action.setStatusTip("A few questions on what you are about to forget, from all your documents")
+        self.addAction(self.review_action)
+
         # Progress dashboard
         self.progress_action = QAction(icon("progress"), "Progress", self)
         self.progress_action.setStatusTip("Your mastery over time and what to review")
@@ -143,3 +148,8 @@ class MainToolbar(QToolBar):
         self.toggle_sidebar_action.setCheckable(True)
         self.toggle_sidebar_action.setChecked(True)
         self.addAction(self.toggle_sidebar_action)
+
+    def set_review_count(self, count: int) -> None:
+        self.review_action.setIcon(numbered("review", count))
+        self.review_action.setText(f"Review ({count})" if count else "Review")
+        self.review_action.setToolTip(f"{count} question{'s' * (count != 1)} for today" if count else "Review: nothing is due today")

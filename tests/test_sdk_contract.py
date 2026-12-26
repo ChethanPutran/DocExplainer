@@ -96,7 +96,7 @@ def test_sync_full_flow(tmp_path, book, protocol):
     assert len(diag.questions) == 3 and diag.level == "beginner"
     assert c.explain(d, "The Calvin cycle uses ATP.", section_id=calvin).text.startswith("LEVEL=beginner")
     first = c.answer_quiz(d, diag.questions[0].id, 0)
-    assert set(first.model_dump()) == {"correct", "correct_index", "explanation", "already_answered"} and not first.already_answered
+    assert set(first.model_dump()) == {"correct", "correct_index", "explanation", "already_answered", "page", "passage"} and not first.already_answered
     assert c.answer_quiz(d, diag.questions[0].id, 1).already_answered
     assert c.finish_diagnostic(d).questions == []
     learner = c.get_learner(d)
@@ -312,3 +312,35 @@ async def test_the_same_with_the_async_client(tmp_path, book, protocol):
         assert (await c.get_learner(b)).known_before == 1
         await c.not_same_concept(b, "ATP", a)
         assert (await c.get_learner(b)).known_before == 0
+
+
+# ----------------------------------------------------------------------------- the daily review (D13)
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_the_daily_review_over_both_protocols(tmp_path, book, protocol):
+    c = sync_client(make_app(tmp_path), protocol)
+    d = c.register_document(book, poll_interval=0.02).doc_id
+    c.say_known(d, "ATP", False)
+    r = c.daily_review(time_zone="Asia/Kolkata")
+    assert (r.due, r.today, r.items) == (0, 0, []) and r.next_due_at > time.time()
+    assert c.review_questions() == [] and c.get_review(d, time_zone="Asia/Kolkata")[0].due_at == r.next_due_at
+    [q] = c.review_questions(count=3, anyway=True)
+    assert (q.kind, q.doc_id, q.title, q.concept) == ("review", d, "Photosynthesis", "ATP")
+    assert c.review_questions(have=[q.id], anyway=True) == []
+    assert c.answer_quiz(q.doc_id, q.id, 0).passage
+    out = c.export_review(d)
+    assert out.filename == "Photosynthesis - Anki.txt" and out.cards + out.left_out == 8 and "energy currency" in out.text
+    assert c.export_review().cards == out.cards
+    with pytest.raises(sdk.DocExplainerError):
+        c.daily_review(time_zone="Nowhere/Land")
+    with pytest.raises(sdk.NotFoundError):
+        c.export_review("nope")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+async def test_the_daily_review_with_the_async_client(tmp_path, book, protocol):
+    async with async_client(make_app(tmp_path), protocol) as c:
+        d = (await c.register_document(book, poll_interval=0.02)).doc_id
+        await c.say_known(d, "ATP", False)
+        assert (await c.daily_review()).due == 0 and len(await c.get_review(d)) == 1
+        assert [q.concept for q in await c.review_questions(anyway=True)] == ["ATP"] and (await c.export_review()).cards

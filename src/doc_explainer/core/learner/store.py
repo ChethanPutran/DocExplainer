@@ -5,7 +5,7 @@ import json
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from ..common.learner import Belief, LearnerProfile
 
@@ -21,6 +21,13 @@ CREATE TABLE IF NOT EXISTS positions (user_id TEXT, doc_id TEXT, ordinal INTEGER
 CREATE TABLE IF NOT EXISTS not_same (user_id TEXT, doc_a TEXT, name_a TEXT, doc_b TEXT, name_b TEXT,
     PRIMARY KEY (user_id, doc_a, name_a, doc_b, name_b));
 """
+
+
+class Shown(NamedTuple):
+    at: float
+    kind: str
+    concept_id: str
+    correct: Optional[bool]
 
 
 class SqliteLearnerStore:
@@ -83,6 +90,22 @@ class SqliteLearnerStore:
                                     "WHERE user_id=? AND doc_id=? ORDER BY id DESC LIMIT ?", (user_id, doc_id, limit)).fetchall()
         return [{"at": r[0], "kind": r[1], "concept_id": r[2], "payload": json.loads(r[3]), "before": r[4], "after": r[5]}
                 for r in reversed(rows)]
+
+    def shown(self, user_id: str, doc_id: str) -> List[Shown]:
+        """What the learner showed about a concept itself, oldest first: not what only spread to it in the graph, and not mere reading."""
+        with self._lock:
+            rows = self._db.execute("SELECT at, kind, concept_id, payload FROM events WHERE user_id=? AND doc_id=? AND kind<>'read_section' "
+                                    "AND concept_id IS NOT NULL ORDER BY id", (user_id, doc_id)).fetchall()
+        read = [(at, kind, cid, json.loads(payload)) for at, kind, cid, payload in rows]
+        return [Shown(at, kind, cid, p.get("correct")) for at, kind, cid, p in read if cid in (p.get("concepts") or ())]
+
+    def reviewed(self, user_id: str) -> List[float]:
+        """When this learner answered questions of the daily review."""
+        with self._lock:
+            rows = self._db.execute("SELECT at, concept_id, payload FROM events WHERE user_id=? AND kind='quiz_answer' "
+                                    "AND payload LIKE '%\"review\"%'", (user_id,)).fetchall()
+        read = [(at, cid, json.loads(payload)) for at, cid, payload in rows]
+        return [at for at, cid, p in read if p.get("review") and cid in p["concepts"]]
 
     # ------------------------------------------------------------------ reading position
     def get_position(self, user_id: str, doc_id: str) -> Optional[int]:

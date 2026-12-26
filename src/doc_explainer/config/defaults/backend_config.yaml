@@ -13,6 +13,10 @@ learner:
   # what you showed to know in one document counts in the next one, for concepts with the same name and meaning
   carry_over: true
 
+review:
+  # questions in one day's review; what is due beyond that waits for the next days
+  daily_limit: 15
+
 logging:
   level: INFO
   log_directory: "~/.doc_explainer/logs"

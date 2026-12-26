@@ -4,8 +4,8 @@ from __future__ import annotations
 import base64
 from functools import lru_cache
 
-from PySide6.QtCore import QByteArray, Qt
-from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtCore import QByteArray, QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 COLOUR, ALERT = "#5a6b8c", "#c0392b"            # readable on the light and the dark theme
@@ -24,6 +24,7 @@ _SHAPES = {
     "zoom_out": _GLASS + '<path d="M7 10h6"/>',
     "pages": _PAGE + '<path d="M9 12h6M9 16h6"/>',
     "quiz": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><path d="M12 17v.01"/>',
+    "review": '<path d="M4 8h13v11H4z"/><path d="M8 8V5h12v11h-3"/><path d="M7.5 13.5l2 2 4-4"/>',
     "research": '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><path d="M7.5 9l3 6M16.5 9l-3 6"/>',
     "progress": '<path d="M4 4v16h16"/><path d="M7 15l4-4 3 3 5-6"/>',
     "export": '<path d="M12 4v11M7 11l5 5 5-5M4 20h16"/>',
@@ -73,6 +74,29 @@ def pixmap(name: str, size: int = 24, colour: str = COLOUR) -> QPixmap:
 
 def icon(name: str, colour: str = COLOUR) -> QIcon:
     return QIcon(pixmap(name, 48, colour))
+
+
+def numbered(name: str, count: int) -> QIcon:
+    """The icon with a small number in its corner, which is seen also where the toolbar has no room for names."""
+    if not count:
+        return icon(name)
+    out = QPixmap(pixmap(name, 48))
+    text = str(count) if count < 100 else "99"
+    painter = QPainter(out)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    width = 26 if len(text) == 1 else 36
+    place = QRectF(48 - width, 0, width, 26)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(ALERT))
+    painter.drawRoundedRect(place, 13, 13)
+    font = QFont()
+    font.setPixelSize(22)
+    font.setBold(True)
+    painter.setFont(font)
+    painter.setPen(QColor("#ffffff"))
+    painter.drawText(place, Qt.AlignmentFlag.AlignCenter, text)
+    painter.end()
+    return QIcon(out)
 
 
 def inline(name: str, size: int = 16) -> str:

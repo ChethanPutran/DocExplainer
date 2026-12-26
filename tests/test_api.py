@@ -128,7 +128,7 @@ def test_the_learner_flow_diagnostic_quiz_feedback_progress(client):
     text = {"selected_text": "The Calvin cycle uses ATP from the light reactions.", "section_id": calvin}
     diag = client.post(f"/v1/documents/{d}/diagnostic", json={"level": "beginner", "known_topics": ["photosynthesis"], "questions": 4})
     assert diag.status_code == 200 and diag.json()["level"] == "beginner" and len(diag.json()["questions"]) == 4
-    assert all(set(q) == {"id", "concept_id", "concept", "question", "options", "difficulty", "kind"} for q in diag.json()["questions"])   # no answer leaked
+    assert all(set(q) == {"id", "concept_id", "concept", "question", "options", "difficulty", "kind", "doc_id", "title", "page"} for q in diag.json()["questions"])   # no answer leaked
     assert client.post(f"/v1/documents/{d}/explain", json=text).json()["text"].startswith("LEVEL=beginner")
     for q in diag.json()["questions"]:                                                       # the brain always makes option 0 correct before shuffling; find it by trying
         for choice in range(4):
@@ -455,7 +455,7 @@ def test_rpc_full_flow(client):
     diag = rpc(client, "learner.diagnostic_start", {"doc_id": d, "level": "beginner", "questions": 3}).json()["result"]
     assert len(diag["questions"]) == 3
     ans = rpc(client, "quiz.answer", {"doc_id": d, "question_id": diag["questions"][0]["id"], "choice": 0}).json()["result"]
-    assert set(ans) == {"correct", "correct_index", "explanation", "already_answered"}
+    assert set(ans) == {"correct", "correct_index", "explanation", "already_answered", "page", "passage"}
     assert rpc(client, "learner.diagnostic_finish", {"doc_id": d}).json()["result"]["questions"] == []
     assert rpc(client, "quiz.new", {"doc_id": d, "count": 2}).json()["result"]["questions"]
     assert rpc(client, "learner.get", {"doc_id": d}).json()["result"]["concepts"]
@@ -539,22 +539,14 @@ def test_not_ready_before_service_exists(tmp_path):
 
 
 # ---------------------------------------------------------------- library maintenance, review, export
-def test_retention_decays_with_time_and_slower_with_more_evidence():
-    from doc_explainer.api.learning import retention
-    assert retention(0.9, 1, 0) == pytest.approx(0.9)
-    assert retention(0.9, 1, 2) == pytest.approx(0.45)                       # one half-life
-    assert retention(0.9, 4, 2) > retention(0.9, 1, 2)                       # well-practised concepts fade slower
-
-
 def test_review_lists_practised_concepts_and_marks_the_forgotten_ones_due(client):
-    from doc_explainer.api import learning
     d = doc_id(client)
     assert client.get(f"/v1/documents/{d}/review").json()["items"] == []        # nothing practised yet: nothing to review
     diag = client.post(f"/v1/documents/{d}/diagnostic", json={"level": "intermediate", "known_topics": [], "questions": 3}).json()
     for q in diag["questions"]:
         client.post(f"/v1/documents/{d}/quiz/{q['id']}/answer", json={"choice": 0})
     fresh = client.get(f"/v1/documents/{d}/review").json()["items"]
-    assert fresh and all(i["due"] == (i["retention"] < 0.6) for i in fresh)       # due exactly when retention is low
+    assert fresh and all(i["due"] == (i["retention"] <= 0.6) for i in fresh)      # due exactly when retention is low
     assert [i["retention"] for i in fresh] == sorted(i["retention"] for i in fresh)       # weakest first
     later = _services[-1].learning.review("default", d, 50, now_ts=time.time() + 60 * 86400)       # two months on
     assert later.items and all(i.due for i in later.items)

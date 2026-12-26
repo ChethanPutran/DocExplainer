@@ -217,6 +217,7 @@ class MainWindow(QMainWindow):
         self.toolbar.contents_action.toggled.connect(self.contents_dock.setVisible)
         self.toolbar.zoom_in_action.triggered.connect(lambda: self._zoom("zoom_in"))
         self.toolbar.zoom_out_action.triggered.connect(lambda: self._zoom("zoom_out"))
+        self.toolbar.review_action.triggered.connect(lambda: self.window_manager.show_review())
         self.toolbar.progress_action.triggered.connect(lambda: self._with_doc(self.window_manager.show_progress))
         self.toolbar.export_action.triggered.connect(lambda: self._with_doc(self.window_manager.export_chat))
         self.find_bar.find_requested.connect(self._find)
@@ -276,6 +277,10 @@ class MainWindow(QMainWindow):
         self.sidebar.again_requested.connect(self._ask_again)
         self.sidebar.check_requested.connect(self._check_knowledge)
         self.tabs.currentChanged.connect(self._on_tab_changed)
+        self._review_timer = QTimer(self)                           # what is due changes at midnight, and the service may start later
+        self._review_timer.timeout.connect(lambda: self.window_manager.count_review())
+        self._review_timer.start(5 * 60 * 1000)
+        QTimer.singleShot(4000, self._review_timer, lambda: self.window_manager.count_review())
         self._tabs_timer = QTimer(self)
         self._tabs_timer.timeout.connect(self.remember_tabs)
         self._tabs_timer.start(5000)
@@ -477,6 +482,18 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"The passage could not be marked. It is in: {where}", 8000)
 
         viewer.show_passage(page or 1, citation.get("passage", ""), citation.get("sentence", ""), found)
+
+    def show_source(self, doc_id: str, path: str, citation: dict) -> None:
+        """Show a passage of any document, which was just opened if it had no tab."""
+        def go():
+            viewer = self.tabs.currentWidget()
+            if isinstance(viewer, BaseDocumentViewer) and (viewer.doc_id == doc_id or viewer.current_path == path):
+                self._show_citation(citation)
+        if self.focus_document(doc_id):
+            go()
+        else:
+            self.open_document(path)
+            QTimer.singleShot(200, self, go)                        # only a document on screen has a layout
 
     def _fill_recent_menu(self):
         menu = self.toolbar.recent_menu

@@ -150,7 +150,7 @@ class DocumentApiService:
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ingest")
         self._closing = False
         self._control: Dict[str, str] = {}     # job id -> "pause" | "cancel", read by the running job between steps
-        self.learning = LearningApi(system, self._owned)
+        self.learning = LearningApi(system, self._owned, self._registry.list)
         self.research = ResearchApi(system, self._owned, self._guard)
         self.lab = LabApi(system, self._owned, self._guard)
         self.llm = LlmSettings(system, settings.llm_config_path)

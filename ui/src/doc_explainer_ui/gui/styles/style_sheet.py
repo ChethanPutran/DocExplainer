@@ -76,6 +76,10 @@ class StyleSheet:
         QPushButton#followUp {{ background: {t.background_primary}; color: {t.text_primary}; border: 1px solid {t.border_color};
                                padding: 6px 8px; text-align: left; font-weight: 500; }}
         QPushButton#followUp:hover {{ background: {t.hover}; border-color: {t.accent_primary}; }}
+        QLabel#reviewHeadline {{ font-size: 15pt; font-weight: 600; }}
+        QLabel#reviewSource {{ color: {t.text_secondary}; font-size: 9pt; }}
+        QLabel#reviewQuestion {{ font-size: 12pt; padding: 6px 0; }}
+        QRadioButton[right="true"] {{ color: {t.success}; font-weight: bold; }}
         QToolButton#saveReply {{ border: none; color: {t.text_secondary}; font-size: 8pt; }}
         QToolButton#copyMessage {{ border: none; background: transparent; padding: 1px; }}
         QToolButton#copyMessage:hover {{ background: {t.hover}; border-radius: 4px; }}

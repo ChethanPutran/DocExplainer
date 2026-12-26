@@ -5,7 +5,7 @@ import json
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Dict, Iterable, Optional
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS quiz_items (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, doc_id TEXT NOT NULL, concept_id TEXT NOT NULL,
@@ -43,6 +43,19 @@ class SqliteQuizStore:
             cur = self._db.execute("UPDATE quiz_items SET answered=1, chosen=?, correct=? WHERE id=? AND answered=0",
                                    (chosen, int(correct), item_id))
             return cur.rowcount == 1
+
+    def latest(self, user_id: str, doc_id: str, concept_id: str) -> Optional[dict]:
+        """The last question this learner was given about a concept."""
+        with self._lock:
+            r = self._db.execute("SELECT id FROM quiz_items WHERE user_id=? AND doc_id=? AND concept_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                                 (user_id, doc_id, concept_id)).fetchone()
+        return self.get(r[0], user_id, doc_id) if r else None
+
+    def concepts_of(self, user_id: str, item_ids: Sequence[str]) -> List[Tuple[str, str]]:
+        """(document, concept) of these questions, in their order; those of others are left out."""
+        with self._lock:
+            rows = (self._db.execute("SELECT doc_id, concept_id FROM quiz_items WHERE id=? AND user_id=?", (i, user_id)).fetchone() for i in item_ids)
+            return [tuple(r) for r in rows if r]
 
     def asked_concepts(self, user_id: str, doc_id: str, kind: str) -> list:
         with self._lock:

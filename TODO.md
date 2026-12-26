@@ -91,8 +91,8 @@ B1 can be built at any time; D14 and D15 do not depend on the others; D16 needs 
 - [ ] **K3** Shown in Progress and in the tutor's prompt. Done when: tried in the running app.
 
 ### Daily review ([D13](docs/design/d13-daily-review.md))
-- [ ] **V1** `schedule.py` from graded answers (ISS-0059). Done when: asking about a concept does not postpone its review; one document and all agree.
-- [ ] **V2** Review over all documents, questions in fives. Done when: 15 questions from 3 documents are 3 calls.
+- [x] **V1** `schedule.py` from graded answers (ISS-0059). Done when: asking about a concept does not postpone its review; one document and all agree.
+- [x] **V2** Review over all documents, questions in fives. Done when: 15 questions from 3 documents are 3 calls.
 - [ ] **V3** Review window and toolbar number. Done when: tried in the running app.
 - [ ] **V4** Export for Anki. Done when: imported in Anki twice without doubles.
 
