@@ -12,14 +12,15 @@ import logging
 import re
 from typing import List, Optional
 
+import pymupdf
 import shiboken6
-from PySide6.QtCore import QPoint, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout
+from PySide6.QtCore import QBuffer, QByteArray, QEvent, QIODevice, QPoint, QRect, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QCursor, QDesktopServices, QKeySequence, QPageSize, QPdfWriter, QShortcut, QTextDocument
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QSizePolicy, QToolButton, QToolTip, QVBoxLayout
 
 from ..base.base_viewer import OutlineItem, _WheelZoom
 from .document_viewer import DocumentViewer
-from .highlights import CITED_MS, COLOURS, Highlights, cited_colour
+from .highlights import BOOKMARK_CHARS, CITED_MS, COLOURS, Highlights, cited_colour, write_notes
 from ...styles.icons import icon
 from ...utils.url_download import source_of
 
@@ -70,6 +71,7 @@ _SCRIPT = r"""
     }
     return null;
   };
+  const box = r => { const b = r.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; };
   const locate = (t, h) => {
     let best = -1, score = -1;
     for (let at = t.all.indexOf(h.text); h.text && at >= 0; at = t.all.indexOf(h.text, at + 1)) {
@@ -118,6 +120,9 @@ _SCRIPT = r"""
         if (inner) inner = inner.map(n => n + whole[0]);
       } else inner = find(all.text, part);
       const marked = [whole, inner].map(f => f && range(t, all.places[f[0]], all.places[f[1] - 1] + 1));
+      return this.mark(marked, colours, ms);
+    },
+    mark(marked, colours, ms) {
       const first = marked[1] || marked[0];
       if (!first) return false;
       if (!this.citedSheet) {
@@ -153,26 +158,50 @@ _SCRIPT = r"""
       const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return '';
       const t = texts(), r = s.getRangeAt(0);
       const start = offset(t, r.startContainer, r.startOffset), end = offset(t, r.endContainer, r.endOffset);
-      return JSON.stringify({start, end, text: t.all.slice(start, end), before: t.all.slice(Math.max(0, start - 40), start)});
+      return JSON.stringify({start, end, text: t.all.slice(start, end), before: t.all.slice(Math.max(0, start - 40), start), box: box(r)});
     },
+    here(x, y, most) {                             // the beginning of the text under a point, for a bookmark
+      const c = document.caretRangeFromPoint(x, y), t = texts();
+      if (!c || c.startContainer.nodeType !== Node.TEXT_NODE) return '';
+      const from = offset(t, c.startContainer, 0) + c.startContainer.data.search(/\S|$/);
+      const text = t.all.slice(from, Math.min(from + most, offset(t, c.startContainer, 0) + c.startContainer.data.length)).trimEnd();
+      return text ? JSON.stringify({start: from, end: from + text.length, text, before: t.all.slice(Math.max(0, from - 40), from)}) : '';
+    },
+    box(i) { const f = this.ranges.find(([n]) => n === i); return f ? JSON.stringify(box(f[1])) : ''; },
+    show(i, colours, ms) { const f = this.ranges.find(([n]) => n === i); return !!f && this.mark([null, f[1]], colours, ms); },
     paint(items, colours) {
-      const t = texts(), groups = {}; this.ranges = [];
+      const t = texts(), groups = {}, words = []; let all = null; this.ranges = [];
       items.forEach((h, i) => {
-        const at = locate(t, h), r = at < 0 ? null : range(t, at, at + h.text.length);
-        if (r) { this.ranges.push([i, r]); (groups[h.color] = groups[h.color] || []).push(r); }
+        const at = locate(t, h);
+        let r = at < 0 ? null : range(t, at, at + h.text.length);
+        if (!r && t.all) {                         // the page changed: the same letters, or most of them
+          all = all || letters(t.all);
+          const f = find(all.text, letters(h.text).text);
+          r = f && range(t, all.places[f[0]], all.places[f[1] - 1] + 1);
+        }
+        if (!r) return;
+        this.ranges.push([i, r]);
+        if (h.color) (groups[h.color] = groups[h.color] || []).push(r);
+        if (h.words) words.push(r);
       });
       if (!this.sheet) {
         this.sheet = new CSSStyleSheet();
-        this.sheet.replaceSync(Object.entries(colours).map(([n, c]) => `::highlight(dx-${n}) {background-color: ${c}; color: black;}`).join('\n'));
+        this.sheet.replaceSync(Object.entries(colours).map(([n, c]) => `::highlight(dx-${n}) {background-color: ${c}; color: black;}`).join('\n')
+          + '\n::highlight(dx-words) {text-decoration: underline dotted 2px;}');
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, this.sheet];
       }
       for (const n of Object.keys(colours)) {
         if (groups[n]) CSS.highlights.set('dx-' + n, new Highlight(...groups[n])); else CSS.highlights.delete('dx-' + n);
       }
-      return this.ranges.length;
+      if (words.length) CSS.highlights.set('dx-words', new Highlight(...words)); else CSS.highlights.delete('dx-words');
+      return JSON.stringify({text: !!t.all.trim(), found: this.ranges.map(([i]) => i)});
+    },
+    click(x, y) {                                  // links and buttons keep their click
+      const e = document.elementFromPoint(x, y);
+      return !getSelection().isCollapsed || (e && e.closest('a,button,input,textarea,select,label,summary,[onclick],[role=button]')) ? -1 : this.at(x, y);
     },
     at(x, y) {
-      for (const [i, r] of this.ranges)
+      for (const [i, r] of [...this.ranges].sort((a, b) => (a[1].toString().length - b[1].toString().length)))
         for (const b of r.getClientRects()) if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) return i;
       return -1;
     }
@@ -222,6 +251,27 @@ def _make_page(view):
     return page
 
 
+def _with_notes(printed: bytes, notes: List[dict]) -> bytes:
+    document, data = QTextDocument(), QByteArray()
+    write_notes(document, notes)
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    writer = QPdfWriter(buffer)
+    writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
+    document.print_(writer)
+    buffer.close()
+    with pymupdf.open(stream=printed) as out, pymupdf.open(stream=bytes(data)) as last:
+        for n, item in enumerate(notes, 1):
+            words = " ".join(item["text"].split())
+            places = [(page, page.search_for(words)) for page in out]
+            places = [(page, found) for page, found in places if found]
+            if len(places) == 1:                                           # words that are on several pages: better no number than a wrong one
+                page, found = places[0]
+                page.insert_text(found[-1].tr + (1, 5), f"[{n}]", fontsize=7, color=(0.75, 0.22, 0.17))
+        out.insert_pdf(last)
+        return out.tobytes()
+
+
 def _plain(url: QUrl) -> str:
     """The address of the page itself: "#part" is a place in it."""
     url = QUrl(url)
@@ -234,7 +284,6 @@ def _squash(text: str) -> str:
 
 
 class WebViewer(Highlights, DocumentViewer):
-    can_note = False                     # notes on web pages: N4 of TODO.md
     left_page = Signal()                 # a link was followed (or Back): the page on screen is another one
     navigated = Signal(str)              # ... and the reader stayed on it: its address
     link_requested = Signal(str)         # a file, or a link meant for a new window
@@ -248,6 +297,8 @@ class WebViewer(Highlights, DocumentViewer):
         self._loaded = self._offline = False
         self.saving = ""                 # the address of which the window is fetching the copy
         self._wanted_section, self._wanted_passage = "", None
+        self._lost: set = set()          # ids of the highlights whose words are not on the page any more
+        self._note_box = QRect()         # where the note that is about to open is on the screen
         self._wanted_url = ""         # the page to show instead of the one that was copied
         super().__init__(parent, signals)
 
@@ -361,6 +412,7 @@ class WebViewer(Highlights, DocumentViewer):
             self._watch.start()
 
     def clear(self) -> bool:
+        self.close_note()
         for timer in (self._watch, self._stay, self._ask_state, self._ask_contents):
             timer.stop()
         if self.page is not None:
@@ -387,6 +439,8 @@ class WebViewer(Highlights, DocumentViewer):
         if redirected:                                                     # the first page only moved to another address
             return
         self._offline = False
+        self.close_note()                                                  # it belongs to the page that is left
+        self._lost = set()
         self._headings, self._text, self._highlights, self._store = [], "", [], None
         self._y, self._selected_y = 0.0, None
         self.resume_at = None
@@ -406,6 +460,7 @@ class WebViewer(Highlights, DocumentViewer):
         surface = self.web.focusProxy()                                    # the widget that gets the wheel; made with the page
         if surface is not None:
             surface.installEventFilter(self._zoom_filter)
+            surface.installEventFilter(self)                               # (a second time changes nothing)
         self.web.setZoomFactor(self.current_zoom)
         self._show_address()
         self._read_contents()
@@ -536,17 +591,124 @@ class WebViewer(Highlights, DocumentViewer):
 
     # ------------------------------------------------------------------ highlights
     def _repaint_highlights(self) -> None:
-        self._run(f"paint({json.dumps(self._highlights)}, {json.dumps(COLOURS)})")
+        # what the reader wrote is not given to the page
+        items = [{"text": h["text"], "before": h.get("before", ""), "color": h.get("color"), "words": bool(h.get("note") or h.get("bookmark"))}
+                 for h in self._highlights]
+        shown, address = list(self._highlights), self._url
+
+        def got(value):
+            answer = json.loads(value) if value else {}
+            if not answer.get("text") or address != self._url:             # nothing on the screen yet
+                return
+            lost = {h.get("id") or str(h["start"]) for i, h in enumerate(shown) if i not in answer["found"]}
+            if lost != self._lost:
+                self._lost = lost
+                self.highlights_changed.emit()
+        self._run(f"paint({json.dumps(items)}, {json.dumps(COLOURS)})", got)
+
+    def place_lost(self, item: dict) -> bool:
+        return (item.get("id") or str(item.get("start"))) in self._lost
 
     def highlight_selection(self, colour: str = "yellow") -> None:
         def got(value):
             if not value:
                 return
             new = json.loads(value)
-            keep = [h for h in self._highlights if h["end"] <= new["start"] or h["start"] >= new["end"]]     # repainting replaces
-            self._highlights = keep + [self._made({**new, "color": colour}, [h for h in self._highlights if h not in keep])]
+            del new["box"]
+            Highlights.last_colour = colour
+            self._add({**new, "color": colour})
             self._changed()
         self._run("selection()", got)
+
+    def _replaced(self, item: dict) -> list:
+        return [h for h in self._highlights if h["start"] < item["end"] and h["end"] > item["start"] and not h.get("bookmark")]
+
+    # ------------------------------------------------------------------ notes: the page is asked for the place first, and answers later
+    def _new_place(self, pos) -> None:
+        return None                                                        # (only words of the page can have a note)
+
+    def _note_surface(self):
+        return self.web
+
+    def _note_place(self, item: dict) -> QRect:
+        return self._note_box
+
+    def _set_box(self, box) -> None:
+        """From the page's own pixels, which get larger with the zoom."""
+        zoom, corner = self.web.zoomFactor(), self.web.mapTo(self, QPoint(0, 0))
+        left, top, width, height = (round(v * zoom) for v in box)
+        self._note_box = QRect(corner + QPoint(left, top), QSize(max(1, width), max(1, height)))
+
+    def _at(self, call: str, pos: QPoint, then, *more) -> None:
+        zoom = self.web.zoomFactor()
+        self._run(f"{call}({', '.join(json.dumps(v) for v in (pos.x() / zoom, pos.y() / zoom, *more))})", then)
+
+    def add_note(self, pos: Optional[QPoint] = None) -> bool:
+        if not self.page.hasSelection():
+            if pos is None:
+                pos = self.web.mapFromGlobal(QCursor.pos())
+            if not self._highlights or not self.web.rect().contains(pos):
+                return False
+            self._at("at", pos, lambda i: self.open_note(int(-1 if i is None else i)))
+            return True
+        address = self._url
+
+        def got(value):
+            if not value or address != self._url or not self._can_keep():
+                return
+            place = json.loads(value)
+            self._set_box(place.pop("box"))
+            around = next((h for h in self._highlights if h["start"] <= place["start"] and place["end"] <= h["end"] and not h.get("bookmark")), None)
+            if around is not None:                                         # the note is for that highlight, which stays as it is
+                self.open_note(self._highlights.index(around))
+            else:
+                self._begin_note(place)
+        self._run("selection()", got)
+        return True
+
+    def open_note(self, index: int) -> bool:
+        if not 0 <= index < len(self._highlights):
+            return False
+        item = self._highlights[index]
+
+        def got(value):
+            if value:
+                self._set_box(json.loads(value))
+            if item in self._highlights:
+                Highlights.open_note(self, self._highlights.index(item))
+        self._run(f"box({index})", got)
+        return True
+
+    def add_bookmark(self, pos: Optional[QPoint] = None) -> bool:
+        if not self._can_keep():
+            return False
+        address = self._url
+
+        def got(value):
+            if value and address == self._url and self._store is not None:
+                self._keep_bookmark({k: v for k, v in json.loads(value).items() if k != "box"})
+        if self.page.hasSelection():
+            self._run("selection()", got)
+        else:
+            self._at("here", pos or QPoint(self.web.width() // 2, self.web.height() // 3), got, BOOKMARK_CHARS)
+        return True
+
+    def go_to_highlight(self, item: dict) -> None:
+        if item in self._highlights:
+            colours = [f"rgba({c.red()}, {c.green()}, {c.blue()}, {c.alphaF():.2f})" for c in (cited_colour(False), cited_colour(True))]
+            self._run(f"show({self._highlights.index(item)}, {json.dumps(colours)}, {CITED_MS})")
+
+    def eventFilter(self, obj, event) -> bool:
+        if self._highlights and self.page is not None:
+            if event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+                self._at("click", event.position().toPoint(), lambda i: self._noted(i) and self.open_note(int(i)))
+            elif event.type() == QEvent.Type.ToolTip:
+                where = event.globalPos()
+                self._at("at", event.pos(), lambda i: self._noted(i) and QToolTip.showText(where, self.note_tip(self._highlights[int(i)]), self.web))
+        return super().eventFilter(obj, event)
+
+    def _noted(self, index) -> bool:
+        return index is not None and 0 <= int(index) < len(self._highlights) and bool(self._highlights[int(index)].get("note"))
 
     def _show_menu(self, global_pos: QPoint, pos: QPoint) -> None:
         def got(index):
@@ -559,4 +721,16 @@ class WebViewer(Highlights, DocumentViewer):
         return getattr(self, "_under_mouse", -1)
 
     def export_highlighted(self, path: str) -> None:
-        self.page.printToPdf(path)
+        """The page as the browser prints it, with the notes on pages of their own at the end, and their numbers where the words are."""
+        notes = [h for h in self.notes_in_order() if h.get("note")]
+
+        def got(data):
+            try:
+                if not bytes(data):
+                    raise OSError("the page could not be printed.")
+                with open(path, "wb") as f:
+                    f.write(_with_notes(bytes(data), notes) if notes else bytes(data))
+            except Exception as e:  # noqa: BLE001 - shown to the reader
+                self._tell(f"Could not save the PDF: {e}")
+        self.page.printToPdf(got)
+

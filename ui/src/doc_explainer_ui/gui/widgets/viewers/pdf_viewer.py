@@ -135,9 +135,9 @@ class PDFViewer(Highlights, DocumentViewer):
         """page index -> what is marked on it: highlights, find matches and the selected text."""
         by_page = {}
         for item in self.highlights():
-            if item.get("note"):
+            if item.get("note") or item.get("bookmark"):
                 by_page.setdefault(item["page"], [])                    # its icon is drawn, also without a colour
-            if item.get("point"):
+            if not item.get("color"):
                 continue
             for rect in item["rects"]:
                 by_page.setdefault(item["page"], []).append((fitz.Rect(rect), qcolour(item["color"])))
@@ -176,7 +176,7 @@ class PDFViewer(Highlights, DocumentViewer):
                 painter.setBrush(QColor(COLOURS.get(self._highlights[at].get("color"), COLOURS["yellow"])))
                 painter.setPen(QPen(QColor("#5a6b8c"), 1))
                 painter.drawRoundedRect(box, 3, 3)
-                painter.drawPixmap(box.adjusted(2, 2, -2, -2), pixmap("note", 48, "#333333"), QRectF(0, 0, 48, 48))
+                painter.drawPixmap(box.adjusted(2, 2, -2, -2), pixmap("note" if self._highlights[at].get("note") else "bookmark", 48, "#333333"), QRectF(0, 0, 48, 48))
             painter.end()
         self._label(i).setPixmap(pix)
 
@@ -184,7 +184,7 @@ class PDFViewer(Highlights, DocumentViewer):
         """[(index of the highlight, where its icon is on the drawn page)]: at the right end of its first line."""
         icons, sheet, side = [], self._size(page), self.NOTE_ICON
         for at, item in enumerate(self.highlights()):
-            if item["page"] != page or not item.get("note"):
+            if item["page"] != page or not (item.get("note") or item.get("bookmark")):
                 continue
             x0, y0, x1, _ = item["rects"][0]
             x, y = (x0 * self.zoom, y0 * self.zoom) if item.get("point") else (x1 * self.zoom + 2, y0 * self.zoom)
@@ -448,7 +448,7 @@ class PDFViewer(Highlights, DocumentViewer):
 
     def _replaced(self, item: dict) -> list:
         """Only one of exactly the same words. Others lie on top of each other."""
-        return [h for h in self.highlights() if h["page"] == item["page"] and h["rects"] == item["rects"]]
+        return [h for h in self.highlights() if h["page"] == item["page"] and h["rects"] == item["rects"] and not h.get("bookmark")]
 
     def _note_surface(self):
         return self.scroll_area.viewport()
@@ -545,10 +545,8 @@ class PDFViewer(Highlights, DocumentViewer):
         if not 0 <= page < self._shown_pages():
             return -1
         at = self._to_page(page, pos)
-        for i, item in reversed(list(enumerate(self.highlights()))):
-            if item["page"] == page and any(fitz.Rect(r).contains(at) for r in item["rects"]):
-                return i
-        return -1
+        return self._first([(i, item) for i, item in reversed(list(enumerate(self.highlights())))
+                            if item["page"] == page and any(fitz.Rect(r).contains(at) for r in item["rects"])])
 
     def _order(self, item: dict) -> tuple:
         """By words, so that a column is read to its end before the next one."""
@@ -602,8 +600,8 @@ class PDFViewer(Highlights, DocumentViewer):
         with fitz.open(self.current_path) as copy:
             for item in self.highlights():
                 page = copy[item["page"]]
-                if item.get("point"):                    # a note on no words
-                    page.add_text_annot(fitz.Point(item["rects"][0][:2]) * page.derotation_matrix, item.get("note", ""))
+                if not item.get("color"):                # a note on no words, or a bookmark
+                    page.add_text_annot(fitz.Point(item["rects"][0][:2]) * page.derotation_matrix, item.get("note") or "Bookmark")
                     continue
                 # (rects are in the page as displayed; annotations are stored in its unrotated coordinates)
                 annot = page.add_highlight_annot([fitz.Rect(r) * page.derotation_matrix for r in item["rects"]])

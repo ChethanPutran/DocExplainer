@@ -120,7 +120,7 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [x] **N1** Highlights that cannot lose a note (ISS-0062): `note` field, safe saving, highlighting over, clearing. Done when: no action drops a text without asking or undo.
 - [ ] **N2** Writing, showing and opening notes in the PDF and text viewers. Built 2026-12-26 and tested without a screen. Done when: tried in the running app; a click beside the icon still selects text (tested).
 - [x] **N3** The list in the left panel, Markdown export, comments in the saved PDF. Done when: another PDF program shows the notes (read with `mutool`); the original is unchanged.
-- [ ] **N4** Web pages, and bookmarks as notes. Done when: a note on a page that changed is still in the list.
+- [x] **N4** Web pages, and bookmarks as notes. Done when: a note on a page that changed is still in the list.
 
 ### Search everything ([D17](docs/design/d17-search-everything.md))
 - [ ] **S1** `core/search` with FTS5, fed and cleared with documents, notes and messages; API and SDK. Done when: nothing of a deleted document is left; users isolated.

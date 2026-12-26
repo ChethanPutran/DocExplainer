@@ -103,7 +103,7 @@ class NotesList(QWidget):
         self.list.clear()
         for item in items:
             line = QListWidgetItem(self._describe(item))
-            line.setIcon(swatch(item["color"]) if item.get("color") else icon("note"))
+            line.setIcon(swatch(item["color"]) if item.get("color") else icon("bookmark" if item.get("bookmark") else "note"))
             line.setData(_ITEM, item)
             if item.get("note"):
                 line.setToolTip(self.viewer.note_tip(item))
@@ -121,7 +121,8 @@ class NotesList(QWidget):
             w.setEnabled(bool(items))
 
     def _describe(self, item: dict) -> str:
-        head = " \u00b7 ".join(x for x in (f"Page {item['page'] + 1}" if "page" in item else "", when(item)) if x)
+        head = " \u00b7 ".join(x for x in ("Bookmark" if item.get("bookmark") else "", f"Page {item['page'] + 1}" if "page" in item else "", when(item),
+                                           "place not found" if self.viewer.place_lost(item) else "") if x)
         words = _short(marked(item), MARKED_CHARS)
         return "\n".join(x for x in (head, f"\u201c{words}\u201d" if words else "", _short(item.get("note", "").strip(), NOTE_CHARS)) if x)
 
@@ -141,7 +142,8 @@ class NotesList(QWidget):
         menu.addAction("Ask about this note" if item.get("note") else "Ask about this passage", lambda: self.asked.emit(item)).setEnabled(
             bool(self.viewer.doc_id))
         menu.addSeparator()
-        menu.addAction("Delete this note" if item.get("note") else "Remove this highlight", lambda: self.viewer.remove_highlight(self._index(item)))
+        menu.addAction("Delete this note" if item.get("note") else "Remove this bookmark" if item.get("bookmark")
+                       else "Remove this highlight", lambda: self.viewer.remove_highlight(self._index(item)))
         return menu
 
     def _index(self, item: dict) -> int:

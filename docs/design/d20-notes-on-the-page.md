@@ -4,7 +4,7 @@ Purpose: write a note at a place in a document, see that it is there, and find i
 
 Status: approved by the owner 2026-12-26, with the proposals in section 9. Built: N1 (section 3), and N2 (section 4, for PDFs and texts; `viewers/note_window.py`),
 which was not tried in the running app yet. N3: the list (section 5), exports (section 6), "Ask about this note" (section 7).
-Not built: web pages and bookmarks (N4), and with them "place not found".
+N4: web pages and bookmarks (section 9). Left: trying all of it by hand (last line of section 8).
 
 ## 1. What exists, what is missing
 | Today | Limit |

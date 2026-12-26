@@ -210,15 +210,14 @@ def test_long_pages_are_trimmed_before_they_are_sent(qapp, tmp_path):
     assert len(got[0][1]) == v.MAX_CONTEXT_CHARS
 
 
-def test_menu_saves_the_selection_to_notes_bookmarks_and_highlights(qapp, tmp_path):
+def test_menu_saves_the_selection_to_the_conversation_and_highlights(qapp, tmp_path):
     sig, notes = UISignals(), []
     sig.note_requested.connect(lambda d, t: notes.append((d, t)))
     v = text_viewer(tmp_path, sig, doc_id="d1")
     select_all(v)
     menu = v._build_menu(QPoint(5, 5))
     next(a for a in menu.actions() if a.text().startswith("Save this")).trigger()
-    next(a for a in menu.actions() if a.text().startswith("Bookmark")).trigger()
-    assert notes[0][0] == "d1" and "page 1" in notes[0][1] and notes[1][1].startswith("Bookmark")
+    assert notes[0][0] == "d1" and "page 1" in notes[0][1]
     next(a for a in menu.actions() if a.text().startswith("Highlight")).trigger()
     assert len(v.text_edit.extraSelections()) == 1
     v.clear_highlights()
