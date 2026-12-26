@@ -146,6 +146,22 @@ def test_rest_and_rpc_see_exactly_the_same_system(tmp_path, book):
     assert a == b
 
 
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_the_text_of_a_section_comes_with_its_subsections(tmp_path, book, protocol):
+    app = make_app(tmp_path)
+    c = sync_client(app, protocol, user_id="alice")
+    d = c.register_document(book, poll_interval=0.02).doc_id
+    s = c.get_structure(d)
+    calvin = c.get_section_text(d, ordinal(s, "Calvin cycle"))
+    assert calvin.title == "Calvin cycle" and calvin.text.startswith("The Calvin cycle uses ATP") and "respiration" not in calvin.text
+    whole = c.get_section_text(d, ordinal(s, "Photosynthesis"))
+    assert whole.text.startswith("Photosynthesis converts light") and calvin.text in whole.text
+    with pytest.raises(sdk.InvalidRequestError):
+        c.get_section_text(d, calvin.ordinal + 1)                                           # a paragraph, not a section
+    with pytest.raises(sdk.NotFoundError):
+        sync_client(app, protocol, user_id="bob").get_section_text(d, calvin.ordinal)
+
+
 # ----------------------------------------------------------------------------- background jobs, progress
 @pytest.mark.parametrize("protocol", PROTOCOLS)
 def test_registration_progress_is_visible_from_the_sdk(tmp_path, book, protocol):

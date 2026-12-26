@@ -365,6 +365,10 @@ class DocExplainerClient(_Base):
     def get_section_knowledge(self, doc_id: str, section_id: int) -> m.SectionKnowledge:
         return m.SectionKnowledge.model_validate(self._call("section_knowledge", doc_id=doc_id, section_id=section_id))
 
+    def get_section_text(self, doc_id: str, section_id: int) -> m.SectionText:
+        """The text of a section and its subsections."""
+        return m.SectionText.model_validate(self._call("section_text", doc_id=doc_id, section_id=section_id))
+
     def get_llm(self) -> m.LlmInfo:
         """The server's language model and the providers it can use."""
         return m.LlmInfo.model_validate(self._call("get_llm"))
@@ -789,6 +793,10 @@ class AsyncDocExplainerClient(_Base):
 
     async def get_section_knowledge(self, doc_id: str, section_id: int) -> m.SectionKnowledge:
         return m.SectionKnowledge.model_validate(await self._call("section_knowledge", doc_id=doc_id, section_id=section_id))
+
+    async def get_section_text(self, doc_id: str, section_id: int) -> m.SectionText:
+        """The text of a section and its subsections."""
+        return m.SectionText.model_validate(await self._call("section_text", doc_id=doc_id, section_id=section_id))
 
     async def get_llm(self) -> m.LlmInfo:
         """The server's language model and the providers it can use."""

@@ -10,7 +10,7 @@ from doc_explainer.core.usage import charged_to
 from .errors import ServiceError
 from .schemas import (Ack, AnswerOut, BeliefOut, ConceptOut, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, FeedbackBody,
                       GrowthOut, GrowthPointOut, HistoryOut, HistoryPointOut, KnowledgeOut, ReviewItemOut, ReviewOut, LearnerOut, QuizOut, QuizQuestionOut, RelationOut, SectionDependencyOut,
-                      SectionKnowledgeOut, SectionOut, StructureOut)
+                      SectionKnowledgeOut, SectionOut, SectionTextOut, StructureOut)
 
 MAX_LEARNER_CONCEPTS = 60
 REVIEW_THRESHOLD = 0.6          # retention below this: due for review
@@ -65,6 +65,16 @@ class LearningApi:
             introduces=[_concept_out(c, s) for c in k.introduces], uses_earlier=[_concept_out(c, s) for c in k.uses_earlier],
             depends_on=[SectionDependencyOut(section_id=d.section_id, title=d.title, concepts=[names.get(i, i) for i in d.concept_ids], weight=d.weight)
                         for d in deps])
+
+    def section_text(self, user_id: str, doc_id: str, section_ordinal: int) -> SectionTextOut:
+        """What the section says, with its subsections. The whole document is stored, so pages not processed yet have text too."""
+        self._owned(user_id, doc_id)
+        s = self._sys.structure(doc_id)
+        section = s.section_by_ordinal(section_ordinal)
+        if section is None:
+            raise ServiceError("invalid_params", f"{section_ordinal} is not the position of a section.")
+        return SectionTextOut(ordinal=section.ordinal, title=section.title, page_start=section.page_start, page_end=section.page_end,
+                              text=s.text_of(section.id, include_subsections=True))
 
     def growth(self, user_id: str, doc_id: str) -> GrowthOut:
         self._owned(user_id, doc_id)

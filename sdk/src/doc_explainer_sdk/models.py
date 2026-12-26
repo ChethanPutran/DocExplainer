@@ -272,6 +272,15 @@ class SectionDependency(_Model):
     weight: int
 
 
+class SectionText(_Model):
+    """What a section says, with its subsections."""
+    ordinal: int
+    title: str
+    page_start: int
+    page_end: int
+    text: str
+
+
 class SectionKnowledge(_Model):
     section_id: str
     title: str

@@ -573,6 +573,14 @@ class SectionDependencyOut(_Response):
     weight: int
 
 
+class SectionTextOut(_Response):
+    ordinal: int                # the section_id it was asked for with
+    title: str
+    page_start: int
+    page_end: int
+    text: str                   # with its subsections, in reading order
+
+
 class SectionKnowledgeOut(_Response):
     section_id: str
     title: str

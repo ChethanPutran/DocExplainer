@@ -15,7 +15,7 @@ from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, Usage
     Ack, ChatBody, ChatResult, ExportOut, HistoryOut, ReviewOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
     AnswerBody, AnswerOut, AskBody, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentInfo, DocumentList,
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, LearnerOut, ProgressBody,
-    QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, StructureOut, SummarizeBody,
+    QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, SectionTextOut, StructureOut, SummarizeBody,
 )
 from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, PaperBody, PaperChanges,
                       PaperDetail, PaperGraph, PaperList, PaperOut, QueueBody, QueueOut, ReadingTimeBody, ResearchProgress, Status)
@@ -264,6 +264,12 @@ def build_rest_router() -> APIRouter:
     def section_knowledge(doc_id: str, section_id: int, user: str = Depends(current_user),
                           svc: DocumentApiService = Depends(get_service)):
         return svc.learning.section_knowledge(user, doc_id, section_id)
+
+    @router.get("/documents/{doc_id}/sections/{section_id}/text", response_model=SectionTextOut, tags=["documents"],
+                summary="The text of a section and its subsections")
+    def section_text(doc_id: str, section_id: int, user: str = Depends(current_user),
+                     svc: DocumentApiService = Depends(get_service)):
+        return svc.learning.section_text(user, doc_id, section_id)
 
     @router.get("/documents/{doc_id}/growth", response_model=GrowthOut, tags=["knowledge"])
     def growth(doc_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
