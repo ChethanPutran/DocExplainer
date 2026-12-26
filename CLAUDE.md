@@ -189,9 +189,24 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 - Splash (`widgets/common/splash.py`) is drawn in code, one branch for each start-up step; the app icon is `assets/icons/app_icon.svg`.
 - No emojis in the UI: use `gui/styles/icons.py` (`icon(name)`, small inline SVGs; add a shape there for a new one).
 
+## From a paper to a model in Modelwright (D09, added 2026-12-26)
+- `core/lab`: `spec.py` reads the paper (up to its references) into a spec; every fact has a `source` whose quote is looked for in the paper
+  (letters and digits only); not found = `stated: false`. What the reader changes (`update_spec`) is `by_reader`, never stated. `draft.py`
+  writes MGIR graphs from the spec with Modelwright's catalog in the prompt, validates through Modelwright and repairs (`lab.repair_rounds`);
+  nodes get `x-source`, the package `x-paper`. A graph still invalid is saved with `problems`. Variants change a baseline graph by an idea.
+- `orchestrator/modelwright.py` (`HttpModelStudio`): Modelwright's REST API at `modelwright.url` (default port 8100: start Modelwright with
+  `MW_PORT=8100`). Non-local addresses are refused unless `modelwright.allow_remote`. Missing routes become `lab_unsupported`.
+- Experiments go to Modelwright's `POST /experiments` (its F2, not built yet). Tests: `tests/test_lab.py` (scripted model, fake Modelwright).
+- Modelwright sign-in: the server sends `Authorization: Bearer $MODELWRIGHT_TOKEN` (variable named by `modelwright.token_env`, kept in `.env`)
+  and `X-Project-Id: modelwright.project`. `lab_status` asks `GET /auth/capabilities` and says whether the token is missing, refused or
+  too weak (building needs `write`, experiments `run`: role developer). One token serves every reader of this server.
+- App: sidebar tab "Paper to model" (`widgets/sidebar/lab_panel.py`, calls in `WindowManager._lab_call`, which reloads spec, models and
+  comparisons after each change). Modelwright's status is asked once per run and on Refresh. Page links go through `_show_citation`.
+  Defaults for comparisons: `lab:` in `ui_config.yaml`.
+
 ## Where things are stored
 - Server data: `~/.doc_explainer/server/` — `uploads/`, `documents.json`, `jobs.json`, and `system/` with `structure.db`,
-  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`, `usage.db`. (`server/memory` is a leftover.)
+  `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`, `usage.db`, `lab.db`. (`server/memory` is a leftover.)
 - Logs: `~/.doc_explainer/logs/` — `app.log`, and `http_logs.log` (server requests: method, path, status, ms, bytes; no bodies, headers
   or queries). The UI writes its own `http_logs.log` (requests it sends) in the same folder.
 - Config: `~/.doc_explainer/config/`. UI extras: `recent.json`, `cache/`.

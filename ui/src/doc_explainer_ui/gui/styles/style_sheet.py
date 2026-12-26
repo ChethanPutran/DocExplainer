@@ -70,6 +70,7 @@ class StyleSheet:
 
         /* The conversation and the notes */
         QLabel[muted="true"] {{ color: {t.text_secondary}; }}
+        QLabel#panelError {{ color: {t.error}; }}
         MessageBubble {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 8px; }}
         MessageBubble[speaker="user"] {{ background: {t.accent_soft}; border-color: transparent; }}
         QPushButton#followUp {{ background: {t.background_primary}; color: {t.text_primary}; border: 1px solid {t.border_color};

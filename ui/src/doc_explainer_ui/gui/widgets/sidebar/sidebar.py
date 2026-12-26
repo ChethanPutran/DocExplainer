@@ -4,6 +4,7 @@ from PySide6.QtWidgets import QLabel, QPushButton, QTabWidget, QVBoxLayout
 from ..base.base_widget import BaseWidget
 from .chat_panel import LEVEL_NAMES, ChatPanel
 from .feedback_bar import FeedbackBar
+from .lab_panel import LabPanel
 from .learn_panel import LearnPanel
 from .recommendations_panel import RecommendationsPanel
 
@@ -29,10 +30,12 @@ class Sidebar(BaseWidget):
         self.chat_panel = ChatPanel(speaker=self._speaker)
         self.recommendations_panel = RecommendationsPanel()
         self.learn_panel = LearnPanel()
+        self.lab_panel = LabPanel()
         self.feedback_bar = FeedbackBar()
         self.tab_widget.addTab(self.chat_panel, "Explanation")
         self.tab_widget.addTab(self.recommendations_panel, "Resources")
         self.tab_widget.addTab(self.learn_panel, "Learn && Quiz")
+        self.tab_widget.addTab(self.lab_panel, "Paper to model")
         layout.addWidget(self.tab_widget)
         layout.addWidget(self.feedback_bar)
 
@@ -87,6 +90,9 @@ class Sidebar(BaseWidget):
         self.feedback_bar.show_result(message, again=verdict != "just_right", check=bool(self._concept_ids))
         self.feedback_given.emit(verdict, list(self._concept_ids))
 
+    def show_lab_tab(self):
+        self.tab_widget.setCurrentWidget(self.lab_panel)
+
     def show_learn_tab(self):
         self.tab_widget.setCurrentWidget(self.learn_panel)
 
@@ -113,5 +119,6 @@ class Sidebar(BaseWidget):
         self.chat_panel.clear()
         self.recommendations_panel.clear()
         self.learn_panel.clear()
+        self.lab_panel.clear()
         self._concept_ids = []
         self.feedback_bar.reset(False)

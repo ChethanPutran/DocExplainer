@@ -13,7 +13,8 @@ from ..widgets.voice.piper_engine import engine_factory
 from ..widgets import BaseDocumentViewer, Sidebar, SentenceSpeaker, VoiceInput, MainToolbar
 from ..models.signals import UISignals
 from doc_explainer_ui.config import UIConfig
-from PySide6.QtGui import QCursor, QIcon
+from PySide6.QtGui import QCursor, QDesktopServices, QIcon
+from PySide6.QtCore import QUrl
 from .mode_dialog import ask_mode
 from ..managers.viewer_lifecycle import ViewerLifecycle
 from ..styles.icons import ALERT, COLOUR, icon
@@ -251,6 +252,18 @@ class MainWindow(QMainWindow):
         recs.section_requested.connect(lambda sid: self._with_doc(self.window_manager.go_to_section, sid))
         recs.concept_requested.connect(lambda name: self._ask_from_input(f"Explain {name}"))
         self.sidebar.feedback_given.connect(lambda verdict, ids: self._with_doc(self.window_manager.send_feedback, verdict, ids))
+        lab = self.sidebar.lab_panel
+        lab.refresh_requested.connect(lambda: self._with_doc(wm.refresh_lab, True))
+        lab.read_requested.connect(lambda: self._with_doc(wm.read_paper))
+        lab.spec_saved.connect(lambda spec: self._with_doc(wm.save_spec, spec))
+        lab.build_requested.connect(lambda role, idea, based_on: self._with_doc(wm.build_lab_model, role, idea, based_on))
+        lab.remove_requested.connect(lambda model_id: self._with_doc(wm.remove_lab_model, model_id))
+        lab.experiment_requested.connect(lambda body: self._with_doc(wm.start_lab_experiment, body))
+        lab.experiment_opened.connect(lambda exp_id: self._with_doc(wm.open_lab_experiment, exp_id))
+        lab.studio_requested.connect(lambda url: QDesktopServices.openUrl(QUrl(url)))
+        lab.source_requested.connect(self._show_citation)
+        self.sidebar.tab_widget.currentChanged.connect(lambda _i: self.sidebar.tab_widget.currentWidget() is lab
+                                                       and self._current_doc_id() and wm.refresh_lab(self._current_doc_id()))
         self.sidebar.again_requested.connect(self._ask_again)
         self.sidebar.check_requested.connect(self._check_knowledge)
         self.tabs.currentChanged.connect(self._on_tab_changed)

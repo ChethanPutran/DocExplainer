@@ -81,6 +81,12 @@ server:
 knowledge:
   build_graph: always          # always | ask (asked for each new file) | never. A file can also be built later from the Library.
 
+# From a paper to a model in Modelwright (the AI tutor's "Paper to model" tab)
+lab:
+  seeds: 3                     # runs of each model in a comparison, each with its own seed (more = surer, slower)
+  data_seed: 0                 # the one seed of the validation split, the same for every model
+  metric: accuracy             # what a comparison reports first, unless the paper names another
+
 startup:
   open_last_docs: true         # open the documents that were open when the app was closed, where you were in them
   check_updates: true
