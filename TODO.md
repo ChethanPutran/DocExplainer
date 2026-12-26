@@ -43,7 +43,7 @@ T4 to T6 have **low priority** (owner, 2026-12-26): adding prerequisites by hand
   is saved without a click; existing collections keep their papers and order.
 
 ### Phase 4: graph, progress, roadmap
-- [ ] **T11** Graph tab with editing (R5, R6). Designed as the "Read first" view of the map in [D21](docs/design/d21-place-papers.md) (J4). The server, API and SDK already give the graph; only the tab is missing. Done when: states visible without relying on colour; cycle attempt explained.
+- [x] **T11** Graph tab with editing (R5, R6). Designed as the "Read first" view of the map in [D21](docs/design/d21-place-papers.md) (J4). Done when: states visible without relying on colour; cycle attempt explained.
 - [x] **T12** Progress tab (R11). Done when: matches backend figures.
 - **T13** Collection roadmap (R14). **Dropped** by the owner 2026-12-26: the recommended order with its warnings (T15) is enough. Not built.
 - [ ] **T14** CLAUDE.md, ARCHITECTURE.md, full test run (R15). Done when: all three suites pass.
@@ -118,8 +118,8 @@ B1 can be built at any time; D14 and D15 do not depend on the others; D16 needs 
 Approved by the owner 2026-12-27, with the proposals of the design.
 - [x] **J1** Areas, placements and relations: store, API and SDK, without a model. Done when: relations change neither readiness nor order; deletions do what D21 says.
 - [x] **J2** Reading a paper for its placement (after C3 was tried; seven real papers 2026-12-27). Done when: the guess is never in the request; invented works and quotes are caught.
-- [ ] **J3** Form with guess, comparison and saving. Done when: tried in the running app on 5 real papers with a live model and the owner's permission.
-- [ ] **J4** Map with both views, which also finishes T11. Done when: states are visible without colour; 200 papers stay usable; tried in the running app.
+- [x] **J3** Form with guess, comparison and saving. Done when: tried in the running app on 5 real papers with a live model and the owner's permission.
+- [x] **J4** Map with both views, which also finishes T11. Done when: states are visible without colour; 200 papers stay usable; tried in the running app.
 
 ### The bell ([D22](docs/design/d22-news.md)) and the quick pass ([D23](docs/design/d23-quick-pass.md))
 - [ ] **W1** `core/news`: periods, growth, choice, summary; API and SDK. Done when: invented papers and numbers are caught; a period gets one issue.

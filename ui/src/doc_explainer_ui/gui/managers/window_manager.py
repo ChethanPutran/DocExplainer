@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from doc_explainer_sdk import DocExplainerClient, DocExplainerError, JobCancelledError, JobTimeoutError
 
 from .comparisons import PaperComparisons
+from .placements import PaperPlacement
 from .library_chat import LibraryChat
 from .review_drafts import ReviewDrafts
 from ..windows.main_window import MainWindow
@@ -56,6 +57,7 @@ class WindowManager:
     search_window: Optional[SearchWindow] = None
     library_chat: Optional[LibraryChat] = None              # made when it is first asked for
     comparisons: Optional[PaperComparisons] = None          # the same
+    placements: Optional[PaperPlacement] = None             # the same
     review_drafts: Optional[ReviewDrafts] = None            # the same
     _highlight_search: Optional[HighlightSearch] = None
     _going_to: tuple = ()                      # (document, conversation, message or note) a search leads to, until it is on screen
@@ -580,6 +582,8 @@ class WindowManager:
             w.ask_requested.connect(lambda i, name: self.show_library_chat(i, name=name))
             w.compare_requested.connect(self.show_comparisons)
             w.review_requested.connect(self.show_review_drafts)
+            w.place_requested.connect(self.place_paper)
+            w.areas_requested.connect(lambda: self._placing().edit_areas())
             w.import_requested.connect(self.import_references)
             w.export_requested.connect(self.export_references)
             w.collection_saved.connect(lambda i, f: self._research("Saving the collection", lambda: c.update_collection(i, **f) if i else c.add_collection(**f)))
@@ -589,10 +593,18 @@ class WindowManager:
         self.research_window.raise_()
         self.refresh_research()
 
+    def _placing(self) -> PaperPlacement:
+        if self.placements is None:
+            self.placements = PaperPlacement(self)
+        return self.placements
+
+    def place_paper(self, paper: dict) -> None:
+        self._placing().show(paper)
+
     def refresh_research(self) -> None:
         self._research("Loading your research", lambda: None)
 
-    def _research(self, label: str, call, then=None) -> None:
+    def _research(self, label: str, call, then=None, if_failed=None) -> None:
         """Run one change, then show everything afresh: a change to one paper can alter many others. Also after a failure: part of
         the change may have been made."""
         def work(emit, cancel):
@@ -604,13 +616,16 @@ class WindowManager:
             graph = self.client.paper_graph()
             shown = ([p.model_dump(mode="json") for p in graph.papers], [d.model_dump(mode="json") for d in graph.dependencies],
                      [q.model_dump(mode="json") for q in self.client.reading_queue()],
-                     [c.model_dump(mode="json") for c in self.client.list_collections(clock.zone_name())], self.client.research_progress(clock.zone_name()).model_dump(mode="json"))
+                     [c.model_dump(mode="json") for c in self.client.list_collections(clock.zone_name())], self.client.research_progress(clock.zone_name()).model_dump(mode="json"),
+                     [r.model_dump(mode="json") for r in graph.relations], [a.model_dump(mode="json") for a in self.client.research_areas()])
             return result, problem, shown
 
         def failed(e):
             self._notify_error(label, e)
             if self.research_window is not None:
                 self.research_window.set_error(f"{label} failed: {getattr(e, 'message', None) or e}")
+            if if_failed:
+                if_failed(e)
 
         def done(outcome):
             result, problem, shown = outcome

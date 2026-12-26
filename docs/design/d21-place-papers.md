@@ -2,7 +2,8 @@
 
 Purpose: know within minutes where a new paper belongs, what in it is new and which earlier paper it changes; see all placed papers on one map.
 
-Status: approved by the owner 2026-12-27 with the proposals of section 9. Built: J1 and J2 (service, API, SDK), tried with seven real papers. J3 and J4 (app) are next.
+Status: approved by the owner 2026-12-27 with the proposals of section 9. Built: J1 and J2 (service, API, SDK), tried with seven real papers. J3 and J4 (app), tried in the app off screen on 2026-12-27: five of these papers went from a
+guess to the map, with one request each.
 
 ## 1. What exists, what is missing
 | Today | Limit |

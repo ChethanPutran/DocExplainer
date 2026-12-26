@@ -5,6 +5,7 @@ A pure view: ``set_data`` takes plain dicts, signals say what the reader wants; 
 from __future__ import annotations
 
 import datetime as dt
+import html
 import os
 import re
 from typing import Dict, Iterable, List, Optional, Sequence
@@ -13,20 +14,27 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QProgressBar,
-                               QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QToolButton,
+                               QPushButton, QScrollArea, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QToolButton,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..styles.icons import ALERT, icon
 from ..utils import clock
+from ..utils.map_layout import by_change, by_prerequisites
 from ..utils.paper_link import doi_link, doi_of
 from ..utils.paper_suggestions import FOLLOW_UPS, PREREQUISITES, known_as
 from ..widgets.common.bar_chart import BarChart
+from ..widgets.common.paper_map import PaperMap
 
 COLUMNS = ("Paper", "State", "Time left", "Priority", "Due")
 COMPLETED = ("read", "understood", "reproduced")
+MAP = 3                             # its tab
+UNPLACED = "unplaced"
 STATUS_TEXT = {"not_started": "Not started", "queued": "In the queue", "in_progress": "Reading", "paused": "Paused", "skimmed": "Skimmed",
                "read": "Read", "understood": "Understood", "reproduced": "Reproduced", "skipped": "Skipped"}
 DEPTH_TEXT = {"quick": "Quick look", "normal": "Normal", "deep": "In depth"}
+CONTRIBUTIONS = {"new_architecture": "A new architecture", "modified_architecture": "A change to an existing architecture", "objective": "A new training objective",
+                 "optimisation": "A new optimisation or training method", "combination": "A new combination of known techniques", "engineering": "An engineering improvement",
+                 "benchmark": "A benchmark, dataset or evaluation method", "theory": "Theory or analysis", "survey": "A survey"}
 PRIORITY_TEXT = {"high": "High", "normal": "Normal", "low": "Low"}
 _ARXIV = re.compile(r"(\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?/\d{7})(?:v\d+)?", re.I)
 
@@ -589,6 +597,8 @@ class ResearchWindow(QDialog):
     ask_requested = Signal(str, str)                # a collection: id, name
     compare_requested = Signal(dict)                # a collection
     review_requested = Signal(dict)                 # the same: write a literature review
+    place_requested = Signal(dict)                  # a paper: where it belongs
+    areas_requested = Signal()                      # change how the field is divided
     collection_papers_changed = Signal(str, list)
     import_requested = Signal(str)                  # a BibTeX file
     export_requested = Signal(str, str)             # collection id ("" = all), the file
@@ -604,6 +614,8 @@ class ResearchWindow(QDialog):
         self.queue: List[dict] = []
         self.collections: List[dict] = []
         self.dependencies: List[dict] = []
+        self.relations: List[dict] = []
+        self.areas: List[dict] = []
         self._unlocked: List[dict] = []
         self.paper_form: Optional[PaperDialog] = None           # while it is open
         self._fits: List[dict] = []                             # collections offered for papers just added
@@ -620,6 +632,7 @@ class ResearchWindow(QDialog):
         self.tabs.addTab(self._queue_tab(), "Reading queue")
         self.tabs.addTab(self._papers_tab(), "All papers")
         self.tabs.addTab(self._collections_tab(), "Collections")
+        self.tabs.addTab(self._map_tab(), "Map")
         self.tabs.addTab(self._progress_tab(), "Progress")
 
         add_menu = QMenu(self)
@@ -688,11 +701,15 @@ class ResearchWindow(QDialog):
         """The paper selected in the list in front."""
         lists = (self.queue_table, self.papers_table, self.collection_table)
         front = self.tabs.currentIndex()
+        if front == MAP:
+            return self.papers.get(self.map.selected_id())
         return self.papers.get(lists[front].selected_id() or "") if front < len(lists) else None
 
     def _paper_buttons(self, table: PaperTable) -> List[QPushButton]:
         """The actions every list of papers has."""
         open_, done, edit = QPushButton("Open"), _flat("Mark as read", sign="check"), _flat("Edit...", sign="edit")
+        place = _flat("Place...", "Where it belongs, what is new in it and which earlier papers it changes", "outline")
+        place.clicked.connect(lambda: self._with(table, self.place_requested.emit))
         open_.clicked.connect(lambda: self._with(table, self.open_requested.emit))
         done.clicked.connect(lambda: self._with(table, lambda p: self.status_requested.emit(p["id"], "read")))
         edit.clicked.connect(lambda: self._with(table, self._edit_paper))
@@ -700,7 +717,7 @@ class ResearchWindow(QDialog):
         table.itemSelectionChanged.connect(self._update_buttons)
         table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         table.customContextMenuRequested.connect(lambda at: self._menu(table, at))
-        return [open_, done, edit]
+        return [open_, done, edit, place]
 
     def _with(self, table: PaperTable, action) -> None:
         paper = self.papers.get(table.selected_id() or "")
@@ -714,6 +731,7 @@ class ResearchWindow(QDialog):
         menu = QMenu(self)
         menu.addAction("Open").triggered.connect(lambda: self.open_requested.emit(paper))
         menu.addAction("Edit...").triggered.connect(lambda: self._edit_paper(paper))
+        menu.addAction("Place this paper...").triggered.connect(lambda: self.place_requested.emit(paper))
         states = menu.addMenu("Set status")
         for status, text in STATUS_TEXT.items():
             action = states.addAction(text)
@@ -755,7 +773,7 @@ class ResearchWindow(QDialog):
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._fill_papers)
         self.show_only = _combo({"": "All papers", "ready": "Ready to read", "blocked": "Something to read first", "in_progress": "Being read",
-                                 "completed": "Finished"}, "")
+                                 "completed": "Finished", UNPLACED: "Not placed yet"}, "")
         self.show_only.currentIndexChanged.connect(self._fill_papers)
         self.papers_table = PaperTable()
         self.papers_buttons = self._paper_buttons(self.papers_table)
@@ -808,6 +826,48 @@ class ResearchWindow(QDialog):
         split.setChildrenCollapsible(False)
         return split
 
+    def _map_tab(self) -> QWidget:
+        self.map = PaperMap()
+        self.map.selected.connect(self._show_on_map)
+        self.map.opened.connect(lambda i: self.open_requested.emit(self.papers[i]))
+        self.map_mode = _combo({"changed": "What changed", "first": "Read first"}, "changed")
+        self.map_mode.setToolTip("What changed: years from left to right, a line says what a paper did differently. Read first: prerequisites stand left")
+        self.map_topic = _combo({"": "All research"}, "")
+        for box in (self.map_mode, self.map_topic):
+            box.currentIndexChanged.connect(lambda _: self._fill_map(True))
+        self.map_summary, self.map_about = QLabel(""), QLabel("")
+        self.map_summary.setWordWrap(True)
+        self.map_about.setWordWrap(True)
+        self.map_about.setTextFormat(Qt.TextFormat.RichText)
+        self.map_about.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.map_open, self.map_place = QPushButton("Open"), _flat("Place...", "Its areas, what is new, and its lines on this map", "outline")
+        self.map_needs = _flat("Prerequisites...", "What to read before it: the lines of “Read first”", "edit")
+        chosen = lambda act: lambda: self._selected() and act(self._selected())  # noqa: E731
+        self.map_open.clicked.connect(chosen(self.open_requested.emit))
+        self.map_place.clicked.connect(chosen(self.place_requested.emit))
+        self.map_needs.clicked.connect(chosen(self._edit_paper))
+        fit, areas = _flat("Fit", "Show all of it. Ctrl and the wheel change the size, dragging moves it"), _flat("Edit areas...", "Change how you divide the field", "edit")
+        fit.clicked.connect(self.map.fit)
+        areas.clicked.connect(self.areas_requested.emit)
+        top = QHBoxLayout()
+        top.addWidget(self.map_mode)
+        top.addWidget(self.map_topic)
+        top.addWidget(self.map_summary, 1)
+        top.addWidget(fit)
+        top.addWidget(areas)
+        about = QScrollArea()
+        about.setWidgetResizable(True)
+        about.setFrameShape(QFrame.Shape.NoFrame)
+        about.setWidget(self.map_about)
+        side = _page(about, _row(self.map_open, self.map_place, None), _row(self.map_needs, None))
+        side.layout().setStretch(0, 1)
+        split = QSplitter()
+        split.addWidget(self.map)
+        split.addWidget(side)
+        split.setSizes([720, 260])
+        split.setChildrenCollapsible(False)
+        return _page(top, split)
+
     def _progress_tab(self) -> QWidget:
         self.headline = QLabel("")
         self.headline.setStyleSheet("font-size: 20pt; font-weight: 600;")
@@ -822,14 +882,17 @@ class ResearchWindow(QDialog):
         return page
 
     # ------------------------------------------------------------------ data in
-    def set_data(self, papers: List[dict], dependencies: List[dict], queue: List[dict], collections: List[dict], progress: dict) -> None:
+    def set_data(self, papers: List[dict], dependencies: List[dict], queue: List[dict], collections: List[dict], progress: dict,
+                 relations: Sequence[dict] = (), areas: Sequence[dict] = ()) -> None:
         self.papers = {p["id"]: p for p in papers}
         self.dependencies, self.queue, self.collections = dependencies, queue, collections
+        self.relations, self.areas = list(relations), list(areas)
         self._fill_topics()
         self._fill_queue()
         self._fill_papers()
         self._fill_collections()
         self._fill_progress(progress)
+        self._fill_map()
         self._show_fits()
         self.status.setText("" if papers else "Add your first paper: the document you are reading, one from the library, or a title.")
         self._update_buttons()
@@ -855,13 +918,14 @@ class ResearchWindow(QDialog):
 
     def _fill_topics(self) -> None:
         keep = self.topic.currentData()
-        self.topic.blockSignals(True)
-        self.topic.clear()
-        self.topic.addItem("All research", "")
-        for c in self.collections:
-            self.topic.addItem(c["name"], c["id"])
-        self.topic.setCurrentIndex(max(0, self.topic.findData(keep)))
-        self.topic.blockSignals(False)
+        for box, chosen in ((self.topic, keep), (self.map_topic, self.map_topic.currentData())):
+            box.blockSignals(True)
+            box.clear()
+            box.addItem("All research", "")
+            for c in self.collections:
+                box.addItem(c["name"], c["id"])
+            box.setCurrentIndex(max(0, box.findData(chosen)))
+            box.blockSignals(False)
 
     def _shown_queue(self) -> List[dict]:
         """The queue, or the part of it that belongs to the chosen collection."""
@@ -888,7 +952,7 @@ class ResearchWindow(QDialog):
     def _fill_papers(self, *_) -> None:
         words, only = self.search.text().strip().lower(), self.show_only.currentData()
         self.papers_table.fill([p for p in self.papers.values() if words in f"{p['title']} {p['authors']}".lower()
-                                and only in ("", p["readiness"])], self.papers)
+                                and (not p.get("placed") if only == UNPLACED else only in ("", p["readiness"]))], self.papers)
 
     def _fill_collections(self) -> None:
         keep = self.collection_list.currentItem()
@@ -928,6 +992,51 @@ class ResearchWindow(QDialog):
                 f"At your pace: {day(p['projected_date'])}." if p["projected_date"] else "", early_text(len(early)).strip()) if t))
         self._update_buttons()
 
+    def _fill_map(self, fit: bool = False) -> None:
+        members = next((c["paper_ids"] for c in self.collections if c["id"] == self.map_topic.currentData()), None)
+        papers = [p for p in self.papers.values() if members is None or p["id"] in members]
+        changed, inside = self.map_mode.currentData() == "changed", {p["id"] for p in papers}
+        if changed:
+            links = [r for r in self.relations if r["paper_id"] in inside and r["earlier_id"] in inside]
+            layout = by_change(papers, links, self.areas)
+            lines = [(r["earlier_id"], r["paper_id"], r["change"] or r["relation"]) for r in links]
+        else:
+            links = [d for d in self.dependencies if d["state"] == "accepted" and d["paper_id"] in inside and d["prerequisite_id"] in inside]
+            layout = by_prerequisites(papers, [(d["paper_id"], d["prerequisite_id"]) for d in links])
+            lines = [(d["prerequisite_id"], d["paper_id"], "" if d.get("strength", "required") == "required" else d["strength"]) for d in links]
+        first = not self.map.papers
+        self.map.set_map(layout, self.papers, lines, {p["id"]: state_of(p, self.papers)[0] for p in papers})
+        if (fit or first) and layout.at:
+            self.map.fit()
+        out = layout.left_out
+        self.map_summary.setText(
+            "The map is empty. Choose a paper in All papers and press “Place...”: its place appears here." if changed and not layout.at else
+            "No prerequisites yet. Add them with “Edit...” or “Suggest prerequisite papers”." if not layout.at else
+            f"{len(layout.at)} paper{'s' * (len(layout.at) != 1)}." + (f" {out} {'not placed yet' if changed else 'without a link'}." if out else ""))
+        self._show_on_map(self.map.selected_id())
+
+    def _show_on_map(self, paper_id: str) -> None:
+        paper = self.papers.get(paper_id)
+        for b in (self.map_open, self.map_place, self.map_needs):
+            b.setEnabled(paper is not None)
+        if paper is None:
+            self.map_about.setText("Click a paper to see its links.")
+        else:
+            names_ = {a["id"]: a["name"] for a in self.areas}
+            title = lambda i: html.escape(self.papers[i]["title"]) if i in self.papers else "?"  # noqa: E731
+            parts = [f"<b>{html.escape(paper['title'])}</b>", state_of(paper, self.papers)[0],
+                     ", ".join(html.escape(names_[a]) for a in paper.get("areas", ()) if a in names_) or "No area yet", CONTRIBUTIONS.get(paper.get("contribution", ""), "")]
+            changed = self.map_mode.currentData() == "changed"
+            accepted = [{**d, "change": ""} for d in self.dependencies if d["state"] == "accepted"]
+            for heading, mine, other in ((("It changed", "paper_id", "earlier_id"), ("Changed by", "earlier_id", "paper_id")) if changed else
+                                         (("Read before it", "paper_id", "prerequisite_id"), ("Needed for", "prerequisite_id", "paper_id"))):
+                links = [r for r in (self.relations if changed else accepted) if r[mine] == paper_id]
+                if links:
+                    parts.append(f"<p><b>{heading}</b></p><ul style='margin-left: 0; -qt-list-indent: 1'>" + "".join(
+                        f"<li>{title(r[other])}{': ' + html.escape(r['change']) if r['change'] else ''}</li>" for r in links) + "</ul>")
+            self.map_about.setText("".join(p if p.endswith("</ul>") else f"<p>{p}</p>" for p in parts if p))
+        self._update_buttons()
+
     def _fill_progress(self, p: dict) -> None:
         self.headline.setText(f"{p['completed']} of {p['total']} papers finished" if p["total"] else "No papers yet")
         self.progress_bar.setValue(int(p["percent"]))
@@ -942,7 +1051,7 @@ class ResearchWindow(QDialog):
             return                                                          # still being built
         for b in (self.suggest_before, self.suggest_after):
             b.setEnabled(self._selected() is not None and not self._asking)
-        self.suggest_bar.setVisible(self.tabs.currentIndex() < 3)           # (Progress has no papers to select)
+        self.suggest_bar.setVisible(self.tabs.currentIndex() <= MAP)           # (Progress has no papers to select)
         for table, buttons in ((self.queue_table, self.queue_buttons), (self.papers_table, self.papers_buttons),
                                (self.collection_table, self.collection_buttons)):
             paper = self.papers.get(table.selected_id() or "")
