@@ -42,6 +42,38 @@ class StoreGraph:
         return [(r.dst, float(r.strength)) for r in self.store.relations(doc_id, type=RelationType.PREREQUISITE_OF) if r.src == concept_id]
 
 
+class LearnerFollowsNames:
+    """Keeps what readers showed to know with the right concept while a graph is built again (a ``ConceptWatcher``).
+
+    The new graph counts from ``c1`` again, over many sections and perhaps several runs. Meanwhile the records of a dropped concept stand under
+    its name, which no new number can meet; they move on when the name is found again."""
+    PARKED = "name:"
+
+    def __init__(self, *stores):
+        self.stores = stores                        # each has concept_ids, rename_concepts and drop_concepts
+
+    def dropped(self, doc_id: str, concepts: Sequence[Concept]) -> None:
+        self._rename(doc_id, {c.id: self.PARKED + normalize_name(c.name) for c in concepts})
+
+    def found(self, doc_id: str, concepts: Sequence[Concept]) -> None:
+        ids: Dict[str, str] = {}
+        for c in concepts:
+            for name in (c.name, *c.aliases):
+                ids.setdefault(self.PARKED + normalize_name(name), c.id)
+        self._rename(doc_id, ids)
+
+    def finished(self, doc_id: str) -> None:
+        for store in self.stores:
+            store.drop_concepts(doc_id, [i for i in store.concept_ids(doc_id) if i.startswith(self.PARKED)])
+
+    def _rename(self, doc_id: str, ids: Dict[str, str]) -> None:
+        for store in self.stores:
+            kept = store.concept_ids(doc_id) if ids else ()
+            mine = {old: new for old, new in ids.items() if old in kept}
+            if mine:
+                store.rename_concepts(doc_id, mine)
+
+
 class KnowledgeAdapter:
     """The tutor's view of the knowledge graph."""
 

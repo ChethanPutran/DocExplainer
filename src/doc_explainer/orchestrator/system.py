@@ -20,7 +20,7 @@ from ..core.lab import LabService, ModelStudio, SqliteLabStore
 from ..core.research import ResearchService, SqliteResearchStore
 from ..core.usage import UsageLedger
 from ..core.tutor import QuizService, SqliteQuizStore, TutorService
-from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, PaperTextAdapter, StoreGraph, StructureLoader
+from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, LearnerFollowsNames, PaperTextAdapter, StoreGraph, StructureLoader
 from .ingestion import IngestionPipeline, IngestReport
 from .llm_client import LLMJsonClient
 
@@ -75,7 +75,8 @@ class System:
         self.lab_store = SqliteLabStore(d / "lab.db")
         # services
         self.indexer = Indexer(self.embedder, self.vectors, self.structure_store, self.content_store)
-        self.knowledge_builder = TemporalKnowledgeBuilder(ConceptExtractor(self.llm), Canonicalizer(self.embedder), self.knowledge_store)
+        self.knowledge_builder = TemporalKnowledgeBuilder(ConceptExtractor(self.llm), Canonicalizer(self.embedder), self.knowledge_store,
+                                                          watcher=LearnerFollowsNames(self.learner_store, self.quiz_store))
         self.ingestion = IngestionPipeline(self.indexer, self.knowledge_builder if config.knowledge_enabled else None)
         self.view = KnowledgeView(self.knowledge_store)
         self.graph = StoreGraph(self.knowledge_store)
@@ -121,6 +122,8 @@ class System:
         self.chat.forget_document(doc_id)
         self.research.forget_document(doc_id)
         self.lab.forget_document(doc_id)
+        self.learner_store.delete_document(doc_id)
+        self.quiz_store.delete_document(doc_id)
 
     def structure(self, doc_id: str) -> DocumentStructure:
         return self.structures.load(doc_id)

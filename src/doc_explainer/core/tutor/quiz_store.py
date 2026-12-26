@@ -5,7 +5,7 @@ import json
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Optional
+from typing import Dict, Iterable, Optional
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS quiz_items (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, doc_id TEXT NOT NULL, concept_id TEXT NOT NULL,
@@ -48,3 +48,21 @@ class SqliteQuizStore:
         with self._lock:
             return [r[0] for r in self._db.execute("SELECT DISTINCT concept_id FROM quiz_items WHERE user_id=? AND doc_id=? AND kind=?",
                                                    (user_id, doc_id, kind))]
+
+    # ------------------------------------------------------------------ concepts that got another id, documents that go
+    def concept_ids(self, doc_id: str) -> set:
+        with self._lock:
+            return {r[0] for r in self._db.execute("SELECT DISTINCT concept_id FROM quiz_items WHERE doc_id=?", (doc_id,))}
+
+    def rename_concepts(self, doc_id: str, ids: Dict[str, str]) -> None:
+        with self._lock, self._db:                      # (row by row: a new id can be the old one of another concept)
+            rows = self._db.execute("SELECT id, concept_id FROM quiz_items WHERE doc_id=?", (doc_id,)).fetchall()
+            self._db.executemany("UPDATE quiz_items SET concept_id=? WHERE id=?", [(ids[c], i) for i, c in rows if c in ids])
+
+    def drop_concepts(self, doc_id: str, ids: Iterable[str]) -> None:
+        with self._lock, self._db:
+            self._db.executemany("DELETE FROM quiz_items WHERE doc_id=? AND concept_id=?", [(doc_id, i) for i in ids])
+
+    def delete_document(self, doc_id: str) -> None:
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM quiz_items WHERE doc_id=?", (doc_id,))

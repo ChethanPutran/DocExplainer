@@ -458,6 +458,7 @@ class DocumentApiService:
         rec = self._owned(user_id, doc_id)
         self._guard(lambda: self._sys.knowledge_store.reset(doc_id))
         self._guard(lambda: self._sys.tracker.forget(user_id, doc_id))
+        self._guard(lambda: self._sys.quiz_store.delete_document(doc_id))
         self._registry.add(doc_id, {**rec, "knowledge": "none", "knowledge_error": "", "concepts": 0, "build_graph": False})
 
     def export_session(self, user_id: str, doc_id: str, session_id: str, time_zone: Optional[str] = None) -> ExportOut:
