@@ -773,6 +773,19 @@ class CollectionOut(_Response):
     progress: ResearchProgress
 
 
+class SuggestedGroup(_Response):
+    collection_id: str = ""              # empty = a new collection
+    name: str
+    paper_ids: List[str] = Field(default_factory=list)           # in reading order
+
+
+class GroupSuggestions(_Response):
+    """Where the papers that are in no collection could go."""
+    groups: List[SuggestedGroup] = Field(default_factory=list)
+    ungrouped: List[str] = Field(default_factory=list)           # papers that fit nowhere
+    title_only: int = 0                  # how many of them were compared by title only
+
+
 class PaperList(_Response):
     papers: List[PaperOut] = Field(default_factory=list)
 

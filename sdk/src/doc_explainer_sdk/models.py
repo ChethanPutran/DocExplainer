@@ -429,3 +429,16 @@ class Collection(_Model):
     recommended_order: List[str] = Field(default_factory=list)   # the same papers by dependencies, priority and deadline
     read_first: Dict[str, List[str]] = Field(default_factory=dict)   # paper -> prerequisites that stand after it
     progress: ResearchProgress
+
+
+class SuggestedGroup(_Model):
+    collection_id: str = ""              # empty = a new collection
+    name: str
+    paper_ids: List[str] = Field(default_factory=list)           # in reading order
+
+
+class GroupSuggestions(_Model):
+    """Where the papers that are in no collection could go."""
+    groups: List[SuggestedGroup] = Field(default_factory=list)
+    ungrouped: List[str] = Field(default_factory=list)           # papers that fit nowhere
+    title_only: int = 0                  # how many of them were compared by title only

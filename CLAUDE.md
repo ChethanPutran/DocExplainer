@@ -172,6 +172,8 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   something moved in the last 2 minutes) and saves it each minute for documents that are papers.
 - Suggested papers (`utils/paper_suggestions.py`): Semantic Scholar and OpenAlex are asked by the UI, ONLY when one of the two suggest buttons is
   pressed, with that paper's arXiv id, DOI or title and nothing else (allowed by the owner 2026-12-26 for these buttons, not for anything else).
+- Groups of papers (D03 section 4): `core/research/grouping.py` compares papers that are in no collection with the local embedding model (title, abstract if
+  opened); `GET /research/groups` only suggests. "Group my papers" and the bar after adding a paper save what the reader confirms (`WindowManager.save_groups`).
 - Sound devices: `widgets/voice/audio_devices.py`. Always go through the sound server (`pulse`), never the audio library's default
   device. `voice.input_device: auto` = the microphone of the Bluetooth headset sound plays through.
 - Colours: text and background both come from `gui/styles/style_sheet.py` (object names, properties). Never fix one of them in a widget.

@@ -38,6 +38,9 @@ Requirements: [D01](docs/design/d01-research-requirements.md). Design: [D03](doc
 - [x] **T17** Suggest prerequisite and follow-up papers for a paper, from public citation indexes (R1). Done when: nothing is sent without a
   click; ticked papers are added and linked in the right direction; a circle is refused and explained.
 
+- [x] **T18** Suggest how to group papers into collections, and a collection for a new paper (R7). Done when: works on this computer only; nothing
+  is saved without a click; existing collections keep their papers and order.
+
 ### Phase 4: graph, progress, roadmap
 - [ ] **T11** Graph tab with editing (R5, R6). Done when: states visible without relying on colour; cycle attempt explained.
 - [x] **T12** Progress tab (R11). Done when: matches backend figures.

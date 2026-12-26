@@ -84,3 +84,15 @@ def test_length_leaves_out_the_references_and_a_cited_arxiv_id_is_not_the_papers
     assert arxiv_id_of("paper.pdf", make(rows)) == "" and arxiv_id_of("2312.00752v2.pdf", make(rows)) == "2312.00752"
     rows.append((NodeKind.PARAGRAPH, "", "arXiv:2405.21060v1 [cs.LG] 31 May 2024"))
     assert arxiv_id_of("paper.pdf", make(rows)) == "2405.21060"
+
+
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_groups_are_suggested_over_both_protocols(tmp_path, protocol):
+    client = sync_client(make_app(tmp_path), protocol)
+    a, b, c, odd = (client.add_paper(title=t) for t in ("State space models", "Selective state space models", "State space models again", "Zebra"))
+    into = client.add_collection("Mine")
+    client.update_collection(into.id, paper_ids=[a.id])
+    found = client.suggest_groups()
+    assert [(g.collection_id, set(g.paper_ids)) for g in found.groups] == [(into.id, {b.id, c.id})]
+    assert found.ungrouped == [odd.id] and found.title_only == 3
+    assert client.list_collections()[0].paper_ids == [a.id]

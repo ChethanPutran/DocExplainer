@@ -14,7 +14,7 @@ from PySide6.QtGui import QKeySequence, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QProgressBar,
                                QPushButton, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QToolTip,
-                               QVBoxLayout, QWidget)
+                               QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..styles.icons import ALERT, icon
 from ..utils import clock
@@ -444,6 +444,59 @@ class SuggestionsDialog(_Form):
         return "" if self.ticked() else "Tick at least one paper."
 
 
+class GroupsDialog(_Form):
+    """Suggested groups with their papers. All are ticked: the reader takes out what does not belong, and nothing is saved before that."""
+
+    def __init__(self, groups: Sequence[dict], ungrouped: Sequence[str], title_only: int, papers: Dict[str, dict], parent=None):
+        super().__init__("Group my papers", parent)
+        self.resize(720, 600)
+        self._groups = list(groups)
+        rough = (f" {title_only} of them {'are' if title_only != 1 else 'is'} known by title only, so look closely." if title_only else "")
+        text = QLabel("These papers are in no collection yet. They were compared by meaning on this computer; nothing was sent anywhere."
+                      f"{rough} Untick what does not belong. Double-click the name of a new collection to change it.")
+        text.setWordWrap(True)
+        self.tree = QTreeWidget()
+        self.tree.setHeaderHidden(True)
+        self.tree.setExpandsOnDoubleClick(False)                       # a double click edits
+        self.tree.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        checkable = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable
+        for g in self._groups:
+            top = QTreeWidgetItem(self.tree, [f"Add to “{g['name']}”" if g["collection_id"] else g["name"]])
+            top.setFlags(checkable | Qt.ItemFlag.ItemIsAutoTristate | (Qt.ItemFlag.NoItemFlags if g["collection_id"] else Qt.ItemFlag.ItemIsEditable))
+            top.setIcon(0, icon("open" if g["collection_id"] else "add"))
+            font = top.font(0)
+            font.setBold(True)
+            top.setFont(0, font)
+            for i in g["paper_ids"]:
+                item = QTreeWidgetItem(top, [papers[i]["title"]])
+                item.setToolTip(0, papers[i]["title"])
+                item.setData(0, Qt.ItemDataRole.UserRole, i)
+                item.setFlags(checkable)
+                item.setCheckState(0, Qt.CheckState.Checked)
+        self.tree.expandAll()
+        self.form.addRow(text)
+        self.form.addRow(self.tree)
+        if ungrouped:
+            alone = QLabel(f"Fits no group: {names(ungrouped, papers, 5)}.")
+            alone.setWordWrap(True)
+            self.form.addRow(alone)
+        self.buttons.button(QDialogButtonBox.StandardButton.Save).setText("Save collections")
+
+    def chosen(self) -> List[dict]:
+        """The groups with something ticked, as they will be saved."""
+        out = []
+        for row, g in enumerate(self._groups):
+            top = self.tree.topLevelItem(row)
+            ticked = [top.child(n).data(0, Qt.ItemDataRole.UserRole) for n in range(top.childCount()) if top.child(n).checkState(0) == Qt.CheckState.Checked]
+            if ticked:
+                out.append({"collection_id": g["collection_id"], "name": g["name"] if g["collection_id"] else top.text(0).strip(), "paper_ids": ticked})
+        return out
+
+    def wrong(self) -> str:
+        chosen = self.chosen()
+        return "Tick at least one paper." if not chosen else "" if all(g["name"] for g in chosen) else "Give every new collection a name."
+
+
 class WeeklyChart(QWidget):
     """Minutes read in each of the last weeks: one measure, one colour. The numbers are also in the tooltip and on the bars."""
     TOP, BOTTOM, LEFT = 22, 22, 44
@@ -557,6 +610,8 @@ class ResearchWindow(QDialog):
     collection_saved = Signal(str, dict)            # collection id ("" = new), fields
     collection_deleted = Signal(str)
     collection_papers_changed = Signal(str, list)
+    groups_requested = Signal()                     # see ``show_groups``
+    groups_chosen = Signal(list)                    # {collection_id ("" = new), name, paper_ids}
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -569,24 +624,15 @@ class ResearchWindow(QDialog):
         self.dependencies: List[dict] = []
         self._unlocked: List[dict] = []
         self.paper_form: Optional[PaperDialog] = None           # while it is open
+        self._fits: List[dict] = []                             # collections offered for papers just added
 
-        self.finished_bar = QFrame()
-        self.finished_bar.setObjectName("noteCard")
-        self.finished_bar.setProperty("kind", "summary")
-        self.finished_text = QLabel("")
-        self.finished_text.setWordWrap(True)
         self.finished_queue, self.finished_open = QPushButton("Add to the queue"), _flat("Open")
-        close_bar = QToolButton()
-        close_bar.setIcon(icon("close"))
-        close_bar.setToolTip("Close this message")
-        close_bar.clicked.connect(self.finished_bar.hide)
         self.finished_queue.clicked.connect(self._queue_unlocked)
         self.finished_open.clicked.connect(lambda: (self.finished_bar.hide(), self.open_requested.emit(self._unlocked[0])))
-        bar = QHBoxLayout(self.finished_bar)
-        bar.addWidget(self.finished_text, 1)
-        for w in (self.finished_queue, self.finished_open, close_bar):
-            bar.addWidget(w)
-        self.finished_bar.hide()
+        self.finished_bar, self.finished_text = self._message_bar(self.finished_queue, self.finished_open)
+        self.fits_add = QPushButton("Add")
+        self.fits_add.clicked.connect(self._take_fits)
+        self.fits_bar, self.fits_text = self._message_bar(self.fits_add)
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self._queue_tab(), "Reading queue")
@@ -613,12 +659,30 @@ class ResearchWindow(QDialog):
         bottom.addWidget(close)
         root = QVBoxLayout(self)
         root.addWidget(self.finished_bar)
+        root.addWidget(self.fits_bar)
         root.addWidget(self.tabs, 1)
         root.addWidget(self._suggest_bar())
         root.addLayout(bottom)
         self._update_buttons()
 
     # ------------------------------------------------------------------ building the tabs
+    @staticmethod
+    def _message_bar(*buttons: QWidget) -> tuple:
+        """(bar, its text): hidden until there is something to say, closed with its cross."""
+        bar, text, close = QFrame(), QLabel(""), QToolButton()
+        bar.setObjectName("noteCard")
+        bar.setProperty("kind", "summary")
+        text.setWordWrap(True)
+        close.setIcon(icon("close"))
+        close.setToolTip("Close this message")
+        close.clicked.connect(bar.hide)
+        row = QHBoxLayout(bar)
+        row.addWidget(text, 1)
+        for w in (*buttons, close):
+            row.addWidget(w)
+        bar.hide()
+        return bar, text
+
     def _suggest_bar(self) -> QWidget:
         """One pair of buttons for the paper selected in whichever list is in front."""
         asks = "Asks Semantic Scholar and OpenAlex, two public indexes. Only this paper's arXiv id, DOI or title is sent."
@@ -736,7 +800,11 @@ class ResearchWindow(QDialog):
             lambda: self.collection_papers_changed.emit(self.collection()["id"], self.collection()["recommended_order"]))
         self.choose_papers.clicked.connect(self._choose_papers)
         self.queue_all.clicked.connect(lambda: self.enqueue_requested.emit(self._unfinished()))
-        left = _page(self.collection_list, _row(new, self.edit_collection, self.delete_collection))
+        self.group_papers = _flat("Group my papers", "Suggests collections for the papers that are in none, by comparing their titles and abstracts on "
+                                  "this computer. You decide what is saved.", "open")
+        self._grouping = False
+        self.group_papers.clicked.connect(self._ask_for_groups)
+        left = _page(self.collection_list, _row(new, self.edit_collection, self.delete_collection), _row(self.group_papers, None))
         right = _page(self.collection_text, self.collection_bar, self.collection_table,
                       _row(*self.collection_buttons, None, self.choose_papers, self.collection_order, self.queue_all))
         split = QSplitter()
@@ -768,6 +836,7 @@ class ResearchWindow(QDialog):
         self._fill_papers()
         self._fill_collections()
         self._fill_progress(progress)
+        self._show_fits()
         self.status.setText("" if papers else "Add your first paper: the document you are reading, one from the library, or a title.")
         self._update_buttons()
 
@@ -898,6 +967,7 @@ class ResearchWindow(QDialog):
         self.remove.setEnabled(paper is not None)
         for b in (self.edit_collection, self.delete_collection, self.choose_papers):
             b.setEnabled(self.collection() is not None)
+        self.group_papers.setEnabled(bool(self.papers) and not self._grouping)
         c = self.collection()
         self.collection_order.setEnabled(c is not None and c["recommended_order"] != c["paper_ids"])
         self.queue_all.setEnabled(bool(self._unfinished()))
@@ -948,6 +1018,56 @@ class ResearchWindow(QDialog):
         self._asking = False
         self.status.setText(problem)
         self._update_buttons()
+
+    def _ask_for_groups(self) -> None:
+        self._grouping = True
+        self._update_buttons()
+        self.status.setText("Comparing your papers...")
+        self.groups_requested.emit()
+
+    def show_groups(self, answer: dict) -> None:
+        """The answer to ``groups_requested``."""
+        self.no_groups("")
+        if not self.isVisible():
+            return                                                          # closed meanwhile
+        groups = self._still_loose(answer["groups"])
+        alone = [i for i in answer["ungrouped"] if i in self.papers]
+        if not groups:
+            self.status.setText("No groups found: the papers that are in no collection are too different from each other." if alone else
+                                "Every paper is in a collection already.")
+            return
+        dialog = GroupsDialog(groups, alone, answer["title_only"], self.papers, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.groups_chosen.emit(dialog.chosen())
+
+    def no_groups(self, problem: str) -> None:
+        self._grouping = False
+        self.status.setText(problem)
+        self._update_buttons()
+
+    def _still_loose(self, groups: List[dict]) -> List[dict]:
+        """Without papers and collections that changed since the groups were worked out."""
+        placed, there = {i for c in self.collections for i in c["paper_ids"]}, {c["id"] for c in self.collections}
+        left = [{**g, "paper_ids": [i for i in g["paper_ids"] if i in self.papers and i not in placed]} for g in groups
+                if not g["collection_id"] or g["collection_id"] in there]
+        return [g for g in left if g["paper_ids"]]
+
+    def offer_collections(self, groups: List[dict]) -> None:
+        """Existing collections that papers just added seem to belong to."""
+        self._fits = groups
+        self._show_fits()
+
+    def _show_fits(self) -> None:
+        self._fits = self._still_loose(self._fits)
+        self.fits_text.setText(" ".join(f"{names(g['paper_ids'], self.papers, 3)} seem{'s' * (len(g['paper_ids']) == 1)} to belong to the collection “{g['name']}”."
+                                        for g in self._fits))
+        self.fits_add.setText("Add to it" if len(self._fits) == 1 else "Add to them")
+        self.fits_bar.setVisible(bool(self._fits))
+
+    def _take_fits(self) -> None:
+        self.fits_bar.hide()
+        fits, self._fits = self._fits, []
+        self.groups_chosen.emit(fits)
 
     def _sure(self, title: str, question: str) -> bool:
         return QMessageBox.question(self, title, question, QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,

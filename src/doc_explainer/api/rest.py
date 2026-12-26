@@ -15,7 +15,7 @@ from .schemas import (IndexBody, LlmBody, LlmInfo, LlmModels,
     ExplainBody, ExplanationResult, FeedbackBody, GrowthOut, Health, JobInfo, JobList, KnowledgeOut, LearnerOut, ProgressBody,
     QuizBody, QuizOut, SectionKnowledgeOut, SectionRef, StructureOut, SummarizeBody,
 )
-from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, PaperBody, PaperChanges,
+from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, PaperBody, PaperChanges,
                       PaperDetail, PaperGraph, PaperList, PaperOut, QueueBody, QueueOut, ReadingTimeBody, ResearchProgress, Status)
 from .service import DocumentApiService
 
@@ -380,6 +380,11 @@ def build_rest_router() -> APIRouter:
     def research_delete_collection(collection_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
         svc.research.delete_collection(user, collection_id)
         return Response(status_code=204)
+
+    @router.get("/research/groups", response_model=GroupSuggestions, tags=["research"],
+                summary="Where papers without a collection could go; changes nothing")
+    def research_groups(user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.research.suggest_groups(user)
 
     @router.get("/research/progress", response_model=ResearchProgress, tags=["research"], summary="Over all papers, each counted once")
     def research_progress(time_zone: Optional[str] = Query(default=None, max_length=64),

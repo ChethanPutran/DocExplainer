@@ -102,6 +102,7 @@ METHODS: Dict[str, RpcMethod] = {
     "research.collections": RpcMethod(TimeZoneParams, lambda s, u, p: s.research.collections(u, p.time_zone)),
     "research.add_collection": RpcMethod(CollectionBody, lambda s, u, p: s.research.add_collection(u, p)),
     "research.update_collection": RpcMethod(CollectionChangesParams, lambda s, u, p: s.research.update_collection(u, p.collection_id, p)),
+    "research.groups":      RpcMethod(NoParams, lambda s, u, p: s.research.suggest_groups(u)),
     "research.delete_collection": RpcMethod(CollectionIdParams, lambda s, u, p: (s.research.delete_collection(u, p.collection_id), Ack())[1]),
     "research.progress":    RpcMethod(TimeZoneParams, lambda s, u, p: s.research.progress(u, p.time_zone)),
 }

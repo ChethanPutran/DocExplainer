@@ -15,6 +15,7 @@ One new core package, `core/research`, which imports only itself and `core.commo
 | `graph.py` | Pure functions: cycle check, topological order, readiness, unlocked papers | no |
 | `estimate.py` | Difficulty, reading time, personal speed | no |
 | `progress.py` | Collection and overall figures, projection | no |
+| `grouping.py` | Suggested groups of papers, and names for them | embeddings, on this computer |
 | `references.py` | Splits a reference section into entries; finds arXiv ids and DOIs | no |
 | `analyzer.py` | Prerequisites and roadmap, through `JsonLLM` | yes |
 | `service.py` | `ResearchService`: the operations, each one transaction | |
@@ -53,6 +54,15 @@ Runs on its own single worker, after the document is ready. Setting `research.an
   AI edges that would close a cycle stay `suggested` with a note. All strengths count, so the whole graph stays a DAG.
 - **Order**: Kahn's algorithm; ties by priority, deadline, number of papers unlocked, shorter time. Drag order is stored separately in
   `queue_position` and never edits dependencies; a paper placed before its prerequisite shows a warning.
+- **Groups** (built 2026-12-26): only papers that are in no collection are looked at. Each is compared by meaning with the embedding model on this
+  computer: its title, and its abstract (or first long paragraph) once its document is there. A paper that is close enough to a collection is
+  suggested for it; an empty collection is compared by its name and goal. The rest are merged, closest groups first (average linkage), until no
+  two groups are close enough. A prerequisite link makes two papers count as closer; it does not force them together. Papers that stay alone
+  are named as such. The limit, 0.32, was measured with all-MiniLM-L6-v2 on 33 titles of 7 topics: 87% of the pairs of one topic stay
+  together, 72% of the suggested pairs are right. The mistakes are neighbouring topics, which is why nothing is saved without the reader.
+  A collection with few papers needs a closer match (+0.12 for one, half for two, ...): on the same titles 73 of 86 suggestions were then right for
+  collections of one paper, 90 of 98 for two and 73 of 75 for three.
+  A name is the words that most titles of the group share and other titles do not, else the title nearest the middle.
 - **Readiness**: computed when read, never stored, so it cannot go stale. Completed or in-progress status wins; otherwise BLOCKED if an
   accepted, unwaived Required prerequisite is incomplete, else READY.
 
@@ -76,7 +86,7 @@ priority. The reason text is built from these facts plus the stored dependency r
 ## 7. API (REST `/v1/research/...`, same operations in JSON-RPC and the SDK)
 `papers` (list/filter, add, get, update, delete), `papers/{id}/complete`, `papers/{id}/time` (seconds just read), `documents/{id}/prerequisites`
 (get, analyse), `dependencies` (add, update, delete), `graph`, `queue` (get, add, reorder, remove), `collections` (create, read, update,
-delete, papers, roadmap), `concepts/known`, `progress`. Existing endpoints do not change.
+delete, papers, roadmap), `groups` (suggestions only, changes nothing), `concepts/known`, `progress`. Existing endpoints do not change.
 
 ## 8. UI
 - **Reading Assistant** (sidebar tab): "This paper builds on 3 papers you have not read", with checkboxes, reason, quote, strength and
@@ -90,6 +100,9 @@ delete, papers, roadmap), `concepts/known`, `progress`. Existing endpoints do no
 - **Suggested papers** (built 2026-12-26, `utils/paper_suggestions.py`): two buttons for the selected paper, "Suggest prerequisite papers" (its
   references) and "Suggest follow-up papers" (what cites it). The reader ticks papers; only then are they added and linked, in the right
   direction. Papers already in the list are recognised, and a link that would close a circle is left out and named. See section 10 for the source.
+- **Group my papers** (built 2026-12-26): a button in Collections shows the suggested groups, all ticked. The reader renames, unticks papers or
+  whole groups, and saves; new groups become collections, papers for an existing collection go to its end. After a paper is added, a bar offers
+  the collection it fits, if there is one, with one button. Neither ever removes or reorders papers.
 - **Collections**, **Progress**: table and chart patterns from `LibraryWindow` and `ProgressWindow`.
 - **Graph**: `QGraphicsView`, columns by depth, colour plus label for state; click for details, drag between nodes to add a dependency.
 
@@ -104,6 +117,9 @@ Another user's ids look like "not found", as elsewhere.
   suggestion buttons only:** on a click, that paper's arXiv id, DOI or title is sent; nothing about the reader, no account, no key.
   Semantic Scholar is asked first for prerequisites (it marks the influential references), OpenAlex first for follow-ups (it sorts by
   citations); each stands in for the other. The model's own knowledge was not used because it can invent papers.
+- Grouping by the language model: better names, but it sends every title to the provider, costs a call and can change between runs. Possible
+  later as a button of its own. By OpenAlex topics: goes beyond what the owner allowed. By links only: most papers have none yet.
+- Filing papers without asking: with only a title to go by, some would land in the wrong place unnoticed.
 - A graph library: the algorithms needed are short.
 
 ## 11. Testing

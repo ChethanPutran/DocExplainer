@@ -9,7 +9,7 @@ from doc_explainer.core.common.structure import DocumentStructure, NodeKind
 from doc_explainer.core.research import difficulty
 
 from .errors import ServiceError
-from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, PaperBody, PaperChanges,
+from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, PaperBody, PaperChanges,
                       PaperDetail, PaperGraph, PaperList, PaperOut, QueueOut, ResearchProgress)
 from .time_zone import zone_of
 
@@ -111,6 +111,9 @@ class ResearchApi:
 
     def delete_collection(self, user_id: str, collection_id: str) -> None:
         self._guard(lambda: self._research.delete_collection(user_id, collection_id))
+
+    def suggest_groups(self, user_id: str) -> GroupSuggestions:
+        return GroupSuggestions.model_validate(self._guard(lambda: self._research.suggest_groups(user_id)))
 
     def progress(self, user_id: str, time_zone: Optional[str] = None) -> ResearchProgress:
         return ResearchProgress.model_validate(self._guard(lambda: self._research.progress(user_id, zone_of(time_zone))))

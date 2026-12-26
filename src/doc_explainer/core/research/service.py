@@ -12,7 +12,8 @@ from dataclasses import asdict, dataclass
 from enum import Enum
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
 
-from . import estimate, graph
+from ..common.ports import Embedder
+from . import estimate, graph, grouping
 from .models import (COMPLETED, Collection, Dependency, Depth, Paper, Priority, Readiness, ReadingSession, ResearchError, State,
                      Status, Strength)
 from .progress import summarize
@@ -99,8 +100,11 @@ class _Desk:
 
 
 class ResearchService:
-    def __init__(self, store: SqliteResearchStore, clock: Callable[[], float] = time.time):
-        self.store, self.clock = store, clock
+    def __init__(self, store: SqliteResearchStore, clock: Callable[[], float] = time.time, embedder: Optional[Embedder] = None,
+                 summary_of: Callable[[str], str] = lambda doc_id: ""):
+        """``embedder`` and ``summary_of`` (the abstract of a document) are needed for ``suggest_groups`` only."""
+        self.store, self.clock, self._embedder, self._summary_of = store, clock, embedder, summary_of
+        self._vectors: Dict[str, List[float]] = {}          # of titles and abstracts, so that asking again is quick
 
     # ------------------------------------------------------------------ reading what is stored
     def _desk(self, user_id: str) -> _Desk:
@@ -386,6 +390,47 @@ class ResearchService:
         with self.store.transaction():
             self._collection_of(self._desk(user_id), collection_id)
             self.store.delete_collection(user_id, collection_id)
+
+    def suggest_groups(self, user_id: str) -> Dict[str, Any]:
+        """Where the papers that are in no collection could go: existing collections (``collection_id``) or new ones. Changes nothing."""
+        if self._embedder is None:
+            raise RuntimeError("ResearchService was built without an embedder.")
+        desk = self._desk(user_id)                          # comparing takes a moment: no transaction is held meanwhile
+        placed = {i for ids in desk.members.values() for i in ids}
+        loose = [i for i in desk.papers if i not in placed]
+        if not loose:
+            return {"groups": [], "ungrouped": [], "title_only": 0}
+        about = {i: (p.title, self._summary_of(p.doc_id) if p.doc_id else "") for i, p in desk.papers.items()}
+        texts = {i: "\n".join(filter(None, parts)) for i, parts in about.items()}
+        members = {c.id: desk.members.get(c.id) or [c.id] for c in desk.collections}
+        texts.update({c.id: f"{c.name}\n{c.objective}".strip() for c in desk.collections if not desk.members.get(c.id)})
+        closeness = grouping.Closeness(self._embed(texts), [(d.paper_id, d.prerequisite_id) for d in desk.dependencies if d.state is State.ACCEPTED])
+
+        fitting: Dict[str, List[str]] = {}
+        rest = []
+        for i in loose:
+            best = grouping.best_group(i, members, closeness)
+            fitting.setdefault(best, []).append(i) if best else rest.append(i)
+        groups = [{"collection_id": c.id, "name": c.name, "paper_ids": self._in_order(desk, fitting[c.id])} for c in desk.collections if c.id in fitting]
+        found = grouping.groups(rest, closeness)
+        titles = {i: p.title for i, p in desk.papers.items()}
+        taken = [c.name for c in desk.collections]
+        for ids in (g for g in found if len(g) > 1):
+            name = grouping.name_of(ids, titles, closeness, taken)
+            taken.append(name)
+            groups.append({"collection_id": "", "name": name, "paper_ids": self._in_order(desk, ids)})
+        return {"groups": groups, "ungrouped": [g[0] for g in found if len(g) == 1], "title_only": sum(not about[i][1] for i in loose)}
+
+    @staticmethod
+    def _in_order(desk: _Desk, ids: Sequence[str]) -> List[str]:
+        return graph.reading_order(ids, desk.needs, desk.order_key)
+
+    def _embed(self, texts: Mapping[str, str]) -> Dict[str, List[float]]:
+        known = self._vectors
+        new = [t for t in dict.fromkeys(texts.values()) if t not in known]
+        now = {**known, **dict(zip(new, self._embedder.embed(new)))}
+        self._vectors = {t: now[t] for t in texts.values()}     # only what is still in use is kept
+        return {i: now[t] for i, t in texts.items()}
 
     def progress(self, user_id: str, zone: Optional[dt.tzinfo] = None) -> Dict[str, Any]:
         """Over all papers. One that is in several collections counts once."""

@@ -459,6 +459,10 @@ class DocExplainerClient(_Base):
         """Delete a collection; its papers stay."""
         self._call("delete_collection", collection_id=collection_id)
 
+    def suggest_groups(self) -> m.GroupSuggestions:
+        """Where the papers that are in no collection could go. Worked out on the server, which changes nothing."""
+        return m.GroupSuggestions.model_validate(self._call("suggest_groups"))
+
     def research_progress(self, time_zone: Optional[str] = None) -> m.ResearchProgress:
         """Progress over all papers, each counted once. ``time_zone`` ("Asia/Kolkata"): where the reader's weeks begin."""
         return m.ResearchProgress.model_validate(self._call("research_progress", time_zone=time_zone))
@@ -824,6 +828,10 @@ class AsyncDocExplainerClient(_Base):
     async def delete_collection(self, collection_id: str) -> None:
         """Delete a collection; its papers stay."""
         await self._call("delete_collection", collection_id=collection_id)
+
+    async def suggest_groups(self) -> m.GroupSuggestions:
+        """Where the papers that are in no collection could go. Worked out on the server, which changes nothing."""
+        return m.GroupSuggestions.model_validate(await self._call("suggest_groups"))
 
     async def research_progress(self, time_zone: Optional[str] = None) -> m.ResearchProgress:
         """Progress over all papers, each counted once. ``time_zone`` ("Asia/Kolkata"): where the reader's weeks begin."""

@@ -38,6 +38,7 @@ class WindowManager:
     _jobs_refreshing = False
     research_window: Optional[ResearchWindow] = None
     _paper_of: Optional[Dict[str, str]] = None      # doc_id -> its paper; None = not asked for yet
+    _papers_before: Optional[set] = None            # the ids shown last, to notice papers that were just added
     
     def __init__(self, 
                  config: UIConfig,
@@ -337,6 +338,8 @@ class WindowManager:
             w.details_requested.connect(self._find_paper_details)
             w.suggestions_requested.connect(self._suggest_papers)
             w.suggestions_chosen.connect(self.add_suggestions)
+            w.groups_requested.connect(self._group_papers)
+            w.groups_chosen.connect(self.save_groups)
             w.status_requested.connect(lambda i, status: self.save_paper(i, {"status": status}))
             w.delete_requested.connect(lambda i: self._research("Removing the paper", lambda: c.delete_paper(i)))
             w.enqueue_requested.connect(lambda ids: self._research("Changing the queue", lambda: c.enqueue(ids)))
@@ -375,14 +378,49 @@ class WindowManager:
         def done(outcome):
             result, problem, shown = outcome
             self._paper_of = {p["doc_id"]: p["id"] for p in shown[0] if p["doc_id"]}
+            before, self._papers_before = self._papers_before, {p["id"] for p in shown[0]}
             if self.research_window is not None:
                 self.research_window.set_data(*shown)
             if problem is not None:
                 failed(problem)
             elif then:
                 then(result, shown[0])
+            if before is not None:
+                self._offer_collections([p["id"] for p in shown[0] if p["id"] not in before and not p["collections"]], bool(shown[3]))
 
         self._bg.run(work, on_done=done, on_error=failed)
+
+    def _offer_collections(self, new: List[str], there_are_collections: bool) -> None:
+        """For papers just added: the collections they seem to belong to."""
+        window = self.research_window
+        if not (new and there_are_collections and window is not None):
+            return
+
+        def show(answer):
+            fits = [{**g.model_dump(), "paper_ids": [i for i in g.paper_ids if i in new]} for g in answer.groups if g.collection_id]
+            if any(g["paper_ids"] for g in fits):
+                window.offer_collections(fits)
+
+        self._bg.run(lambda emit, cancel: self.client.suggest_groups(), on_done=show,
+                     on_error=lambda e: self.logger.warning(f"No collection could be suggested: {e}"))       # (the paper itself is saved)
+
+    def _group_papers(self) -> None:
+        window = self.research_window
+        self._bg.run(lambda emit, cancel: self.client.suggest_groups(), on_done=lambda answer: window.show_groups(answer.model_dump()),
+                     on_error=lambda e: window.no_groups(f"Could not group the papers: {getattr(e, 'message', None) or e}"))
+
+    def save_groups(self, groups: List[dict]) -> None:
+        """New collections, and papers at the end of existing ones, whose own papers keep their order."""
+        def call():
+            there = {c.id: c.paper_ids for c in self.client.list_collections()}
+            for g in groups:
+                into = g["collection_id"] or self.client.add_collection(g["name"]).id
+                now = there.get(into, [])
+                self.client.update_collection(into, paper_ids=[*now, *(i for i in g["paper_ids"] if i not in now)])
+
+        count = sum(len(g["paper_ids"]) for g in groups)
+        done = f"Put {count} paper{'s' * (count != 1)} into {len(groups)} collection{'s' * (len(groups) != 1)}."
+        self._research("Saving the collections", call, lambda *_: self.research_window.set_error(done))
 
     def save_paper(self, paper_id: str, fields: dict, needs=(), no_longer=(), queue: bool = False) -> None:
         """Add (no id) or change a paper and what it builds on. Completing one offers the papers that this makes ready."""

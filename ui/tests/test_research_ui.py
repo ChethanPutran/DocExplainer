@@ -8,11 +8,12 @@ from PySide6.QtCore import QMimeData, QPointF, Qt
 from PySide6.QtGui import QDropEvent
 from PySide6.QtGui import QKeySequence
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QLineEdit
 
 from doc_explainer_ui.gui.utils.reading_clock import ReadingClock
 from doc_explainer_ui.gui.utils.url_download import DownloadError
 from doc_explainer_ui.gui.utils.paper_suggestions import FOLLOW_UPS, PREREQUISITES
-from doc_explainer_ui.gui.windows.research_window import (CollectionDialog, PaperDialog, PickDialog, ResearchWindow, SuggestionsDialog, duration,
+from doc_explainer_ui.gui.windows.research_window import (CollectionDialog, GroupsDialog, PaperDialog, PickDialog, ResearchWindow, SuggestionsDialog, duration,
                                                           time_of)
 from test_service_actions import make_wm
 
@@ -497,3 +498,124 @@ def test_the_answer_of_the_index_reaches_the_window(research, pump, monkeypatch)
     window.no_suggestions("")
     window.suggest_before.click()
     assert pump(lambda: "both are busy" in window.status.text()) and window.suggest_before.isEnabled()
+
+
+# ---------------------------------------------------------------------------------------------- groups
+def group(name, ids, into=""):
+    return {"collection_id": into, "name": name, "paper_ids": list(ids)}
+
+
+def test_only_what_the_reader_leaves_ticked_becomes_a_collection(qapp, monkeypatch):
+    window = shown(collections=[collection("k", "Old", ["a"])])
+    window.show()
+    asked, chosen, seen = heard(window.groups_requested), heard(window.groups_chosen), []
+    window.group_papers.click()
+    window.group_papers.click()
+    assert len(asked) == 1 and not window.group_papers.isEnabled()
+
+    def use(dialog):
+        seen.append(dialog)
+        first, second = dialog.tree.topLevelItem(0), dialog.tree.topLevelItem(1)
+        assert first.checkState(0) == Qt.CheckState.Checked and not dialog.wrong() and len(dialog.chosen()) == 2
+        assert not second.flags() & Qt.ItemFlag.ItemIsEditable and "Old" in second.text(0)
+        second.setCheckState(0, Qt.CheckState.Unchecked)            # a whole group
+        first.setText(0, " ")
+        assert "name" in dialog.wrong()
+        first.setText(0, "SSM")
+        return 1
+    monkeypatch.setattr(GroupsDialog, "exec", use)
+    window.show_groups({"groups": [group("State space", "b"), group("Old", "c", "k")], "ungrouped": [], "title_only": 2})
+    assert chosen == [([group("SSM", "b")],)] and window.group_papers.isEnabled()
+    seen[0].tree.topLevelItem(0).child(0).setCheckState(0, Qt.CheckState.Unchecked)
+    assert seen[0].chosen() == [] and "Tick" in seen[0].wrong()
+
+    window.show_groups({"groups": [group("X", "a")], "ungrouped": [], "title_only": 0})     # put into a collection meanwhile
+    window.show_groups({"groups": [], "ungrouped": ["b"], "title_only": 0})
+    assert len(seen) == 1 and "too different" in window.status.text()
+
+
+def test_a_half_ticked_group_does_not_look_like_one_that_is_dropped(qapp):
+    from PySide6.QtWidgets import QApplication
+    from doc_explainer_ui.gui.managers import ThemeManager
+    manager, before = ThemeManager(QApplication.instance()), qapp.styleSheet()
+    try:
+        for theme in ("light", "dark"):
+            manager.set_theme(theme)
+            dialog = GroupsDialog([group("State space", "bc")], [], 0, {"b": B, "c": C})
+            dialog.show()
+            top, looks = dialog.tree.topLevelItem(0), []
+            for ticked in ("bc", "c", ""):
+                for n, i in enumerate("bc"):
+                    top.child(n).setCheckState(0, Qt.CheckState.Checked if i in ticked else Qt.CheckState.Unchecked)
+                qapp.processEvents()
+                looks.append(dialog.tree.viewport().grab(dialog.tree.visualItemRect(top)).toImage())
+            assert looks[0] != looks[1] and looks[1] != looks[2] and looks[0] != looks[2], theme
+            dialog.close()
+    finally:
+        qapp.setStyleSheet(before)
+
+
+def test_enter_ends_the_renaming_and_does_not_save(qapp):
+    dialog = GroupsDialog([group("State space", "bc")], [], 0, {"b": B, "c": C})
+    dialog.show()
+    saved = heard(dialog.accepted)
+    dialog.tree.editItem(dialog.tree.topLevelItem(0), 0)
+    field = dialog.tree.findChild(QLineEdit)
+    field.setText("SSM")
+    QTest.keyClick(field, Qt.Key.Key_Return)
+    qapp.processEvents()
+    assert dialog.chosen()[0]["name"] == "SSM" and saved == [] and dialog.isVisible()
+
+
+def test_a_collection_is_offered_for_a_new_paper_until_it_is_in_one(qapp):
+    window = shown(collections=[collection("k", "Old", ["a"])])
+    chosen = heard(window.groups_chosen)
+    window.offer_collections([group("Old", "b", "k")])
+    assert not window.fits_bar.isHidden() and "Mamba seems to belong to the collection “Old”" in window.fits_text.text()
+    window.fits_add.click()
+    assert chosen == [([group("Old", "b", "k")],)] and window.fits_bar.isHidden()
+    window.offer_collections([group("Old", "b", "k")])
+    window.set_data([A, B, C], [], [], [collection("k", "Old", ["a", "b"])], progress())
+    assert window.fits_bar.isHidden()
+
+
+class Collections(Service):
+    """Remembers its collections and always suggests the first for every paper."""
+
+    def __init__(self):
+        super().__init__()
+        self.kept = {"k": ["c"]}
+
+    def __call__(self, request):
+        path, body = request.url.path.removeprefix("/v1/research/"), json.loads(request.content or b"{}")
+        if path == "groups":
+            return httpx.Response(200, json={"groups": [group("K", ["b", "n"], "k")]})
+        if path == "papers" and request.method == "POST":
+            self.papers["n"] = {**B, "id": "n", **body}
+            return httpx.Response(201, json=self.papers["n"])
+        if path.startswith("collections"):
+            if request.method == "POST":
+                self.kept[body["name"]] = []
+            if request.method == "PATCH":
+                self.kept[path.split("/")[1]] = body["paper_ids"]
+            all_ = [{"id": i, "name": i, "paper_ids": ids, "progress": progress()} for i, ids in self.kept.items()]
+            return httpx.Response(200, json={"collections": all_} if request.method == "GET" else all_[-1])
+        return super().__call__(request)
+
+
+def test_groups_are_saved_behind_what_is_there_and_new_papers_are_offered_one(tmp_path, pump):
+    service = Collections()
+    wm, _ = make_wm(service, tmp_path)
+    wm.show_research()
+    window = wm.research_window
+    pump(lambda: window.papers)
+    offered = []
+    window.offer_collections = offered.append
+    wm.refresh_research()
+    wm.save_paper("", {"title": "New"})
+    pump(lambda: offered)
+    assert offered == [[group("K", ["n"], "k")]]                        # only the paper that was added, not the older one
+    wm.save_groups([group("K", ["b", "c"], "k"), group("SSM", ["n"])])
+    pump(lambda: "Put 3 papers into 2 collections" in window.status.text())
+    assert service.kept == {"k": ["c", "b"], "SSM": ["n"]}
+    window.close()
