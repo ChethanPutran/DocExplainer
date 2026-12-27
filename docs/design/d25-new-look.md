@@ -49,6 +49,8 @@ Library, Research, Review and News open in the main window, in place of the docu
 - Open is at the start of the document's bar; its menu has "Open link" and the recent files.
 - Search, Ask, Compare, Quick pass, Jobs and Settings stay windows: they are used beside a document or for a moment.
 
+While no document is open, Read shows a start page: open a file or a link, or go on with one of the five documents read last, each with its ribbon.
+
 ## 5. The tutor
 Level, what is sent, diagrams, language and voice move to one line under the question, where they are used. The conversation starts at the top.
 

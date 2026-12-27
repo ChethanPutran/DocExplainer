@@ -72,6 +72,13 @@ def _tail(p: QPainter, r: QRect, colours: QPalette, down: bool) -> None:
     p.restore()
 
 
+def draw_ribbon(p: QPainter, track: QRect, read: Tuple[int, int], colours: QPalette, ground) -> None:
+    """Lying: from the left, as far as was read."""
+    p.fillRect(track.adjusted(0, 2, 0, -2), ground)
+    if read[0]:
+        _tail(p, QRect(track.left(), track.top(), max(10, round(track.width() * min(1, read[0] / read[1]))), track.height()), colours, down=False)
+
+
 class RibbonCell(QStyledItemDelegate):
     """A column of a table: the ribbon lying across the cell. The cell's text says the same in words (tooltip, screen readers)."""
 
@@ -81,9 +88,7 @@ class RibbonCell(QStyledItemDelegate):
         if not read or not read[1]:
             return
         track = QRect(option.rect.left() + 8, option.rect.center().y() - 3, option.rect.width() - 16, 7)
-        painter.fillRect(track.adjusted(0, 2, 0, -2), option.palette.color(QPalette.ColorRole.Mid))
-        if read[0]:
-            _tail(painter, QRect(track.left(), track.top(), max(10, round(track.width() * min(1, read[0] / read[1]))), 7), option.palette, down=False)
+        draw_ribbon(painter, track, read, option.palette, option.palette.color(QPalette.ColorRole.Mid))
 
     def displayText(self, _value, _locale) -> str:
         return ""

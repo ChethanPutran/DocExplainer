@@ -233,6 +233,10 @@ class WindowManager:
         """Recently opened files that still exist, newest first."""
         return self.recents.paths()
 
+    def last_read(self) -> list:
+        """(path, (page read to, pages)) of the files opened recently."""
+        return [(path, self.recents.read_to(path)) for path in self.recents.paths()]
+
     def clear_recent_documents(self) -> None:
         self.recents.clear()
 

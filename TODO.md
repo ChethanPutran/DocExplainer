@@ -159,7 +159,7 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [x] **L3** The tutor's choices in one line under the question. Done when: every choice of before is still there (tested).
 - [x] **L4** The ribbon beside the page, in the Library and in the queue. Done when: it never moves back when the reader looks something up.
 - [x] **L5** Places at the left edge, the document's own bar, Library, Research, Review and News in the main window. Done when: every action of the old toolbar is reachable.
-- [ ] **L6** The start page: open, or go on reading. Done when: it is what an empty window shows.
+- [x] **L6** The start page: open, or go on reading. Done when: it is what an empty window shows.
 
 ## Later: learn the explanation level from feedback
 Asked for by the owner; to be done after the research journey. Write a design first.

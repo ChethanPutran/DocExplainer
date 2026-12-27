@@ -105,6 +105,12 @@ class StyleSheet:
         QFrame#noteCard[found="true"], QFrame[speaker][found="true"] {{ border: 2px solid {t.accent_primary}; }}
         QFrame#noteCard {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 4px; }}
 
+        /* While no document is open */
+        QFrame#dropArea {{ background: {t.background_secondary}; border: 2px dashed {t.border_color}; border-radius: 10px; }}
+        QLabel#welcomeTitle {{ font-size: {t.font_size + 8}pt; font-weight: 700; }}
+        QLabel#sectionTitle {{ font-size: {t.font_size + 2}pt; font-weight: 600; }}
+        QPushButton#resume {{ text-align: left; padding: 0; font-weight: 400; }}
+
         /* The question and what goes with it */
         QFrame#composer {{ background: {t.background_secondary}; border: 1px solid {t.text_secondary}; border-radius: 8px; }}
         QFrame#composer QPlainTextEdit {{ background: transparent; padding: 2px; }}
