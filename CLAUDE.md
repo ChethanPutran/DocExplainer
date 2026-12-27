@@ -234,6 +234,8 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 - Sound devices: `widgets/voice/audio_devices.py`. Always go through the sound server (`pulse`), never the audio library's default
   device. `voice.input_device: auto` = the microphone of the Bluetooth headset sound plays through.
 - Colours: text and background both come from `gui/styles/style_sheet.py` (object names, properties). Never fix one of them in a widget.
+- Places (D25): `widgets/common/places.py` holds the documents and the windows that open in their place; open one with `WindowManager.show_place(name, window)`. The left edge is `PlacesRail`,
+  the bar above the document `MainToolbar`; `window.toolbar` has the actions of both. Whatever shows a document must go through `Places.read()`.
 - Ribbon (D25): `widgets/common/ribbon.py`; `read_on()` is the rule of when it moves, `MainWindow._move_ribbon` looks every 5 s, `RecentFiles.read_to` keeps it. Tables get `read_to` from
   `WindowManager._with_ribbons`. It never goes to the service, and questions do not use it.
 - Themes (D25): `gui/styles/theme.py` (`THEMES`, names for the reader in `LABELS`; the keys `light`, `dark`, `sepia` stay). A label says what it is (`muted`, `tone`), a test forbids colours in

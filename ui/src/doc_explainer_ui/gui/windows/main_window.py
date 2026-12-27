@@ -21,6 +21,7 @@ from ..managers.viewer_lifecycle import ViewerLifecycle
 from ..styles.icons import ALERT, icon
 from ..styles.theme import LABELS
 from ..widgets.base.base_viewer import ViewerState
+from ..widgets.common.places import READ, Places
 from ..widgets.common.ribbon import read_on
 from ..widgets.sidebar.region_card import RegionCard
 from ..widgets.viewers.notes_text import question
@@ -92,11 +93,16 @@ class MainWindow(QMainWindow):
         column = QVBoxLayout(centre)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
+        self.toolbar = MainToolbar()
+        self.toolbar.toggle_sidebar_action.setChecked(self.config.sidebar.visible)
+        column.addWidget(self.toolbar)
         column.addWidget(self.tabs, 1)
         column.addWidget(self.find_bar)
-        self.setCentralWidget(centre)
+        self.places = Places(centre)
+        self.setCentralWidget(self.places)
         self.setAcceptDrops(True)
         self.tabs.tabCloseRequested.connect(self._close_tab)
+        self._panels = None                                 # those that were open, while another place is in front
         self._keep_tabs = True                              # note which tabs are open, for the next start
 
         # Voice: the microphone and the speaker live in the chat box (like a chat app). The recogniser itself is a
@@ -127,10 +133,8 @@ class MainWindow(QMainWindow):
         chat.mic_button.setVisible(voice.enabled)
         chat.speaker_button.setChecked(False)          # reading aloud is opt-in for each session of use
 
-        # Toolbar
-        self.toolbar = MainToolbar()
-        self.toolbar.toggle_sidebar_action.setChecked(self.config.sidebar.visible)
-        self.addToolBar(self.toolbar)
+        self.addToolBar(Qt.ToolBarArea.LeftToolBarArea, self.toolbar.rail)
+        self.addAction(self.toolbar.open_link_action)           # its key works in every place
 
     def _setup_shortcuts(self):
         """Setup keyboard shortcuts"""
@@ -154,6 +158,21 @@ class MainWindow(QMainWindow):
                                        ("ask_library", "Ctrl+Shift+K", "Ask my library", lambda: self.window_manager.show_library_chat())):
             action = self.shortcut_manager.register_action(name, keys, text, lambda _=False, f=slot: f(), parent=self)
             self.addAction(action)
+
+    def show_place(self, name: str, window) -> None:
+        self.places.show_place(name, window)
+        self.activateWindow()
+
+    def _on_place(self, name: str) -> None:
+        """The panels belong to the document: they leave with it, and come back as they were."""
+        reading = name == READ
+        if not reading and self._panels is None:
+            self._panels = [dock for dock in (self.dock, self.contents_dock) if not dock.isHidden()]
+        for dock in self._panels or ():
+            dock.setVisible(reading)
+        if reading:
+            self._panels = None
+        self.toolbar.rail.show_place(name)
 
     def _zoom(self, how: str):
         viewer = self.tabs.currentWidget()
@@ -203,6 +222,10 @@ class MainWindow(QMainWindow):
 
     def _connect_signals(self):
         """Connect signals"""
+        # Places
+        self.places.changed.connect(self._on_place)
+        self.toolbar.rail.read_action.triggered.connect(lambda: self.places.read())
+
         # Toolbar signals
         self.toolbar.open_action.triggered.connect(self._open_document)
         self.toolbar.open_link_action.triggered.connect(lambda: self._open_link())
@@ -586,6 +609,7 @@ class MainWindow(QMainWindow):
         """Bring the tab of ``doc_id`` to the front. False if it is not open."""
         for i in range(self.tabs.count()):
             if getattr(self.tabs.widget(i), "doc_id", None) == doc_id:
+                self.places.read()
                 self.tabs.setCurrentIndex(i)
                 return True
         return False
@@ -764,6 +788,8 @@ class MainWindow(QMainWindow):
         ``place``: where to go in it. ``quiet``: the reader did not just ask for it (it was open last time), so problems are shown
         without a dialog, and the document itself is loaded when its tab is looked at.
         """
+        if not quiet:
+            self.places.read()
         if is_epub(path):
             self._open_book(path)
             return
