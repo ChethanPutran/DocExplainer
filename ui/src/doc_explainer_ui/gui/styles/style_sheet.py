@@ -127,7 +127,7 @@ class StyleSheet:
 
         QFrame#message {{ background: {t.accent_soft}; border: none; border-radius: 4px; margin-bottom: 8px; }}
         QListWidget#plainList {{ background: transparent; border: none; }}
-        QListWidget#plainList::item {{ border-radius: 4px; }}
+        QListWidget#plainList::item {{ border-radius: 4px; padding: 9px 12px; }}
 
         /* While no document is open */
         QFrame#dropArea {{ background: {t.background_secondary}; border: 2px dashed {t.border_color}; border-radius: 10px; }}
