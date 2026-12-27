@@ -58,11 +58,13 @@ class StyleSheet:
         QPushButton:pressed {{ background-color: {t.accent_tertiary}; }}
         QPushButton:focus {{ border: 1px solid {t.accent_soft}; }}
         QPushButton:disabled {{ background-color: {t.background_tertiary}; color: {t.text_disabled}; }}
-        QPushButton:flat, QPushButton[flat="true"] {{ background: transparent; color: {t.text_primary};
+        QPushButton:flat, QPushButton[flat="true"] {{ background: {t.background_secondary}; color: {t.text_primary};
                       border: 1px solid {t.border_color}; font-weight: 500; }}
         QPushButton:flat:hover, QPushButton[flat="true"]:hover {{ background-color: {t.hover}; }}
         QPushButton[flat="true"]:disabled {{ color: {t.text_disabled}; }}
         QDialogButtonBox QPushButton, QMessageBox QPushButton {{ min-width: 72px; }}
+        QDialogButtonBox QPushButton:!default {{ background: {t.background_secondary}; color: {t.text_primary}; border: 1px solid {t.border_color}; }}
+        QDialogButtonBox QPushButton:!default:hover {{ background-color: {t.hover}; }}
         QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: {r}px; padding: 4px 8px; }}
         QToolButton:hover {{ background-color: {t.hover}; }}
         QToolButton:checked {{ background-color: {t.accent_soft}; color: {t.accent_primary}; }}

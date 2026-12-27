@@ -2,6 +2,7 @@
 the reader knows (a click is only a hint; "Check what I know" starts a quiz that really tests it)."""
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from ..common.buttons import plain
 
 VERDICTS = (("Too hard", "too_hard"), ("Just right", "just_right"), ("Too easy", "too_easy"))
 
@@ -22,12 +23,14 @@ class FeedbackBar(QWidget):
         self.buttons = {}
         for text, verdict in VERDICTS:
             b = QPushButton(text)
+            plain(b)
             b.clicked.connect(lambda _=False, v=verdict: self._give(v))
             row.addWidget(b)
             self.buttons[verdict] = b
         self.again_button = QPushButton("Explain again")
         self.again_button.clicked.connect(self._again)
         self.check_button = QPushButton("Check what I know")
+        plain(self.again_button, self.check_button)
         self.check_button.setToolTip("A few questions about this part, so the tutor knows what you know")
         self.check_button.clicked.connect(self.check_requested.emit)
         row.addWidget(self.again_button)

@@ -27,6 +27,7 @@ from ..common.language_box import LanguageBox
 from ...styles.icons import ALERT, icon
 from ...utils import clock
 from ...utils.layouts import clear_layout
+from ..common.buttons import plain
 
 _SENTENCE_END = re.compile(r"(?<=[.!?।۔؟])\s+|(?<=[。！？])\s*|\n{1,}")         # also of Hindi, Urdu and Arabic; Chinese has no spaces
 LEVEL_NAMES = {"beginner": "Beginner", "intermediate": "Intermediate", "advanced": "Advanced", "expert": "Expert"}
@@ -564,6 +565,7 @@ class ChatPanel(QWidget):
         self.note_input.setPlaceholderText("Write a note about this document...")
         self.note_input.setFixedHeight(60)
         self.add_note_button = QPushButton("Add note")
+        plain(self.add_note_button)
         box.addWidget(self.note_input)
         box.addWidget(self.add_note_button)
         scroll = QScrollArea()

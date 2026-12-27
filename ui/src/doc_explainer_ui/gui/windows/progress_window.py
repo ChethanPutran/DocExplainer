@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderV
 
 from ..utils import clock
 from ..widgets.sidebar.learn_panel import known_before
+from ..widgets.common.buttons import plain
 
 
 def mastery_series(points: List[dict]) -> List[tuple]:
@@ -104,6 +105,7 @@ class ProgressWindow(QDialog):
         self.concepts.customContextMenuRequested.connect(self._show_menu)
         self.status = QLabel("")
         refresh, practise, close = QPushButton("Refresh"), QPushButton("Practise what is due"), QPushButton("Close")
+        plain(refresh, close)
         self.practise_button = practise
         refresh.clicked.connect(self.refresh_requested.emit)
         practise.clicked.connect(self.practise_requested.emit)

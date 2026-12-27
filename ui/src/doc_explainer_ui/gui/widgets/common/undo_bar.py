@@ -5,6 +5,7 @@ from typing import Callable
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
+from .buttons import plain
 
 SHOWN_MS = 10_000
 MARGIN = 16
@@ -17,6 +18,7 @@ class UndoBar(QFrame):
         self.setFrameShape(QFrame.Shape.StyledPanel)
         self.setAutoFillBackground(True)
         self.label, self.button = QLabel(), QPushButton("Undo")
+        plain(self.button)
         row = QHBoxLayout(self)
         row.addWidget(self.label)
         row.addWidget(self.button)

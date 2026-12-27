@@ -10,6 +10,7 @@ from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout)
 
 from ..utils import clock
+from ..widgets.common.buttons import plain
 
 WAIT_MS = 200                       # after the last key
 FEW, MANY = 5, 50                   # hits in each group; in the one that is shown alone
@@ -73,6 +74,7 @@ class SearchWindow(QDialog):
         self.message.setWordWrap(True)
         self.message.setProperty("muted", True)
         self.ask_button = QPushButton("Ask my library")
+        plain(self.ask_button)
         self.ask_button.setToolTip("Put these words to the tutor as a question. You can change them before you send them")
         self.ask_button.setAutoDefault(False)
         self.ask_button.clicked.connect(lambda: self.ask_requested.emit(self.words.text().strip(), self.collection.currentData() or ""))

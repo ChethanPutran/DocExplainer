@@ -155,7 +155,7 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 
 ### A new look ([D25](docs/design/d25-new-look.md))
 - [x] **L1** Five themes, one typeface, no fixed colours in widgets, "Font size" works. Done when: each text passes 4.5:1 in each theme (tested); photographs of the real window looked at.
-- [ ] **L2** One filled button for each window; the others are plain. Done when: a test counts them.
+- [x] **L2** One filled button for each window; the others are plain. Done when: a test counts them.
 - [ ] **L3** The tutor's choices in one line under the question. Done when: every choice of before is still there (tested).
 - [ ] **L4** The ribbon beside the page, in the Library and in the queue. Done when: it never moves back when the reader looks something up.
 - [ ] **L5** Places at the left edge, the document's own bar, Library, Research, Review and News in the main window. Done when: every action of the old toolbar is reachable.

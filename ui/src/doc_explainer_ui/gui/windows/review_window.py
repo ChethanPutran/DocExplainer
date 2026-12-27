@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QButtonGroup, QDialog, QFrame, QHBoxLayout, QLabe
                                QVBoxLayout, QWidget)
 
 from ..utils import clock
+from ..widgets.common.buttons import plain
 
 OVERVIEW, QUESTION = 0, 1
 FETCH_AT = 2                    # this many questions left, the one on screen included: ask for the next ones
@@ -62,6 +63,7 @@ class ReviewWindow(QDialog):
         self.headline, self.details, self.message = _text("reviewHeadline"), _text(), _text("panelError")
         self.start_button, self.anyway_button = QPushButton("Start"), QPushButton("Practise anyway")
         self.export_button = QPushButton("Export for Anki...")
+        plain(self.anyway_button, self.export_button)
         self.export_button.setToolTip("Concepts and their definitions as a text file. It contains text from your documents.")
         for b in (self.start_button, self.anyway_button, self.export_button):
             b.setAutoDefault(False)                                 # Enter is ours
@@ -98,6 +100,7 @@ class ReviewWindow(QDialog):
         box.addWidget(self.explanation)
         box.addStretch()
         self.stop_button, self.where_button, self.next_button = QPushButton("Stop"), QPushButton("Show me where"), QPushButton("Answer")
+        plain(self.stop_button, self.where_button)
         self.stop_button.setToolTip("What you have answered counts; the rest waits for you")
         row = QHBoxLayout()
         row.addWidget(self.stop_button)

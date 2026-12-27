@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from ..styles.icons import icon
 from ..widgets.sidebar.chat_panel import ChatPanel
+from ..widgets.common.buttons import plain
 
 STATES = {"used": "Used in the answer", "searched": "Searched: nothing was chosen from it", "not_read": "You have not read in it yet",
           "not_opened": "Not opened yet", "not_ready": "Not processed yet"}
@@ -47,6 +48,7 @@ class CoverageDialog(QDialog):
         close = QPushButton("Close")
         self.partly = [c["doc_id"] for c in coverage if is_partly(c)]
         self.all_button = QPushButton("Make all pages searchable")
+        plain(close, self.all_button)
         self.all_button.setToolTip("Reads the remaining pages on this computer. No request to the model.")
         self.all_button.setVisible(bool(self.partly))
         self.all_button.clicked.connect(self._all_pages)
