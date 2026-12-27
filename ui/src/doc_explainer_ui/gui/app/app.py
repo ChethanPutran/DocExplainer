@@ -272,7 +272,7 @@ class DocExplainerApp:
                 splash.finish(self.window_manager.main_window)
             
             # The documents of last time, once the window is on screen
-            QTimer.singleShot(100, lambda: self.window_manager.open_at_start(document_path))
+            QTimer.singleShot(100, lambda: self._after_launch(document_path))
             
             # Check for updates
             if self.ui_config.startup.check_updates:
@@ -296,6 +296,10 @@ class DocExplainerApp:
             
             return 1
     
+    def _after_launch(self, document_path: Optional[str]) -> None:
+        self.window_manager.open_at_start(document_path)        # may ask something first: the tour waits for the answer
+        self.window_manager.main_window.tour_at_first_start()
+
     def cleanup(self):
         """Cleanup application resources"""
         self.logger.info("Cleaning up application resources")

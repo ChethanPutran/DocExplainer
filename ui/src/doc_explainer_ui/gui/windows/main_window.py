@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
 )
 from ..widgets.common.contents_panel import ContentsPanel
 from ..widgets.common.find_bar import FindBar
+from ..widgets.common.tour import Tour
 from PySide6.QtCore import Qt, QTimer
 
 from ..factories import WidgetFactory, ViewerFactory
@@ -16,6 +17,7 @@ from doc_explainer_ui.config import UIConfig
 from PySide6.QtGui import QCursor, QDesktopServices, QIcon
 from PySide6.QtCore import QUrl
 from .mode_dialog import ask_mode
+from .tour_steps import tour_steps
 from ..utils.epub_book import about, damaged, is_epub, shown_name
 from ..managers.viewer_lifecycle import ViewerLifecycle
 from ..styles.icons import ALERT, icon
@@ -60,6 +62,7 @@ class MainWindow(QMainWindow):
     """Main application window"""
     sidebar: Sidebar
     toolbar: MainToolbar
+    tour: Tour | None = None                                # while it is shown
 
     def __init__(self, window_manager,
                  theme_manager: ThemeManager,
@@ -141,6 +144,10 @@ class MainWindow(QMainWindow):
 
         self.addToolBar(Qt.ToolBarArea.LeftToolBarArea, self.toolbar.rail)
         self.addAction(self.toolbar.open_link_action)           # its key works in every place
+
+        # Help is a menu, not one more button: the toolbar has no room left in a narrow window
+        self.help_menu = self.menuBar().addMenu("&Help")
+        self.tour_action = self.help_menu.addAction("Take the tour")
 
     def _setup_shortcuts(self):
         """Setup keyboard shortcuts"""
@@ -271,6 +278,7 @@ class MainWindow(QMainWindow):
         self.toolbar.theme_menu.aboutToShow.connect(self._fill_theme_menu)
         self.toolbar.mode_action.triggered.connect(lambda: self._change_mode())
         self.toolbar.settings_action.triggered.connect(lambda: self.window_manager.show_settings())
+        self.tour_action.triggered.connect(lambda: self.start_tour())
         self.toolbar.quiz_action.triggered.connect(self._show_quiz)
         self.toolbar.jobs_action.triggered.connect(lambda: self.window_manager.show_jobs())
         self.sidebar.details_requested.connect(lambda: self.window_manager.show_jobs())
@@ -1101,6 +1109,28 @@ class MainWindow(QMainWindow):
             self.config.save()
         except OSError as e:
             self.statusBar().showMessage(f"The theme is not kept for the next start: {e}", 8000)
+
+    # ------------------------------------------------------------------ the tour
+    def tour_at_first_start(self) -> None:
+        if not self.config.startup.tour_seen:
+            self.start_tour()
+
+    def start_tour(self) -> None:
+        if self.tour is None:
+            self.tour = Tour(self, tour_steps(self))
+            self.tour.finished.connect(self._tour_seen)
+            self.tour.start()
+
+    def _tour_seen(self) -> None:
+        """Finished or skipped: it does not come by itself again."""
+        self.tour = None
+        if self.config.startup.tour_seen:
+            return
+        self.config.startup.tour_seen = True
+        try:
+            self.config.save()
+        except OSError as e:
+            self.statusBar().showMessage(f"The tour will appear again at the next start, the settings could not be saved: {e}", 8000)
 
     def _on_text_selected(self, doc_id: str, text: str, page: int, position: int):
         """Handle text selection from any viewer"""

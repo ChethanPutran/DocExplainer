@@ -160,6 +160,7 @@ class CacheConfig:
 class StartupConfig:
     open_last_docs: bool = _D["startup"]["open_last_docs"]
     check_updates: bool = _D["startup"]["check_updates"]
+    tour_seen: bool = _D["startup"]["tour_seen"]
 
 
 @dataclass

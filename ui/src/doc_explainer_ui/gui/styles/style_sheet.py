@@ -121,6 +121,12 @@ class StyleSheet:
         /* What was just deleted, with Undo */
         QFrame#undoBar {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: {r}px; }}
 
+        /* The tour of the app */
+        QFrame#tourRing {{ background: transparent; border: 3px solid {t.accent_primary}; border-radius: 8px; }}
+        QFrame#tourCard {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 10px; }}
+        QLabel#tourTitle {{ font-size: 13pt; font-weight: 600; }}
+        QLabel#tourTitle[screen="true"] {{ font-size: 18pt; }}
+
         /* A note on the page, being written */
         QFrame#termWindow {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; }}
         QFrame#noteWindow {{ background: {t.background_secondary}; border: 1px solid {t.border_color};

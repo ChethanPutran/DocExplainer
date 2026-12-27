@@ -126,6 +126,9 @@ Approved by the owner 2026-12-27, with the proposals of the design.
 - [x] **W2** Getting the lists, the bell, the window, the setting. Done when: one real issue was compared with arXiv and Hugging Face; tried in the running app.
 - [x] **Q1** `GET /documents/{id}/glance` and the page with its decisions. Done when: "Undo" restores status, depth and queue; tried in the running app.
 
+### Tour of the app ([D24](docs/design/d24-tour.md))
+- [x] **T1** Welcome, each button explained and pressed, completion; shown once, again from Help. Done when: skipped or finished, it stays away; tried in a real window.
+
 ## Smaller additions (proposed 2026-12-26)
 Asked for by the owner. The decisions at the end of each design are the owner's and come before the code. They do not depend on each other.
 
