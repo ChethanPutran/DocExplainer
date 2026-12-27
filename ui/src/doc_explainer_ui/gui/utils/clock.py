@@ -79,3 +79,17 @@ def stamp(moment: Union[str, None], seconds: bool = False) -> str:
         return moment
     when = (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).astimezone(_zone())
     return f"{when.day} {when:%b %Y, %H:%M:%S}" if seconds else f"{when.day} {when:%b %Y, %H:%M}"
+
+
+def short_day(day: Optional[date]) -> str:
+    """"26 Dec", with the year if it is not this one."""
+    return "" if day is None else f"{day.day} {day:%b}" + (f" {day.year}" if day.year != today().year else "")
+
+
+def day_of(moment: Union[str, None]) -> str:
+    """The day of ``stamp`` alone, for a list."""
+    try:
+        when = datetime.fromisoformat((moment or "").replace("Z", "+00:00"))
+    except ValueError:
+        return moment or ""
+    return short_day((when if when.tzinfo else when.replace(tzinfo=timezone.utc)).astimezone(_zone()).date())

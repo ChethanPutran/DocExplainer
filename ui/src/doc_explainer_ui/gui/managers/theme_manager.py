@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QColor, QFontDatabase, QPalette
 from PySide6.QtCore import QObject, Signal
 
-from ..styles.theme import THEMES, Theme
+from ..styles.theme import THEMES, Theme, use
 from ..styles.style_sheet import StyleSheet
 
 
@@ -45,6 +45,7 @@ class ThemeManager(QObject):
             self._by_day = theme_name
         
         # Apply theme
+        use(theme)
         self._apply_palette(theme)
         self._apply_style_sheet(theme)
         

@@ -39,6 +39,7 @@ class Theme:
     dark: bool = False
     ribbon: str = "#b0234a"               # how far the reader has read; used for nothing else
     ribbon_soft: str = "#f6dee5"          # links to a passage
+    warning_soft: str = "#f9e6c3"         # ground of a small box that asks for attention
     accent_soft: str = "#e3e9ff"          # light tint of the accent: selections, hovers, checked toolbar buttons
     hover: str = "#eceff4"                # neutral hover background
     font_family: str = '"Atkinson Hyperlegible Next", "Inter", "Segoe UI", "Noto Sans", "Helvetica Neue", "DejaVu Sans", sans-serif'
@@ -92,6 +93,7 @@ class HarbourTheme(Theme):
     border_color: str = "#bfcbda"
     success: str = "#1b6e4a"
     warning: str = "#6f4c00"
+    warning_soft: str = "#f9e8c4"
     error: str = "#a8232f"
     info: str = "#0f6672"
     ribbon: str = "#a83f06"
@@ -118,6 +120,7 @@ class SepiaTheme(Theme):
     border_color: str = "#cdbb98"
     success: str = "#3f6212"
     warning: str = "#6b4300"
+    warning_soft: str = "#f2d9a0"
     error: str = "#9b2420"
     info: str = "#1f5673"
     ribbon: str = "#1f5673"
@@ -145,6 +148,7 @@ class DarkTheme(Theme):
     border_color: str = "#3a4d51"
     success: str = "#7fd1a0"
     warning: str = "#f0c878"
+    warning_soft: str = "#43361a"
     error: str = "#f59a9a"
     info: str = "#8ac6e0"
     ribbon: str = "#f07a98"
@@ -172,10 +176,24 @@ class HighContrastTheme(Theme):
     border_color: str = "#8f8f8f"
     success: str = "#5dff8f"
     warning: str = "#ffe600"
+    warning_soft: str = "#332e00"
     error: str = "#ff9c9c"
     info: str = "#7fe3ff"
     ribbon: str = "#ff8a3d"
     ribbon_soft: str = "#3d1c00"
+
+
+_shown: Theme = LightTheme()
+
+
+def now() -> Theme:
+    """The theme in use, for what a widget paints itself. Everything else gets its colours from the style sheet."""
+    return _shown
+
+
+def use(theme: Theme) -> None:
+    global _shown
+    _shown = theme
 
 
 THEMES = (LightTheme, HarbourTheme, SepiaTheme, DarkTheme, HighContrastTheme)            # in the order they are offered

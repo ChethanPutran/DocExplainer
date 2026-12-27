@@ -233,6 +233,8 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   page script in `web_viewer.py` does the same, change both).
 - Sound devices: `widgets/voice/audio_devices.py`. Always go through the sound server (`pulse`), never the audio library's default
   device. `voice.input_device: auto` = the microphone of the Bluetooth headset sound plays through.
+- Places and larger windows (D25, section 6): laid out by `page()` in `widgets/common/page.py` (band, page, `ActionBar` under a list); lists use `make_rows`, `cell` and the
+  delegates of `widgets/common/rows.py`. What a delegate paints takes its colours from `styles.theme.now()`.
 - Colours: text and background both come from `gui/styles/style_sheet.py` (object names, properties). Never fix one of them in a widget.
 - Places (D25): `widgets/common/places.py` holds the documents and the windows that open in their place; open one with `WindowManager.show_place(name, window)`. The left edge is `PlacesRail`,
   the bar above the document `MainToolbar`; `window.toolbar` has the actions of both. Whatever shows a document must go through `Places.read()`.

@@ -56,7 +56,7 @@ def test_the_library_opens_lists_documents_and_removes_a_graph(qapp, tmp_path, p
     assert pump(lambda: wm.library_window.table.rowCount() == 1)
     wm.library_window.remove_graph_requested.emit("d1")
     assert pump(lambda: ("DELETE", "/v1/documents/d1/knowledge") in server.requests)
-    assert pump(lambda: wm.library_window.table.item(0, 7).text() == "Not built")
+    assert pump(lambda: wm.library_window.table.item(0, 3).text() == "Not built")
 
 
 def test_deleting_from_the_library_calls_the_server_and_refreshes(qapp, tmp_path, pump):
@@ -85,3 +85,18 @@ def test_what_the_reader_says_about_a_concept_is_sent_and_shown(qapp, tmp_path, 
         emit()
         assert pump(lambda: ("GET", "/v1/documents/d1/learner") in server.requests)            # loaded again
         assert ("POST", f"/v1/documents/d1/concepts/ATP/{path}") in server.requests
+
+
+def test_more_pages_can_be_processed_from_the_library_without_leaving_it(qapp, tmp_path, pump, monkeypatch):
+    wm, _ = setup(tmp_path)
+    monkeypatch.setattr("PySide6.QtWidgets.QInputDialog.getInt", lambda *a, **k: (20, True))
+    wm._pages, wm._indexing, wm._index_stopped, went, asked = {}, set(), set(), [], []
+    wm.main_window.focus_document, wm.main_window.viewer_for = went.append, lambda d: None
+    half = SimpleNamespace(doc_id="d1", pages=39, indexed_pages=10)
+    wm.client.get_document = lambda d: half
+    wm.client.index_pages = lambda d, page: asked.append((d, page)) or page
+    wm._wait_for = lambda job, emit, cancel: SimpleNamespace(doc_id="d1", pages=39, indexed_pages=job)
+    wm.library_window = None
+    wm.show_library()
+    wm.library_window.pages_requested.emit("d1")
+    assert pump(lambda: wm.pages_of("d1") == (20, 39)) and asked == [("d1", 20)] and went == []

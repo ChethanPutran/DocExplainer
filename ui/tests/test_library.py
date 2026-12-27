@@ -98,3 +98,25 @@ def test_removing_a_graph_asks_first_and_only_for_documents_that_have_one(qapp, 
     assert removed == ["2"]
     w.set_documents([{**DOCS[0], "knowledge": "none"}])
     assert not w.drop_graph_button.isEnabled() and w.graph_button.isEnabled()
+
+
+def test_a_row_says_what_it_is_how_far_it_was_read_and_what_the_tutor_can_use(qapp):
+    from doc_explainer_ui.gui.widgets.common.ribbon import READ
+    from doc_explainer_ui.gui.widgets.common.rows import BELOW
+    w = LibraryWindow()
+    w.set_documents([{**DOCS[0], "pages": 39, "indexed_pages": 10, "read_to": (5, 39)}, {**DOCS[1], "filename": "page.html", "pages": 0}])
+    page, paper = 0, 1
+    assert w.table.item(paper, 0).data(BELOW) == "PDF, 2.0 KB" and w.table.item(page, 0).data(BELOW).startswith("Web page")
+    assert w.table.item(paper, 3).text() == "Ready to page 10" and w.table.item(page, 3).text() == "Partly ready"
+    assert w.table.item(paper, 1).data(READ) == (5, 39) and w.table.item(page, 1).data(READ) is None        # a web page has no pages to count
+
+
+def test_more_pages_are_offered_only_where_some_are_missing(qapp):
+    w, asked = LibraryWindow(), []
+    w.pages_requested.connect(asked.append)
+    w.set_documents([{**DOCS[0], "pages": 39, "indexed_pages": 10}, {**DOCS[1], "pages": 8, "indexed_pages": 8}])
+    assert w.bar.name.text() == "Newer" and w.pages_button.isHidden()
+    w.table.selectRow(1)
+    assert w.bar.name.text() == "Old" and not w.pages_button.isHidden()
+    w.pages_button.click()
+    assert asked == ["1"]
