@@ -1,9 +1,9 @@
 """Tables whose rows are read like a list: a title with a line below it, a state in a small box, a bar with its number."""
 from __future__ import annotations
 
-from typing import Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QModelIndex, QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHeaderView, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTableWidget,
                                QTableWidgetItem)
@@ -11,7 +11,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QHeaderView, QSt
 from ...styles.theme import now
 
 _ROLE = Qt.ItemDataRole.UserRole
-BELOW, LEAD, TONE, SHARE = _ROLE + 8, _ROLE + 9, _ROLE + 10, _ROLE + 11
+BELOW, LEAD, TONE, SHARE, PARTS = _ROLE + 8, _ROLE + 9, _ROLE + 10, _ROLE + 11, _ROLE + 12
+_WRAP = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop) | int(Qt.TextFlag.TextWordWrap)
 GRIP = "grip"                   # as LEAD: the row can be dragged
 X, Y = 12, 11                   # room around the text of a cell, as in the style sheet
 
@@ -131,6 +132,64 @@ class BarCell(QStyledItemDelegate):
         return QSize(170, 2 * Y + QFontMetrics(option.font).height())
 
 
+TITLE, SMALL, TEXT, MUTED, PLACE = "title", "small", "text", "muted", "place"       # the parts of a WrapCell
+
+
+class WrapCell(QStyledItemDelegate):
+    """``PARTS`` below each other, each over as many lines as it needs: a list of (words, kind). A PLACE is a link into a document:
+    ``place_clicked`` says which part of the cell was pressed. The table must wrap its words, or the rows stay one line high."""
+    place_clicked = Signal(QModelIndex, int)
+
+    def _laid_out(self, font: QFont, index, width: int) -> List[tuple]:
+        """(font, kind, rect, words) for each part, from 0, 0 on."""
+        out, y = [], 0
+        for words, kind in index.data(PARTS) or ():
+            f = small(font) if kind in (SMALL, PLACE) else QFont(font)
+            f.setBold(kind in (TITLE, PLACE))
+            m = QFontMetrics(f)
+            if kind == PLACE:
+                rect = QRect(0, y + 3, min(width, m.horizontalAdvance(words) + 12), m.height() + 4)
+            else:
+                rect = QRect(0, y, width, m.boundingRect(QRect(0, 0, width, 100000), _WRAP, words).height())
+            out.append((f, kind, rect, words))
+            y = rect.bottom() + 5
+        return out
+
+    def paint(self, p, option, index) -> None:
+        t, font = now(), empty_cell(self, p, option, index)
+        p.save()
+        p.setClipRect(option.rect)
+        p.translate(option.rect.left() + X, option.rect.top() + Y)
+        for f, kind, rect, words in self._laid_out(font, index, option.rect.width() - 2 * X):
+            p.setFont(f)
+            if kind == PLACE:
+                p.fillRect(rect, QColor(t.ribbon_soft))
+                p.setPen(QColor(t.ribbon))
+                p.drawText(rect, Qt.AlignmentFlag.AlignCenter, words)
+            else:
+                p.setPen(QColor(t.text_secondary if kind in (SMALL, MUTED) else t.text_primary))
+                p.drawText(rect, _WRAP, words)
+        p.restore()
+
+    def sizeHint(self, option, index) -> QSize:
+        parts = self._laid_out(index.data(Qt.ItemDataRole.FontRole) or option.font, index, max(80, option.rect.width() - 2 * X))
+        return QSize(160, 2 * Y + (parts[-1][2].bottom() + 1 if parts else QFontMetrics(option.font).height()))
+
+    def place_at(self, at: QPoint, option, index) -> int:
+        """The number of the part under the mouse, -1 = no place there."""
+        at = at - option.rect.topLeft() - QPoint(X, Y)
+        parts = self._laid_out(index.data(Qt.ItemDataRole.FontRole) or option.font, index, option.rect.width() - 2 * X)
+        return next((n for n, (_, kind, rect, _w) in enumerate(parts) if kind == PLACE and rect.contains(at)), -1)
+
+    def editorEvent(self, event, model, option, index) -> bool:
+        if event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+            n = self.place_at(event.position().toPoint(), option, index)
+            if n >= 0:
+                self.place_clicked.emit(index, n)
+                return True
+        return super().editorEvent(event, model, option, index)
+
+
 def make_rows(table: QTableWidget, columns: Sequence[str]) -> None:
     """Whole rows are selected, nothing is typed into them, and a thin line stands between them."""
     table.setProperty("rows", True)
@@ -149,11 +208,11 @@ def make_rows(table: QTableWidget, columns: Sequence[str]) -> None:
 
 
 def cell(text: str, tip: Optional[str] = None, **data) -> QTableWidgetItem:
-    """``data``: below, lead, tone, share. The tip says everything, also what the column is too narrow for."""
+    """``data``: below, lead, tone, share, parts. The tip says everything, also what the column is too narrow for."""
     item = QTableWidgetItem(text)
     item.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
     item.setToolTip(text if tip is None else tip)
-    for role, name in ((BELOW, "below"), (LEAD, "lead"), (TONE, "tone"), (SHARE, "share")):
+    for role, name in ((BELOW, "below"), (LEAD, "lead"), (TONE, "tone"), (SHARE, "share"), (PARTS, "parts")):
         if name in data:
             item.setData(role, data[name])
     if data.get("below"):

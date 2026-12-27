@@ -5,12 +5,14 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog, QInputDialog, QLabel, QMessageBox, QPushButton
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QFileDialog, QInputDialog, QLabel, QMessageBox, QPushButton, QStyleOptionViewItem
 
 from doc_explainer_sdk import DocExplainerClient
 from doc_explainer_ui.config import UIConfig
-from doc_explainer_ui.gui.windows.compare_window import COLUMNS, CompareWindow, SetupDialog, cell_text, cost_text
+from doc_explainer_ui.gui.widgets.common.rows import BELOW, X, Y
+from doc_explainer_ui.gui.windows.compare_window import COLUMNS, CompareWindow, SetupDialog, cell_parts, cell_text, cost_text
 from test_research_ui import collection, heard, paper, shown
 from test_window_manager_windows import setup
 
@@ -163,7 +165,7 @@ def test_nothing_is_read_before_the_reader_says_so_then_one_paper_after_the_othe
     made = opened(desk, pump, "p1", "p2", "p4")
     window = made.window
     assert grid(window) == [["Alpha", "", ""], ["Beta", "", ""]] and desk.service.read == []
-    assert window.cost.text() == "2 papers to read, 2 requests" and window.closed.item(0).text() == "Closed" and not window.closed_part.isHidden()
+    assert window.cost.text() == "2 papers to read, 2 requests" and "“Closed”" in window.closed.text() and not window.closed.isHidden()
     window.read_button.click()
     assert made.busy and not window.box.isEnabled() and not window.stop_button.isHidden()
     assert pump(lambda: not made.busy)
@@ -190,7 +192,7 @@ def test_stop_keeps_what_was_read_and_the_rest_can_follow(desk, pump):
     made = opened(desk, pump, "p1", "p2")
     desk.service.gate = threading.Event()
     made.read()
-    assert pump(lambda: desk.service.read) and grid(made.window)[0][1] == "Reading..."
+    assert pump(lambda: desk.service.read) and grid(made.window)[0][1] == "Reading this paper now"
     made.window.stop_button.click()
     desk.service.gate.set()
     assert pump(lambda: not made.busy) and len(desk.service.read) == 1
@@ -298,7 +300,7 @@ def test_deleting_the_last_one_leaves_an_empty_window(desk, pump):
 def test_a_paper_that_was_never_opened_can_be_opened(desk, pump):
     made, got = opened(desk, pump, "p1", "p4"), []
     desk.wm.open_paper = got.append
-    made.window.open_button.click()
+    made.window.closed.linkActivated.emit("p4")
     assert pump(lambda: got) and got[0]["id"] == "p4" and got[0]["arxiv_id"]
 
 
@@ -309,3 +311,56 @@ def test_export_writes_what_was_chosen(desk, pump, name, kind, written, data):
     desk.monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(desk.tmp / name), kind))
     made.window.export_button.click()
     assert pump(lambda: "Saved" in made.window.status.text()) and (desk.tmp / written).read_bytes() == data
+
+
+def test_a_page_in_the_table_leads_to_its_place(desk, pump):
+    made = opened(desk, pump, "p1", "p2", "p4")
+    made.read()
+    assert pump(lambda: not made.busy)
+    window, asked = made.window, heard(made.window.source_requested)
+    table, index = window.table, window.table.model().index(1, 2)
+    option = QStyleOptionViewItem()
+    option.rect, option.font = table.visualRect(index), table.font()
+    words, place = (r for _, _, r, _ in window._words._laid_out(option.font, index, option.rect.width() - 2 * X))
+    corner = option.rect.topLeft() + QPoint(X, Y)
+    QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=corner + words.center())
+    assert asked == []                                                      # the words choose the cell, only the page is a link
+    QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=corner + place.center())
+    assert len(asked) == 1 and asked[0][0] == "d2" and asked[0][1]["page"] == 4 and asked[0][1]["title"] == "Beta"
+
+
+def test_the_table_says_who_wrote_a_paper_and_hides_what_is_not_needed(desk, pump):
+    desk.service.papers[0].update(authors="A One, B Two, C Three, D Four", year=2020)
+    made = opened(desk, pump, "p1", "p2")
+    window = made.window
+    assert window.table.item(0, 0).data(BELOW) == "A One and others, 2020" and window.details.isHidden() and window.closed.isHidden()
+    assert not window.reading_part.isHidden() and window.progress.isHidden()
+    desk.service.gate = threading.Event()
+    made.read()
+    assert pump(lambda: desk.service.read) and window.doing.text() == "Reading “Alpha”, paper 1 of 2" and not window.progress.isHidden()
+    desk.service.gate.set()
+    assert pump(lambda: not made.busy) and window.reading_part.isHidden()
+
+
+def test_a_long_cell_is_cut_and_says_how_much_is_left():
+    parts = cell_parts(cell("stated", entry("word " * 80), entry("B"), entry("C")))
+    assert parts[0][0].endswith("...") and [p[0] for p in parts[1:]] == ["page 4", "and 2 more"]
+    assert cell_parts(cell("unread")) == [] and cell_parts(cell("by_reader", entry("Mine", "by_reader", page=0)))[-1][0] == "You wrote this"
+
+
+def test_a_review_can_be_written_from_the_table_of_a_collection(desk, pump):
+    made, asked = opened(desk, pump, "p1", "p2"), []
+    desk.wm.show_review_drafts = asked.append
+    assert not made.window.review_button.isHidden()
+    made.window.review_button.click()
+    assert asked == [{"id": "k", "name": "Models", "paper_ids": ["p1", "p2"]}]
+    made.window.set_comparison({**made.window.comparison, "id": "x", "collection_id": ""})
+    assert made.window.review_button.isHidden()                             # it belongs to no collection a review could be found by
+
+
+def test_the_columns_share_the_width_of_the_window(desk, pump, qapp):
+    window = opened(desk, pump, "p1").window
+    for width in (1240, 1600):
+        window.resize(width, 760)
+        qapp.processEvents()
+        assert 0 <= window.table.viewport().width() - window.table.horizontalHeader().length() < window.table.columnCount()
