@@ -69,7 +69,7 @@ class ThemeManager(QObject):
         palette.setColor(QPalette.Button, QColor(theme.accent_primary))
         palette.setColor(QPalette.ButtonText, QColor(theme.text_on_accent))
         palette.setColor(QPalette.BrightText, QColor(theme.accent_secondary))
-        palette.setColor(QPalette.Link, QColor(theme.accent_primary))
+        palette.setColor(QPalette.Link, QColor(theme.ribbon))         # links to passages, and "read to here"
         palette.setColor(QPalette.Highlight, QColor(theme.accent_primary))
         palette.setColor(QPalette.HighlightedText, QColor(theme.text_on_accent))
         

@@ -14,8 +14,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderV
 
 from ..utils import clock
 from ..widgets.common.buttons import plain
+from ..widgets.common.ribbon import READ, RibbonCell, told
 
-COLUMNS = ("Title", "Type", "Size", "Added", "Sections", "Concepts", "AI tutor")
+COLUMNS = ("Title", "Read", "Type", "Size", "Added", "Sections", "Concepts", "AI tutor")
 KNOWLEDGE_TEXT = {"ready": "Ready", "partial": "Partly ready", "failed": "Unavailable", "none": "Not built"}
 
 
@@ -59,6 +60,7 @@ class LibraryWindow(QDialog):
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for col in range(1, len(COLUMNS)):
             self.table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.setItemDelegateForColumn(1, RibbonCell(self.table))
         self.table.itemSelectionChanged.connect(self._update_buttons)
         self.table.itemDoubleClicked.connect(lambda _: self._open())
         self.status = QLabel("")
@@ -108,12 +110,14 @@ class LibraryWindow(QDialog):
         self._shown = [d for d in self._docs if needle in f"{d.get('title', '')} {d.get('filename', '')}".lower()]
         self.table.setRowCount(len(self._shown))
         for r, d in enumerate(self._shown):
-            cells = (d.get("title") or d.get("filename", ""), os.path.splitext(d.get("filename", ""))[1].lstrip(".").upper(),
+            cells = (d.get("title") or d.get("filename", ""), told(*d.get("read_to", (0, 0))), os.path.splitext(d.get("filename", ""))[1].lstrip(".").upper(),
                      human_size(d.get("size_bytes", 0)), clock.stamp(d.get("uploaded_at")),
                      str(d.get("sections", 0)), str(d.get("concepts", 0)),
                      KNOWLEDGE_TEXT.get(d.get("knowledge", "none"), d.get("knowledge", "")))
             for c, text in enumerate(cells):
                 self.table.setItem(r, c, QTableWidgetItem(text))
+            self.table.item(r, 1).setData(READ, d.get("read_to"))
+            self.table.item(r, 1).setToolTip(self.table.item(r, 1).text())
         row = next((i for i, d in enumerate(self._shown) if d["doc_id"] == keep), 0 if self._shown else -1)
         if row >= 0:
             self.table.selectRow(row)

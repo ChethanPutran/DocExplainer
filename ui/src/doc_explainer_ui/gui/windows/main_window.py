@@ -21,6 +21,7 @@ from ..managers.viewer_lifecycle import ViewerLifecycle
 from ..styles.icons import ALERT, icon
 from ..styles.theme import LABELS
 from ..widgets.base.base_viewer import ViewerState
+from ..widgets.common.ribbon import read_on
 from ..widgets.sidebar.region_card import RegionCard
 from ..widgets.viewers.notes_text import question
 from ..widgets.viewers.term_hover import ShowTermsKey
@@ -300,6 +301,8 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(8000, self._news_timer, lambda: self.window_manager.check_news())
         self._tabs_timer = QTimer(self)
         self._tabs_timer.timeout.connect(self.remember_tabs)
+        self._tabs_timer.timeout.connect(self._move_ribbon)
+        self._stayed = ("", 0)                                      # the page in front at the last look
         self._tabs_timer.start(5000)
 
         # Spoken words go into the chat box
@@ -419,6 +422,7 @@ class MainWindow(QMainWindow):
         self.lifecycle.activate(index)
         self._resume(self.tabs.currentWidget())
         self.remember_tabs()
+        self._show_ribbon()
         if self.voice_input.is_recording and self._voice_panel is self.sidebar.chat_panel:       # never let a question meant for one document reach another
             self.voice_input.stop_listening()
         self._show_contents()
@@ -719,6 +723,28 @@ class MainWindow(QMainWindow):
         front = getattr(self.tabs.currentWidget(), "current_path", "")
         remember([(v.current_path, v.resume_at or v.place()) for v in viewers], front)
 
+    def _show_ribbon(self) -> int:
+        """Of the document in front; its page, 0 for documents without pages."""
+        viewer, read_to = self.tabs.currentWidget(), getattr(self.window_manager, "read_to", None)
+        if read_to is None or not hasattr(viewer, "show_ribbon") or not viewer.current_path:
+            return 0
+        viewer.show_ribbon(read_to(viewer.current_path) or 0)
+        return viewer.get_current_page()
+
+    def _move_ribbon(self) -> None:
+        """Forward, when the reader is still on the page of the last look."""
+        page, viewer = self._show_ribbon(), self.tabs.currentWidget()
+        here = (viewer.current_path, page) if page else ("", 0)
+        stayed, self._stayed = here == self._stayed, here
+        if page and stayed and QApplication.applicationState() == Qt.ApplicationState.ApplicationActive:
+            mark = viewer.rail.mark
+            if (new := read_on(mark, page)) != mark:
+                self._put_ribbon(viewer, new)
+
+    def _put_ribbon(self, viewer, page: int) -> None:
+        self.window_manager.set_read_to(viewer.current_path, page, viewer.page_count())
+        viewer.show_ribbon(page)
+
     def _resume(self, viewer) -> None:
         """Go to where the reader was. Only a document on screen has a layout, and a locked page has to be opened first."""
         def go():
@@ -809,6 +835,8 @@ class MainWindow(QMainWindow):
         if hasattr(viewer, "regions_wanted"):
             viewer.regions_wanted.connect(lambda n, v=viewer: self.window_manager.load_regions(v.doc_id, n, v))
             viewer.region_requested.connect(lambda region, v=viewer: self._explain_region(v, region))
+        if hasattr(viewer, "show_ribbon"):
+            viewer.read_to_here.connect(lambda n, v=viewer: self._put_ribbon(v, n))
         if hasattr(viewer, "page_finished"):
             viewer.page_finished.connect(lambda n, v=viewer: self.window_manager.finish_page(v.doc_id, n))
         if hasattr(viewer, "left_page"):                     # a web page: its links open in the same tab

@@ -56,7 +56,7 @@ def test_the_library_opens_lists_documents_and_removes_a_graph(qapp, tmp_path, p
     assert pump(lambda: wm.library_window.table.rowCount() == 1)
     wm.library_window.remove_graph_requested.emit("d1")
     assert pump(lambda: ("DELETE", "/v1/documents/d1/knowledge") in server.requests)
-    assert pump(lambda: wm.library_window.table.item(0, 6).text() == "Not built")
+    assert pump(lambda: wm.library_window.table.item(0, 7).text() == "Not built")
 
 
 def test_deleting_from_the_library_calls_the_server_and_refreshes(qapp, tmp_path, pump):

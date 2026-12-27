@@ -24,8 +24,9 @@ from ..utils.paper_link import doi_link, doi_of
 from ..utils.paper_suggestions import FOLLOW_UPS, PREREQUISITES, known_as
 from ..widgets.common.bar_chart import BarChart
 from ..widgets.common.paper_map import PaperMap
+from ..widgets.common.ribbon import READ, RibbonCell, told
 
-COLUMNS = ("Paper", "State", "Time left", "Priority", "Due")
+COLUMNS = ("Paper", "State", "Read", "Time left", "Priority", "Due")
 COMPLETED = ("read", "understood", "reproduced")
 MAP = 3                             # its tab
 UNPLACED = "unplaced"
@@ -101,6 +102,7 @@ class PaperTable(QTableWidget):
         self.setColumnWidth(1, 210)
         for column in range(2, len(COLUMNS)):
             self.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        self.setItemDelegateForColumn(2, RibbonCell(self))
         if ordered:
             self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
             self.setDragDropOverwriteMode(False)
@@ -114,10 +116,11 @@ class PaperTable(QTableWidget):
             if notes and paper["id"] in notes:
                 text, sign, attention = notes[paper["id"]], "warning", True
             byline = ", ".join(str(v) for v in (paper["authors"], paper["year"] or "") if v)
-            for column, value in enumerate((paper["title"], text, time_of(paper), PRIORITY_TEXT[paper["priority"]], day(paper["deadline"]))):
+            for column, value in enumerate((paper["title"], text, told(*paper.get("read_to", (0, 0))), time_of(paper), PRIORITY_TEXT[paper["priority"]], day(paper["deadline"]))):
                 item = QTableWidgetItem(value)
                 item.setToolTip("\n".join(v for v in (paper["title"], byline) if v) if column == 0 else value)
                 self.setItem(row, column, item)
+            self.item(row, 2).setData(READ, paper.get("read_to"))
             if sign:
                 self.item(row, 1).setIcon(icon(sign, ALERT) if attention else icon(sign))
         self.select(keep)

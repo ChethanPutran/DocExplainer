@@ -49,6 +49,7 @@ class BaseDocumentViewer(BaseWidget):
     passage_requested = Signal(dict)  # {page, section, passage}: go there
     hint = Signal(str)              # for the status bar
     region_requested = Signal(dict)  # an equation, figure or table to explain
+    read_to_here = Signal(int)      # the reader puts the ribbon on this page
     pages_changed = Signal()        # pages were locked or unlocked, or the contents became known
     
     def __init__(self, parent=None, signals=None):
@@ -268,6 +269,8 @@ class BaseDocumentViewer(BaseWidget):
             self.doc_id, f"\u201c{' '.join(text.split())[: self.MAX_CONTEXT_CHARS]}\u201d  (page {page})"))
         if hasattr(self, "add_bookmark"):
             menu.addAction(icon("bookmark"), "Bookmark this place", lambda: self.add_bookmark(pos))
+        if hasattr(self, "show_ribbon"):
+            menu.addAction(f"I have read to page {page}", lambda: self.read_to_here.emit(page))
         if self._snip_surface() is not None:
             snip = menu.addAction("Snip an area to ask about...")
             snip.setEnabled(bool(self.doc_id))

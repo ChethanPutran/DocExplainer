@@ -492,8 +492,21 @@ class WindowManager:
         if window is None:
             return
         self._bg.run(lambda emit, cancel: self.client.list_documents(),
-                     on_done=lambda docs: window.set_documents([d.model_dump(mode="json") for d in docs]),
+                     on_done=lambda docs: window.set_documents(self._with_ribbons([d.model_dump(mode="json") for d in docs])),
                      on_error=lambda e: window.set_error(getattr(e, "message", None) or str(e)))
+
+    def _with_ribbons(self, documents: list) -> list:
+        """How far the reader has read is known on this computer only."""
+        files = self.recents.links()
+        for d in documents:
+            d["read_to"] = self.recents.read_to(files.get(d["doc_id"]))
+        return documents
+
+    def read_to(self, path: str) -> int:
+        return self.recents.read_to(path)[0]
+
+    def set_read_to(self, path: str, page: int, pages: int) -> None:
+        self.recents.set_read_to(path, page, pages)
 
     def open_from_library(self, doc_id: str) -> None:
         """Show the tab if the document is already open; otherwise open the local file it came from (asking for it if unknown)."""
@@ -655,6 +668,7 @@ class WindowManager:
             self._paper_of = {p["doc_id"]: p["id"] for p in shown[0] if p["doc_id"]}
             before, self._papers_before = self._papers_before, {p["id"] for p in shown[0]}
             if self.research_window is not None:
+                self._with_ribbons(shown[0])
                 self.research_window.set_data(*shown)
             if problem is not None:
                 failed(problem)

@@ -225,7 +225,7 @@ def placing(tmp_path, pump):
     service = Service()
     wm, _ = make_wm(service, tmp_path)
     wm._reading_clock, wm._paper_files, wm.open_documents = ReadingClock(), {}, {}
-    wm.recents, wm._notify_error = SimpleNamespace(add=lambda p: None, link=lambda d, p: None), lambda *a: None
+    wm.recents, wm._notify_error = SimpleNamespace(add=lambda p: None, link=lambda d, p: None, links=dict, read_to=lambda p: (0, 0)), lambda *a: None
     wm.show_research()
     assert pump(lambda: wm.research_window.papers)
     wm.research_window.place_requested.emit(MAMBA)

@@ -39,7 +39,7 @@ def test_pdf_viewer_renders_every_page_and_can_jump(qapp, tmp_path):
     doc.save(str(f))
     v = shown(PDFViewer())
     assert v.load(str(f))
-    assert v.pages_layout.count() == 3 and v.layout().itemAt(0).widget() is v.scroll_area
+    assert v.pages_layout.count() == 3 and v.scroll_area.isVisible() and v.scroll_area.width() > 0.9 * v.width()
     assert v.go_to_page(2) and v.current_page == 2 and not v.go_to_page(9)
 
 
@@ -190,7 +190,7 @@ def test_pdf_menu_acts_on_the_page_that_was_clicked(qapp, tmp_path):
     point = v.scroll_area.viewport().mapFrom(v.pages_container, second.geometry().center())
     menu = v._build_menu(point)
     assert texts(menu) == ["Explain this page", "Summarize this page", "Ask a question about this page...",
-                           "Save this page to conversation notes", "Bookmark this place",
+                           "Save this page to conversation notes", "Bookmark this place", "I have read to page 2",
                            "Snip an area to ask about...", "Add note here", "Highlight selection", "Highlight in colour",
                            "Clear highlights...", "Save highlighted PDF..."]   # no Copy: nothing is selected
     menu.actions()[0].trigger()

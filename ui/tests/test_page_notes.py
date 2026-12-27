@@ -432,7 +432,7 @@ def test_the_keys_open_a_note_and_closing_the_app_keeps_it(opened, qapp):
     from doc_explainer_ui.gui.windows.main_window import MainWindow
     path, config = opened().current_path, UIConfig()
     config.voice.output_enabled, config.indexing.mode = False, "all"
-    w = MainWindow(MagicMock(), MagicMock(), ShortcutManager(), MagicMock(), UISignals(), config)
+    w = MainWindow(MagicMock(read_to=lambda path: 0), MagicMock(), ShortcutManager(), MagicMock(), UISignals(), config)
     w.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
     w.show()
     keys = next(a for a in w.actions() if a.shortcut().toString() == "Ctrl+Shift+N")

@@ -21,6 +21,7 @@ class RecentFiles:
         self._by_doc: Dict[str, str] = {}
         self._modes: Dict[str, str] = {}       # path -> the reading mode chosen for it
         self._levels: Dict[str, str] = {}      # doc id -> the explanation level chosen for it
+        self._read: Dict[str, List[int]] = {}  # path -> [page the reader has read to, pages]
         self._open: List[dict] = []            # the tabs, in order: {"path", "place"}
         self._front = ""                       # the path of the tab in front
         self._load()
@@ -33,6 +34,7 @@ class RecentFiles:
             self._by_doc = {k: v for k, v in (data.get("library") or {}).items() if isinstance(v, str)}
             self._modes = {k: v for k, v in (data.get("modes") or {}).items() if isinstance(v, str)}
             self._levels = {k: v for k, v in (data.get("levels") or {}).items() if isinstance(v, str)}
+            self._read = {k: [int(n) for n in v] for k, v in (data.get("read") or {}).items() if isinstance(v, list) and len(v) == 2}
             tabs = data.get("open") or {}
             self._open = [{"path": t["path"], "place": t.get("place") or []} for t in tabs.get("tabs", []) if isinstance(t.get("path"), str)]
             self._front = str(tabs.get("front") or "")
@@ -45,7 +47,7 @@ class RecentFiles:
         try:
             self.file.parent.mkdir(parents=True, exist_ok=True)
             self.file.write_text(json.dumps({"documents": self._paths, "library": self._by_doc, "modes": self._modes,
-                                             "levels": self._levels, "open": {"tabs": self._open, "front": self._front}}, indent=2), encoding="utf-8")
+                                             "levels": self._levels, "read": self._read, "open": {"tabs": self._open, "front": self._front}}, indent=2), encoding="utf-8")
         except Exception as e:  # noqa: BLE001
             logger.warning("Could not save the recent files list: %s", e)
 
@@ -79,6 +81,18 @@ class RecentFiles:
         else:
             self._modes.pop(path, None)
         self._save()
+
+    # ------------------------------------------------------------------ how far each file was read (the ribbon)
+    def read_to(self, path: Optional[str]) -> Tuple[int, int]:
+        """(page, pages); (0, 0) = not known."""
+        page, pages = self._read.get(os.path.abspath(path), (0, 0)) if path else (0, 0)
+        return page, pages
+
+    def set_read_to(self, path: str, page: int, pages: int) -> None:
+        path = os.path.abspath(path)
+        if self._read.get(path) != [page, pages]:
+            self._read[path] = [page, pages]
+            self._save()
 
     # ------------------------------------------------------------------ the tabs, to open them again next time
     def set_open(self, tabs: List[Tuple[str, tuple]], front: str) -> None:
@@ -121,5 +135,6 @@ class RecentFiles:
         self._levels.pop(str(doc_id), None)
         path = self._by_doc.pop(str(doc_id), None)
         if path:
+            self._read.pop(path, None)
             self._paths = [p for p in self._paths if p != path]
         self._save()

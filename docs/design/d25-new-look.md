@@ -13,8 +13,13 @@ The screens were drawn before the code; the figures and names in them are exampl
 - Some colours are written in the widgets and are hard to read in the dark theme. "Font size" in the settings changes nothing.
 
 ## 2. The idea
-The tutor never uses what comes after the reader's position. The look shows that rule: **a ribbon, as in a book, always means "read to here"**. It lies beside the
+A reader wants to know at a glance where they are in a paper and in their pile of papers: **a ribbon, as in a book, always means "read to here"**. It lies beside the
 page, in the Library and in the reading queue. Its colour is used for nothing else, except for links to a passage. Other bars (known, searched, processed) have another colour.
+
+- It is known for documents with pages (PDF, and books, which are shown as PDF), on this computer only: `read` in `recent.json`, beside the open tabs.
+- It moves when the reader stays about five seconds on the next page, with the app in front. Looking something up, further back or far ahead, does not move it.
+- The reader can put it on any page: "I have read to page N" in the menu of the right mouse button.
+- It is what the reader has read, not what a question is answered from: that is still the page in front, as before.
 
 ## 3. Themes
 | Name in the app | Key in the settings | Ground, accent, ribbon |
