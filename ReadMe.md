@@ -1,8 +1,11 @@
-# 📘 Doc Explainer
+# Doc Explainer
 
-**A personal document tutor.** Open a document, read it in a desktop app, and ask questions in a chat. Answers are pitched
-to what *you* already know: the app builds a map of the concepts in the document, tracks what you have learned, and
-explains accordingly. It can also read answers aloud, quiz you, and remind you what you are likely to forget.
+**A personal document tutor.** Open a paper, a book or a web page, read it in a desktop app, and ask questions beside it. Answers
+are pitched to what *you* already know, and each one links to the passage it rests on.
+
+![Doc Explainer: a question about a paper, the answer with a link to its passage, the library, the reading queue, the map of papers and the daily review](docs/images/doc-explainer.gif)
+
+<sub>The app itself, with an example text and example answers.</sub>
 
 ```
 Desktop UI (PySide6)  ──►  SDK  ──REST /v1  or  JSON-RPC /rpc──►  Backend service (FastAPI)
@@ -31,38 +34,39 @@ the SDK from scripts or put another front end on the same API.
 ## What it does
 
 **Reading**
-- Open **PDF, Word (.docx), PowerPoint (.pptx), HTML, Markdown and text** files. The document is readable immediately,
-  while the server processes it in the background.
-- **Zoom** with the toolbar, `Ctrl +` / `Ctrl -` / `Ctrl 0`, or **Ctrl + mouse wheel**.
-- **Find** in the document with `Ctrl+F` (`F3` / `Shift+F3` for next / previous); PDF matches are highlighted on the page.
-- **Drag and drop** files onto the window. A **Recent** menu lists what you opened lately.
-- Right-click: copy, **Explain**, **Summarize**, **Ask**, **Save to notes**, **Bookmark this place**, **Highlight**.
+- Open **PDF, EPUB, Word, PowerPoint, HTML, Markdown and text** files, or a **web link or arXiv id**. You can read at once,
+  while the server processes the document in the background. Scanned PDFs are read with OCR, on your computer.
+- Long documents can be processed **a few pages at a time**, as you read on.
+- **Highlights** in five colours, **notes** on the page and bookmarks. Your file is never changed; you can save a copy with the highlights in it.
+- A **ribbon** beside the page shows how far you have read. Documents open again where you were.
+- Rest the pointer on a term to see its **definition** (documents with a knowledge graph).
+
+**Asking**
+- A **chat** beside the document, with sessions, notes and export to Markdown or PDF.
+- Each statement links to its **page and passage**. By default an answer uses only what you have read so far, so nothing is given away.
+- Choose the **level** (or let the tutor match it to what you know) and the **language** of the answers. Tell it when an
+  explanation was too hard or too easy.
+- **Snip** a figure, table or equation and ask about it.
+- **Ask your whole library** or one collection a question at once.
+- Speak your questions (Whisper) and hear the answers (Piper). Both run on your computer.
 
 **Learning**
-- **Chat tutor**: streamed answers in a conversation with sessions, notes and summaries. Answers use plain, spoken-style
-  language and name the section and page they come from.
-- **Adapts to you**: a knowledge graph of the document's concepts plus a model of what you know decides what to explain
-  and how deeply. Nothing later than your reading position can leak into an answer.
-- **Quizzes**: a diagnostic to place your level, and practice questions per section.
-- **Progress dashboard**: your level, mastery per concept, a progress-over-time chart, and a **review list**
-  (spaced repetition: concepts you are likely forgetting).
-- **Resources**: related passages from the document and from the web.
+- An optional **knowledge graph** of each document's concepts, and a model of what you know about them. What you learned in one
+  document counts in the next.
+- **Quizzes**, a **progress** page, and a **daily review** of what you are about to forget, from all your documents. Export for Anki.
 
-**Library and control**
-- **Library**: every processed document, with search; open it, delete it, build or remove its knowledge graph.
-- **Knowledge graph is optional**: Settings → Learning → *Always / Ask for each file / Never*. Without it you can still read
-  and ask questions; with it you get adaptive explanations, quizzes and knowledge tracking. You can build or remove it
-  per document later from the Library.
-- **Export** a conversation and its notes as Markdown or PDF.
+**Research**
+- A **reading queue** with prerequisites, time left and due dates; **collections**; and a **map** of which paper changed what.
+- **Quick pass**: one page for each paper, to decide whether it deserves your time.
+- **Compare papers** side by side, each cell with its page, and draft a **literature review** whose statements name their sources.
+- **References** in and out as BibTeX.
+- **News of your field**, once or twice a week: what was discussed, and new papers close to yours.
+- From a paper to a runnable **model**, with [Modelwright](docs/design/d09-paper-to-model.md) (optional).
 
-**Voice**
-- **Speak your questions** (Whisper, runs locally) and **hear the answers** read aloud. Output uses the free offline
-  **Piper** neural voice when installed, falling back to the system voice. Markdown symbols are never read out.
-
-**Other**
-- Scanned PDFs are read with **OCR** (RapidOCR, offline).
-- Light, dark and high-contrast themes.
-- Private per user (`X-User-Id`); your questions are stored only in chat sessions you create.
+**Yours**
+- Five themes: Cloth, Harbour, Parchment, Night and High contrast.
+- Your documents, notes and learning record stay on your computer. Parts of the text go to the language model provider you
+  choose; see [Privacy](#privacy).
 
 ---
 
@@ -88,23 +92,30 @@ Give the backend a model key (the default provider is **airouter**; others are l
 echo 'AIROUTER_API_KEY=your-key' >> .env          # or export it in your shell
 ```
 
-Run the two parts (separate terminals):
+Start the app, and the backend with it:
+
+```bash
+.venv/bin/doc-explainer --with-server                # starts the backend if none is running
+.venv/bin/doc-explainer --with-server paper.pdf      # and opens a file
+```
+
+Or run the two on their own, in separate terminals:
 
 ```bash
 .venv/bin/doc-explainer-server        # backend: http://127.0.0.1:8000  (REST /v1, JSON-RPC /rpc, docs at /docs)
 .venv/bin/doc-explainer               # desktop app
-.venv/bin/doc-explainer path/to/file.pdf      # …or open a file directly
 ```
 
-**Optional: a natural voice (Piper)**
+At the first start a short tour shows what each button does. It is also under Help > Take the tour.
+
+**Optional: a voice for the answers (Piper)**
 
 ```bash
-.venv/bin/python -m pip install piper-tts
 mkdir -p ~/.doc_explainer/voices
 .venv/bin/python -m piper.download_voices en_US-lessac-medium --download-dir ~/.doc_explainer/voices
 ```
 
-Without it the app uses the system voice (`pyttsx3`). Other voices: `en_US-amy-medium`, `en_GB-alba-medium`, …
+To use the computer's own voice instead, set `voice.output_engine: system`. Other voices: `en_US-amy-medium`, `en_GB-alba-medium`, …
 (set `voice.piper_voice` in the UI config).
 
 **Docker:** the `Dockerfile` uses `uv`; run `uv lock` first so `uv.lock` matches `pyproject.toml`.
@@ -113,24 +124,35 @@ Without it the app uses the system voice (`pyttsx3`). Other voices: `en_US-amy-m
 
 ## Using the app
 
-| Toolbar | What it does |
+**The left edge** holds the places: Read, Library, Search, Research, News, Review, and below them Jobs, Settings and Theme.
+**The bar above a document** holds what you can do with it: contents, snip, zoom, reading mode, quiz, progress and export.
+**The AI tutor** on the right has four tabs: Ask, Resources, Learn and Model. It opens for questions once the server has processed
+the document; until then you can already read.
+
+| Keys | |
 |---|---|
-| 📂 **Open** / 🕘 **Recent** | Open a file, or reopen a recent one |
-| 📚 **Library** | All processed documents: open, delete, build / remove the knowledge graph |
-| 🔍 **Zoom** | Zoom in / out (also `Ctrl` + wheel) |
-| 🧠 **Quiz me** | Diagnostic and practice quizzes |
-| 📈 **Progress** | Mastery, history and what to review |
-| ⬇ **Export chat** | Save the conversation as `.md` or `.pdf` |
-| 📋 **Job status** | Processing progress; pause, resume or cancel |
-| 🌓 **Theme** | Switch theme |
+| `Ctrl+O` / `Ctrl+L` | Open a file / a web link or arXiv id |
+| `Ctrl+K` | Search all documents, notes, highlights and conversations |
+| `Ctrl+Shift+K` | Ask your whole library |
+| `Ctrl+R` | Research: queue, collections, map |
+| `Ctrl+F`, `F3`, `Shift+F3` | Find in the document, next, previous |
+| `Ctrl+Shift+S` | Snip a figure or equation and ask about it |
+| `Ctrl+Shift+N` | Write a note at the selected words |
+| `F9` / `Ctrl+B` | Show or hide the contents / the tutor |
+| `Ctrl` + wheel, `Ctrl+0` | Zoom, reset zoom |
+| `Ctrl+W` / `Ctrl+,` | Close the tab / settings |
 
-The sidebar has three tabs: **Explanation** (chat, sessions, notes, microphone 🎤 and speaker 🔊), **Resources** and
-**Learn & Quiz**. The tutor becomes available once the server has finished processing the document (a progress marker
-shows on the tab); until then the document is fully readable.
+**Microphone:** if it seems deaf, lower the input gain in your system's sound settings. With the boost at maximum the background
+noise can be louder than your speech; the app warns about this.
 
-**Voice tips:** press 🎤 and speak; the words land in the input box. Press 🔊 to have answers read aloud, with the text
-appearing as it is spoken. If the microphone seems deaf, lower the input gain in your system sound settings: with the
-boost at maximum the background noise can exceed your speech and nothing is picked up (the app warns about this).
+### Privacy
+- The language model provider you choose gets your questions and the passages needed to answer them, and the text of a document
+  while its knowledge graph is built. With **Ollama** the model runs on your computer.
+- Embeddings, speech and OCR run on your computer. Their models are downloaded once.
+- Some features ask other services, with as little as possible: arXiv and Hugging Face for the news (dates and the search words of
+  your areas), arXiv for abstracts in a quick pass, and Semantic Scholar and OpenAlex when you choose "Suggest prerequisite papers" or
+  "Suggest follow-up papers" (that paper's id or title). Web pages and links you open are fetched from their sites. The Resources tab only
+  offers links; nothing is asked until you click one.
 
 ---
 
@@ -148,19 +170,20 @@ One source for every default: packaged YAML. **Order: packaged defaults → your
 Create the commented override files with `doc-explainer-server --init-config` (and `doc-explainer --init-config` for the UI).
 Secrets come only from the environment or `.env` (`AIROUTER_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`…).
 
-Useful settings:
+Most of it is also in Settings (`Ctrl+,`): the model and its price, voice, theme, knowledge graph and usage. For example:
 
 ```yaml
 # ui_config.yaml
+theme:
+  name: dark                 # light | harbour | sepia | dark | high_contrast
+indexing:
+  mode: ask                  # ask | as_read | interactive | all
 knowledge:
   build_graph: always        # always | ask | never
+explanation:
+  language: document         # or e.g. German
 voice:
-  output_engine: auto        # auto (Piper if installed) | piper | system
-  piper_voice: en_US-lessac-medium
-  output_rate: 150
-documents:
-  default_zoom: 1.0
-  max_recent_files: 10
+  output_engine: piper       # piper | system | auto
 ```
 
 ```yaml
@@ -170,14 +193,9 @@ llm:
   requests_per_minute: 10
 ```
 
-```yaml
-# backend_config.yaml
-knowledge_graph:
-  enabled: true              # server-wide switch for building graphs
-```
-
 **Where things are stored:** `~/.doc_explainer/` — `server/` (uploads, documents, jobs and the `system/` databases: structure,
-vectors, knowledge graph, learner, quizzes, chats), `logs/` (`app.log`, `http_logs.log`), `config/`, `voices/`, `recent.json`.
+vectors, knowledge graph, learner, quizzes, chats, research and more), `highlights/`, `books/` (EPUB copies), `logs/`, `config/`, `voices/`,
+`cache/` and `recent.json`.
 
 ---
 
@@ -205,9 +223,12 @@ REST lives under `/v1` and JSON-RPC at `/rpc` (one service layer behind both; in
 |---|---|
 | Documents | upload, list, get, delete, structure, section lookup, context |
 | Jobs | list, get, `pause` / `resume` / `cancel` (registration is a background job) |
-| Knowledge | knowledge graph, growth, concepts, prerequisites, learning path, **delete graph** |
-| Learner | learner state, diagnostic, quizzes, feedback, progress, **review**, **history** |
-| Chat | streamed chat (SSE), sessions, notes, summaries, **export** |
+| Knowledge | knowledge graph, growth, concepts, prerequisites, learning path, delete graph |
+| Learner | learner state, diagnostic, quizzes, feedback, progress, review, history |
+| Chat | streamed chat (SSE), sessions, notes, summaries, export; the same for the whole library or a collection |
+| Search | texts, notes and conversations |
+| Research | papers, prerequisites, queue, collections, areas, placing, references, comparisons, literature reviews, news |
+| Model | the model in use, its settings, usage and cost |
 
 Users are separated by the `X-User-Id` header; an API key (`DOC_EXPLAINER_API_KEY`) is required to listen on a
 non-loopback address. The server speaks plain HTTP: put TLS in front of it.
@@ -217,14 +238,14 @@ non-loopback address. The server speaks plain HTTP: put TLS in front of it.
 ## How it works
 
 ```
-upload ─► parse (pdf/docx/pptx/html/md/txt, OCR for scans) ─► one DocumentStructure
+upload ─► parse (pdf/epub/docx/pptx/html/md/txt, OCR for scans) ─► one DocumentStructure
           (document → sections → paragraphs → sentences, tables, figures)
         ─► chunk + embed ─► vector index          (text store + structure store)
         ─► knowledge graph, one LLM call per section (optional)
 
 question ─► where are you reading? ─► retrieve only text up to that point
          ─► what do you know?      ─► adapt depth, define new terms, skip the known
-         ─► stream an answer, then 3 follow-up questions
+         ─► stream an answer with links to its passages, then follow-up questions
 ```
 
 - **Time axis = reading order.** Retrieval is filtered to the reader's position and the graph is stamped with where each
@@ -237,7 +258,7 @@ question ─► where are you reading? ─► retrieve only text up to that poin
   A paused job survives a restart; re-uploading a document whose graph failed or is partial resumes the same document, and
   so does asking for a graph on a document that had none.
 
-More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`CLAUDE.md`](CLAUDE.md).
+More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), the design of each feature in [`docs/design/`](docs/design/README.md), and [`CLAUDE.md`](CLAUDE.md).
 
 ---
 
@@ -254,6 +275,12 @@ src/doc_explainer/
   core/learner     learner model, evidence, diagnostics
   core/tutor       adaptation policy, prompts, streaming, quizzes, resources
   core/chat        sessions, notes, summaries
+  core/search      full-text search over texts, notes and messages
+  core/research    papers, prerequisites, queue, collections, placing, references
+  core/synthesis   comparisons and literature reviews
+  core/news        what happened in the reader's field
+  core/lab         from a paper to a model (Modelwright)
+  core/usage       tokens and cost of each model request
   core/llm         provider wrappers (airouter, openrouter, openai, gemini, ollama)
   orchestrator     composition root: adapters, ingestion pipeline
   api              FastAPI service: jobs, REST, JSON-RPC, streaming
@@ -268,16 +295,20 @@ A core package imports only itself and `core.common`; `tests/test_core_independe
 
 ## Development and tests
 
-Use the one virtual environment at the repo root. All three packages are installed in editable mode, so code changes
+Use the one virtual environment at the repo root. The packages are installed in editable mode, so code changes
 need a restart, not a reinstall (reinstall only when dependencies or entry points change).
 
 ```bash
-.venv/bin/python -m pytest tests -q                                                  # backend (~2.5 min), real System + scripted LLM, no network
+.venv/bin/python -m pytest tests -q                                                  # backend (~4 min), real System + scripted LLM, no network
 (cd sdk && ../.venv/bin/python -m pytest tests -q)                                   # SDK
-(cd ui && QT_QPA_PLATFORM=offscreen PYTHONPATH=src:../sdk/src ../.venv/bin/python -m pytest tests -q)   # UI, offscreen
+(cd ui && QT_QPA_PLATFORM=offscreen PYTHONPATH=src:../sdk/src ../.venv/bin/python -m pytest tests -q)   # UI, offscreen (~8 min)
+(cd mcp-server && ../.venv/bin/python -m pytest tests -q)                            # MCP server
 ```
 
-Adding an API operation: `sdk/.../protocols.py` + `client.py` (sync **and** async — a parity test enforces it),
+Contributing: [`AGENTS.md`](AGENTS.md) has the rules for code, tests, commits and pull requests. Planned work is in
+[`TODO.md`](TODO.md), known problems in [`docs/design/ISSUES.md`](docs/design/ISSUES.md).
+
+Adding an API operation: `sdk/.../protocols.py` + `client.py` (sync **and** async; a parity test enforces it),
 `api/schemas.py`, `api/rest.py`, `api/rpc.py`, `api/service.py`, and the error table in `api/errors.py`.
 
 ---
@@ -286,24 +317,26 @@ Adding an API operation: `sdk/.../protocols.py` + `client.py` (sync **and** asyn
 
 | Problem | Fix |
 |---|---|
-| "Cannot reach the Doc Explainer server" | Start `doc-explainer-server` and check the URL in Settings → Server |
+| "Cannot reach the Doc Explainer server" | Start the app with `--with-server`, or start `doc-explainer-server`, and check the URL in Settings |
 | Documents stay "processing" or the graph fails | Check the key (`AIROUTER_API_KEY`) and `~/.doc_explainer/logs/app.log`; re-uploading resumes only the failed sections |
 | Microphone captures nothing | Lower the input gain / "Mic Boost" in system sound settings; the app warns when the noise level is too high |
-| Robotic voice | Install Piper (see Quick start) |
+| No voice, or a robotic one | Download a Piper voice (see Quick start) |
 | Scanned PDF gives "no readable text" | OCR needs `rapidocr-onnxruntime` (installed with the backend); very poor scans may still fail |
 | Docker build fails on `--frozen` | Run `uv lock` to refresh `uv.lock` |
 
 ---
 
 ## Known limits
-
-- DOCX/PPTX are shown as formatted text (images are not rendered).
-- A document's knowledge graph can be removed or rebuilt, but highlights are kept only while the document is open.
-- Concept-extraction quality on very large books has not been tested end to end with the current settings.
+- Word and PowerPoint files are shown as formatted text, not with their original layout.
+- Links inside a PDF cannot be clicked yet.
+- Web pages behind a login can be read in the app, but the tutor cannot use them.
+- The tutor's answers, comparisons and reviews are written by a language model. The links to the pages are there so that you can check them.
 - Reasoning models spend tokens thinking; if answers are cut off, raise `llm.max_tokens`.
+
+All known problems: [`docs/design/ISSUES.md`](docs/design/ISSUES.md).
 
 ---
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+MIT, see [`LICENSE`](LICENSE).
