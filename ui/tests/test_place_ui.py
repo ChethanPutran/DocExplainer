@@ -75,8 +75,9 @@ def test_what_was_found_stands_beside_the_guess_and_is_taken_by_click(qapp):
     assert w.idea.toPlainText() == "It forgets, I think" and w.value()["areas"] == ["phys"]    # nothing was taken over
     shown = words(w)
     assert "Your guess: Physical AI" in shown and "The same as your guess." in shown and "Uses the paper's own name: Mamba" in shown
-    assert "Changes &lt;S4&gt;" in shown and "Not among your papers" in shown and "quote was not found" in shown
-    takes = [b for b in w.found_body.findChildren(QPushButton) if b.text().startswith(("Take", "Add"))]
+    assert "Changes &lt;S4&gt;" in shown and "Not among your papers" in shown and "Quote not found" in shown and "Improves “S4”" in shown
+    takes = [b for b in w.found_body.findChildren(QPushButton) if b.text().startswith(("Use this", "Add"))]
+    assert len(takes) == 6
     for b in takes + takes[-2:]:                                        # the last two again: no second row
         b.click()
     v = w.value()
@@ -84,7 +85,7 @@ def test_what_was_found_stands_beside_the_guess_and_is_taken_by_click(qapp):
     assert v["relations"] == [{"earlier_id": "s", "relation": "improves", "change": "chooses", "quote": "q", "page": 2, "source": "ai"},
                               {"title": "Hungry Hippos", "relation": "combines", "change": "one block", "quote": "", "page": 0, "source": "ai"}]
     went = heard(w.source_requested)
-    button(w, "Page 3").click()
+    button(w, "page 3").click()
     assert went == [({"page": 3, "passage": "selective <b>", "sentence": "selective <b>", "section": "Method"},)] or went[0]["page"] == 3
 
 
@@ -256,3 +257,11 @@ def test_a_failure_leaves_what_was_written(placing, pump):
     assert pump(lambda: "still here" in w.status.text()) and w.compare.isEnabled() and w.idea.toPlainText() == "precious"
     w.save.click()
     assert pump(lambda: "Not saved" in w.status.text()) and w.save.isEnabled() and w.idea.toPlainText() == "precious"
+
+
+def test_one_step_stands_out_at_a_time(qapp):
+    def filled(w):
+        return [b.text() for b in w.findChildren(QPushButton) if b.isVisibleTo(w) and b.property("flat") is False]
+    assert filled(window(qapp)) == ["Compare with the paper (1 request)"]
+    w = window(qapp, placement(state="found", found=FOUND))
+    assert filled(w) == ["Save"] and w.title.text() == "Place “Mamba”"

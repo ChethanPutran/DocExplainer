@@ -125,6 +125,8 @@ class StyleSheet:
         QFrame#actionBar {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 4px; }}
 
         QFrame#message {{ background: {t.accent_soft}; border: none; border-radius: 4px; margin-bottom: 8px; }}
+        QLabel#unsure {{ background: {t.warning_soft}; color: {t.warning}; border-radius: 3px; padding: 2px 8px; font-weight: 600; }}
+        QPlainTextEdit#field {{ border: 1px solid {t.border_color}; border-radius: {r}px; }}
         QFrame#sheet {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; }}
         QFrame#sheet QTextBrowser, QFrame#sheet QPlainTextEdit {{ font-size: {t.font_size + 2}pt; padding: 0; }}
         QListWidget#plainList {{ background: transparent; border: none; }}
