@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QLineEdit
 from doc_explainer_ui.gui.utils.reading_clock import ReadingClock
 from doc_explainer_ui.gui.utils.url_download import DownloadError
 from doc_explainer_ui.gui.utils.paper_suggestions import FOLLOW_UPS, PREREQUISITES
+from doc_explainer_ui.gui.widgets.common.rows import BELOW
 from doc_explainer_ui.gui.windows.research_window import (MAP, CollectionDialog, GroupsDialog, PaperDialog, PickDialog, ResearchWindow, SuggestionsDialog, duration,
                                                           time_of)
 from test_service_actions import make_wm
@@ -42,6 +43,7 @@ def shown(papers=(A, B, C), queue=((C, 2, ["b"]), (B, 1, [])), collections=()):
 
 
 def texts(table, column):
+    column = table.columns.index(column) if isinstance(column, str) else column
     return [table.item(r, column).text() for r in range(table.rowCount())]
 
 
@@ -54,11 +56,11 @@ def heard(signal):
 # ---------------------------------------------------------------------------------------------- the view
 def test_the_queue_shows_the_order_the_state_and_the_time(qapp):
     window = shown()
-    assert texts(window.queue_table, 0) == ["Hybrid models", "Mamba"]
-    assert texts(window.queue_table, 1) == ["Further down: Mamba", "Ready"]
-    assert texts(window.queue_table, 3) == ["1 h", "about 1 h 30 min"]
+    assert texts(window.queue_table, "Paper") == ["Hybrid models", "Mamba"]
+    assert texts(window.queue_table, "State") == ["Further down: Mamba", "Ready"]
+    assert texts(window.queue_table, "Time left") == ["1 h", "about 1 h 30 min"]
     assert "2 papers, 2 h 30 min" in window.queue_summary.text() and "1 stands before" in window.queue_summary.text()
-    assert texts(window.papers_table, 1) == ["Read", "Ready", "Read first: Mamba"] and time_of(A) == "took 1 h" and duration(59.6) == "1 h"
+    assert texts(window.papers_table, "State") == ["Read", "Ready", "Read first: Mamba"] and time_of(A) == "took 1 h" and duration(59.6) == "1 h"
 
 
 def test_the_order_changes_with_buttons_and_the_recommended_order(qapp):
@@ -92,16 +94,38 @@ def test_a_dragged_row_asks_for_the_new_order_and_stays_until_the_service_answer
     drop(0, table.viewport().height() - 1)
     drop(1, edge(1, 0.2))                               # dropped on itself
     assert asked == [(["b", "c", "a"],), (["c", "a", "b"],), (["b", "c", "a"],)]
-    assert texts(table, 0) == ["Attention", "Mamba", "Hybrid models"]
+    assert texts(table, "Paper") == ["Attention", "Mamba", "Hybrid models"]
+
+
+def test_each_list_shows_what_is_asked_of_it(qapp):
+    placed = paper("d", "Jamba", "in_progress", authors="A One, B Two, C Three, D Four", year=2024, areas=["s"], placed=True, queue_position=1)
+    window = ResearchWindow()
+    window.set_data([placed, A], [], [{"paper": placed, "recommended_rank": 1, "read_first": []}], [], progress(), (), [{"id": "s", "name": "Sequence models"}])
+    assert [texts(window.papers_table, c) for c in ("Authors", "Area", "Queue")] == [["A One and others", ""], ["Sequence models", "Not placed yet"], ["In queue", ""]]
+    assert window.queue_table.item(0, 0).data(BELOW) == "A One and others, 2024" and window.papers_count.text() == "2 papers"
+    window.search.setText("jam")
+    assert window.papers_count.text() == "1 of 2 papers" and window.papers_bar.name.text() == "Jamba"
+
+
+def test_everything_that_can_be_done_with_a_paper_is_behind_one_button(qapp):
+    window = shown()
+    more = next(m for m, selected in window._mores if selected() is not None)
+    asked = heard(window.suggestions_requested)
+    for _ in range(2):                                          # opened twice: the actions of the first time are still good
+        more.menu().aboutToShow.emit()
+    said = [a.text() for a in more.menu().actions() if a.text()]
+    assert len(said) == len(set(said)) and {"Suggest prerequisite papers", "Suggest follow-up papers", "Set status", "Take out of the queue"} <= set(said)
+    window.suggest_before.trigger()
+    assert asked == [(C, PREREQUISITES)]
 
 
 def test_papers_are_searched_and_filtered(qapp):
     window = shown()
     window.search.setText("MAM")
-    assert texts(window.papers_table, 0) == ["Mamba"]
+    assert texts(window.papers_table, "Paper") == ["Mamba"]
     window.search.clear()
     window.show_only.setCurrentIndex(window.show_only.findData("blocked"))
-    assert texts(window.papers_table, 0) == ["Hybrid models"]
+    assert texts(window.papers_table, "Paper") == ["Hybrid models"]
 
 
 def test_a_finished_paper_offers_what_it_unlocked(qapp):
@@ -123,7 +147,7 @@ def test_a_collection_lists_its_papers_in_order_and_queues_the_unfinished(qapp):
     c = {"id": "k", "name": "Sequence models", "objective": "Know why.", "target_date": "2027-03-01", "paper_ids": ["d", "a", "b"],
          "recommended_order": ["a", "b", "d"], "read_first": {}, "progress": progress()}
     window = shown((A, B, C, d), collections=[c])
-    assert texts(window.collection_table, 0) == ["Jamba", "Attention", "Mamba"]
+    assert texts(window.collection_table, "Paper") == ["Jamba", "Attention", "Mamba"]
     assert "Know why." in window.collection_text.text() and "01 Mar 2027" in window.collection_text.text()
     queued, changed = heard(window.enqueue_requested), heard(window.collection_papers_changed)
     window.queue_all.click()
@@ -138,7 +162,7 @@ def collection(i, name, ids, recommended=None, read_first=None):
 
 def test_a_collection_warns_and_can_be_put_in_the_recommended_order(qapp):
     window = shown(collections=[collection("k", "SSM", ["c", "a", "b"], ["a", "b", "c"], {"c": ["b"]}), collection("m", "Other", ["a"])])
-    assert texts(window.collection_table, 1)[0] == "Further down: Mamba" and "1 stands before" in window.collection_text.text()
+    assert texts(window.collection_table, "State")[0] == "Further down: Mamba" and "1 stands before" in window.collection_text.text()
     changed = heard(window.collection_papers_changed)
     window.collection_order.click()
     assert changed == [("k", ["a", "b", "c"])]
@@ -153,7 +177,7 @@ def test_the_queue_of_one_collection_leaves_the_other_papers_where_they_are(qapp
     window = shown((A, B, C, d, e), queue, topics)
     asked = heard(window.reorder_requested)
     window.topic.setCurrentIndex(window.topic.findData("k"))
-    assert texts(window.queue_table, 0) == ["Hybrid models", "Mamba"] and window.queue_summary.text().startswith("2 papers")
+    assert texts(window.queue_table, "Paper") == ["Hybrid models", "Mamba"] and window.queue_summary.text().startswith("2 papers")
     window.recommended.click()
     window.queue_table.move(1, 0)
     assert asked == [(["b", "d", "c", "e"],)] * 2
@@ -169,7 +193,7 @@ def test_the_queue_of_one_collection_leaves_the_other_papers_where_they_are(qapp
 
 def test_progress_is_what_the_service_says(qapp):
     window = shown()
-    assert window.headline.text() == "1 of 3 papers finished" and window.progress_bar.value() == 33
+    assert window.headline.text() == "1 of 3 papers finished" and window.progress_bar.read == (1, 3)
     assert "05 Jan 2027" in window.projection.text() and "about 3 h left" in window.progress_text.text()
     window.chart.resize(600, 200)
     bars = [window.chart.bar(i).height() for i in range(8)]
@@ -412,17 +436,17 @@ def test_the_suggestion_buttons_ask_for_the_selected_paper_once(qapp):
     window = shown()
     asked = heard(window.suggestions_requested)
     window.queue_table.selectRow(1)
-    window.suggest_before.click()
+    window.suggest_before.trigger()
     assert not window.suggest_before.isEnabled()
-    window.suggest_after.click()                                # still asking
+    window.suggest_after.trigger()                                # still asking
     window.no_suggestions("No suggestions: busy.")
     assert window.status.text() == "No suggestions: busy."
     window.tabs.setCurrentIndex(1)                              # another list, with its own selection
     window.papers_table.selectRow(0)
-    window.suggest_after.click()
+    window.suggest_after.trigger()
     assert asked == [(B, PREREQUISITES), (A, FOLLOW_UPS)]
     window.tabs.setCurrentIndex(MAP + 1)
-    assert window.suggest_bar.isHidden()
+    assert not window.suggest_before.isEnabled() and not window.suggest_after.isEnabled()        # no paper is selected there
 
 
 def test_ticked_suggestions_are_added_and_linked_ones_left_out(qapp, monkeypatch):
@@ -489,14 +513,14 @@ def test_the_answer_of_the_index_reaches_the_window(research, pump, monkeypatch)
     monkeypatch.setattr("doc_explainer_ui.gui.managers.window_manager.suggest", lambda p, kind: ("OpenAlex", [p["title"], kind]))
     window.tabs.setCurrentIndex(1)
     window.papers_table.selectRow(0)
-    window.suggest_after.click()
+    window.suggest_after.trigger()
     assert pump(lambda: got) and got[0][1:] == (FOLLOW_UPS, "OpenAlex", ["Mamba", FOLLOW_UPS])
 
     def fail(p, kind):
         raise DownloadError("No suggestions: both are busy.")
     monkeypatch.setattr("doc_explainer_ui.gui.managers.window_manager.suggest", fail)
     window.no_suggestions("")
-    window.suggest_before.click()
+    window.suggest_before.trigger()
     assert pump(lambda: "both are busy" in window.status.text()) and window.suggest_before.isEnabled()
 
 

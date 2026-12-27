@@ -3,26 +3,14 @@ from __future__ import annotations
 
 from typing import Sequence, Tuple
 
-from PySide6.QtCore import QRect, Qt, Signal
-from PySide6.QtGui import QPainter, QPalette
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from .buttons import plain
-from .ribbon import draw_ribbon, told
+from .ribbon import RibbonLine, told
 from ...utils.layouts import clear_layout
 
 SHOWN = 5
-
-
-class _Ribbon(QWidget):
-    def __init__(self, page: int, pages: int):
-        super().__init__()
-        self._read = page, pages
-        self.setFixedSize(120, 16)
-
-    def paintEvent(self, _event) -> None:
-        painter = QPainter(self)
-        draw_ribbon(painter, QRect(0, 4, self.width(), 7), self._read, self.palette(), self.palette().color(QPalette.ColorRole.Mid))
 
 
 class _Document(QPushButton):
@@ -41,7 +29,9 @@ class _Document(QPushButton):
         row.addWidget(title, 1)
         row.addWidget(place)
         if pages:
-            row.addWidget(_Ribbon(page, pages))
+            ribbon = RibbonLine((page, pages))
+            ribbon.setFixedWidth(120)
+            row.addWidget(ribbon)
         for part in self.findChildren(QWidget):
             part.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setMinimumHeight(row.sizeHint().height())

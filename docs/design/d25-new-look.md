@@ -54,5 +54,15 @@ While no document is open, Read shows a start page: open a file or a link, or go
 ## 5. The tutor
 Level, what is sent, diagrams, language and voice move to one line under the question, where they are used. The conversation starts at the top.
 
-## 6. Not planned
+## 6. Inside the places and larger windows
+All are laid out in the same way (`widgets/common/page.py`), so that the reader looks for things in the same corner:
+
+- **A band** with the name of the place, its main actions, Refresh and Close. Tabs stand in the band.
+- **The page.** Lists have rows of two lines (`widgets/common/rows.py`): the title, and below it what tells it apart. A state stands in a small box, a share is a bar with its number.
+- **A bar under each list** with the name of the selected row and what can be done with it. What cannot be done with this row is not shown, or grey if it can be done soon.
+- One filled button for each step. Seldom wanted ones have no border. A link to a passage has the colour of the ribbon.
+
+What a widget paints itself takes its colours from the theme in use (`styles/theme.py`, `now()`); everything else from the style sheet.
+
+## 7. Not planned
 Animations, shadows and gradients: Qt style sheets draw them badly. Page colours are not changed by a theme: a document looks as its author made it.

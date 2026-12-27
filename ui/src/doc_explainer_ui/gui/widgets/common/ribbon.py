@@ -4,8 +4,11 @@ from __future__ import annotations
 from typing import Optional, Tuple
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, Signal
-from PySide6.QtGui import QPainter, QPalette, QPolygon
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPalette, QPolygon
 from PySide6.QtWidgets import QStyledItemDelegate, QWidget
+
+from ...styles.theme import now
+from .rows import Y, empty_cell, track_of
 
 READ = Qt.ItemDataRole.UserRole + 7         # of a table cell: (page, pages)
 
@@ -74,24 +77,41 @@ def _tail(p: QPainter, r: QRect, colours: QPalette, down: bool) -> None:
 
 def draw_ribbon(p: QPainter, track: QRect, read: Tuple[int, int], colours: QPalette, ground) -> None:
     """Lying: from the left, as far as was read."""
-    p.fillRect(track.adjusted(0, 2, 0, -2), ground)
+    p.fillRect(track.adjusted(0, 1, 0, -1), QColor(ground))
     if read[0]:
         _tail(p, QRect(track.left(), track.top(), max(10, round(track.width() * min(1, read[0] / read[1]))), track.height()), colours, down=False)
 
 
+class RibbonLine(QWidget):
+    """Lying on its own: how much of something was read."""
+
+    def __init__(self, read: Tuple[int, int] = (0, 0), height: int = 7):
+        super().__init__()
+        self.read, self._high = read, height
+        self.setFixedHeight(height + 6)
+
+    def show_read(self, done: int, of: int) -> None:
+        self.read = done, of
+        self.setAccessibleDescription(f"{done} of {of}")
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        if self.read[1]:
+            draw_ribbon(QPainter(self), QRect(0, 3, self.width(), self._high), self.read, self.palette(), now().border_color)
+
+
 class RibbonCell(QStyledItemDelegate):
-    """A column of a table: the ribbon lying across the cell. The cell's text says the same in words (tooltip, screen readers)."""
+    """A column of a table: the ribbon lying across the cell, and how much that is. The cell's text says it in words (tooltip, screen readers)."""
 
     def paint(self, painter, option, index) -> None:
-        super().paint(painter, option, index)
+        font = empty_cell(self, painter, option, index)
         read: Optional[Tuple[int, int]] = index.data(READ)
         if not read or not read[1]:
             return
-        track = QRect(option.rect.left() + 8, option.rect.center().y() - 3, option.rect.width() - 16, 7)
-        draw_ribbon(painter, track, read, option.palette, option.palette.color(QPalette.ColorRole.Mid))
-
-    def displayText(self, _value, _locale) -> str:
-        return ""
+        painter.save()
+        track = track_of(option, painter, f"{round(100 * min(1, read[0] / read[1]))}%", font)
+        draw_ribbon(painter, track, read, option.palette, now().border_color)
+        painter.restore()
 
     def sizeHint(self, option, index) -> QSize:
-        return QSize(110, super().sizeHint(option, index).height())
+        return QSize(170, 2 * Y + QFontMetrics(option.font).height())

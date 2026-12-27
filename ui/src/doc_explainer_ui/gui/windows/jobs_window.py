@@ -7,16 +7,17 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QTimer, Qt, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSplitter,
-                               QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout)
+from PySide6.QtCore import QTimer, Signal
+from PySide6.QtWidgets import QDialog, QHeaderView, QLabel, QMessageBox, QTableWidget, QTextEdit
 
 from ..utils import clock
-from ..widgets.common.buttons import plain
+from ..widgets.common.page import ActionBar, button, page
+from ..widgets.common.rows import BarCell, TagCell, TitleCell, cell, make_rows
 
 COLUMNS = ("Document", "State", "Progress", "What it is doing")
 STATE_TEXT = {"queued": "Waiting", "running": "Processing", "paused": "Paused", "succeeded": "Done", "failed": "Failed",
               "cancelled": "Cancelled"}
+TONES = {"running": "good", "failed": "warn"}
 CAN_PAUSE, CAN_RESUME, CAN_CANCEL = ("queued", "running"), ("paused",), ("queued", "running", "paused")
 KNOWLEDGE_TEXT = {"ready": "ready", "partial": "partly built", "failed": "could not be built", "none": "not built"}
 
@@ -67,44 +68,36 @@ class JobStatusWindow(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Job status")
         self.setModal(False)
-        self.resize(760, 460)
+        self.resize(1040, 600)
         self._jobs: List[dict] = []
         self._selected: Optional[str] = None
 
-        self.table = QTableWidget(0, len(COLUMNS))
-        self.table.setHorizontalHeaderLabels(COLUMNS)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table = QTableWidget()
+        make_rows(self.table, COLUMNS)
+        self.table.setWordWrap(True)                    # what went wrong is read here
+        for column, width in ((0, 300), (1, 130), (2, 200)):
+            self.table.setColumnWidth(column, width)
+        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        for column, kind in ((0, TitleCell), (1, TagCell), (2, BarCell)):
+            self.table.setItemDelegateForColumn(column, kind(self.table))
         self.table.itemSelectionChanged.connect(self._on_select)
         self.details = QTextEdit()
         self.details.setReadOnly(True)
         self.details.setStyleSheet("font-family: monospace;")
+        self.details.hide()
         self.status = QLabel()
-        self.status.setProperty("muted", True)
-        split = QSplitter(Qt.Orientation.Vertical)
-        split.addWidget(self.table)
-        split.addWidget(self.details)
-        refresh, close = QPushButton("Refresh now"), QPushButton("Close")
-        self.pause_button, self.resume_button, self.cancel_button = QPushButton("Pause"), QPushButton("Resume"), QPushButton("Cancel job")
-        plain(refresh, close, self.pause_button, self.resume_button, self.cancel_button)
-        self.pause_button.setToolTip("Stop at the next step and keep the work")
-        self.resume_button.setToolTip("Continue where it stopped")
-        self.cancel_button.setToolTip("Stop and throw the work away")
-        refresh.clicked.connect(self.refresh_requested.emit)
-        close.clicked.connect(self.close)
+        self.status.setWordWrap(True)
+        self.pause_button = button("Pause", "pause", "Stop at the next step and keep the work")
+        self.resume_button = button("Resume", "forward", "Continue where it stopped")
+        self.details_button = button("Details", "", "Times, numbers and ids of this job", quiet=True)
+        self.details_button.setCheckable(True)
+        self.details_button.toggled.connect(self.details.setVisible)
+        self.cancel_button = button("Cancel job", "close", "Stop and throw the work away", quiet=True)
         self.pause_button.clicked.connect(lambda: self._selected and self.pause_requested.emit(self._selected))
         self.resume_button.clicked.connect(lambda: self._selected and self.resume_requested.emit(self._selected))
         self.cancel_button.clicked.connect(self._confirm_cancel)
-        row = QHBoxLayout()
-        row.addWidget(self.status)
-        row.addStretch()
-        for b in (self.pause_button, self.resume_button, self.cancel_button, refresh, close):
-            row.addWidget(b)
-        root = QVBoxLayout(self)
-        root.addWidget(split)
-        root.addLayout(row)
+        self.bar = ActionBar(self.pause_button, self.resume_button, self.details_button, self.cancel_button)
+        page(self, "Job status", [self.status, (self.table, 3), self.bar, (self.details, 2)], refresh=self.refresh_requested.emit)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh_requested.emit)
         self.set_jobs([])
@@ -117,16 +110,16 @@ class JobStatusWindow(QDialog):
         for r, job in enumerate(self._jobs):
             pct = 100 if job["state"] == "succeeded" else int(job.get("progress", 0) * 100)
             wait = f" (#{job['queue_position']})" if job["state"] == "queued" and job.get("queue_position") else ""
-            cells = (job.get("filename", ""), STATE_TEXT.get(job["state"], job["state"]) + wait, f"{pct}%",
-                     (job.get("error") or {}).get("message") or job.get("stage", ""))
-            for c, text in enumerate(cells):
-                self.table.setItem(r, c, QTableWidgetItem(text))
+            said = (job.get("error") or {}).get("message") or job.get("stage", "")
+            for c, item in enumerate((cell(job.get("filename", "")), cell(STATE_TEXT.get(job["state"], job["state"]) + wait, tone=TONES.get(job["state"], "")),
+                                      cell(f"{pct}%", share=pct / 100), cell(said))):
+                self.table.setItem(r, c, item)
         keep = next((i for i, j in enumerate(self._jobs) if j["job_id"] == self._selected), 0 if self._jobs else -1)
         if keep >= 0:
             self.table.selectRow(keep)
         self.table.blockSignals(False)
         self._on_select()
-        self.status.setText(f"{sum(j['state'] in ('queued', 'running') for j in self._jobs)} active, {len(self._jobs)} total"
+        self.status.setText(f"{sum(j['state'] in ('queued', 'running') for j in self._jobs)} active, {len(self._jobs)} in all. You can keep reading while they run."
                             if self._jobs else "No documents have been sent to the server yet.")
 
     def _enable_controls(self, state: Optional[str]) -> None:
@@ -149,11 +142,13 @@ class JobStatusWindow(QDialog):
         rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []
         if not rows or rows[0].row() >= len(self._jobs):
             self._selected = None
+            self.bar.show_name("")
             self.details.setPlainText("Select a job to see its details." if self._jobs else "")
             self._enable_controls(None)
             return
         job = self._jobs[rows[0].row()]
         self._selected = job["job_id"]
+        self.bar.show_name(job.get("filename", ""))
         self._enable_controls(job["state"])
         bar = self.details.verticalScrollBar().value()
         self.details.setPlainText(describe(job))

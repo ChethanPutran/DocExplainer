@@ -222,7 +222,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 - Research (toolbar, Ctrl+R; `windows/research_window.py`): queue (drag to order; can show one collection), all papers, collections (own order), progress. Every change goes
   through `WindowManager._research`, which reloads everything afterwards. `utils/reading_clock.py` counts reading time (app in front,
   something moved in the last 2 minutes) and saves it each minute for documents that are papers.
-- Suggested papers (`utils/paper_suggestions.py`): Semantic Scholar and OpenAlex are asked by the UI, ONLY when one of the two suggest buttons is
+- Suggested papers (`utils/paper_suggestions.py`): Semantic Scholar and OpenAlex are asked by the UI, ONLY when one of the two suggest actions (behind "…", or the right mouse button) is
   pressed, with that paper's arXiv id, DOI or title and nothing else (allowed by the owner 2026-12-26 for these buttons, not for anything else).
 - Groups of papers (D03 section 4): `core/research/grouping.py` compares papers that are in no collection with the local embedding model (title, abstract if
   opened); `GET /research/groups` only suggests. "Group my papers" and the bar after adding a paper save what the reader confirms (`WindowManager.save_groups`).
@@ -235,6 +235,8 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   page script in `web_viewer.py` does the same, change both).
 - Sound devices: `widgets/voice/audio_devices.py`. Always go through the sound server (`pulse`), never the audio library's default
   device. `voice.input_device: auto` = the microphone of the Bluetooth headset sound plays through.
+- Places and larger windows (D25, section 6): laid out by `page()` in `widgets/common/page.py` (band, page, `ActionBar` under a list); lists use `make_rows`, `cell` and the
+  delegates of `widgets/common/rows.py`. What a delegate paints takes its colours from `styles.theme.now()`.
 - Colours: text and background both come from `gui/styles/style_sheet.py` (object names, properties). Never fix one of them in a widget.
 - Places (D25): `widgets/common/places.py` holds the documents and the windows that open in their place; open one with `WindowManager.show_place(name, window)`. The left edge is `PlacesRail`,
   the bar above the document `MainToolbar`; `window.toolbar` has the actions of both. Whatever shows a document must go through `Places.read()`.

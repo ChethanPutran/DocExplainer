@@ -44,7 +44,8 @@ def test_the_windows_show_the_chosen_zone(monkeypatch):
     clock.set_zone("Asia/Kolkata")
     library = LibraryWindow()
     library.set_documents([{"doc_id": "d", "title": "T", "filename": "t.pdf", "uploaded_at": "2026-12-25T20:30:00+00:00"}])
-    assert "26 Dec 2026, 02:00" in [library.table.item(0, c).text() for c in range(library.table.columnCount())]
+    added = library.table.item(0, 2)
+    assert added.text().startswith("26 Dec") and added.toolTip() == "26 Dec 2026, 02:00"
     text = describe({"state": "succeeded", "created_at": "2026-12-25T20:30:00+00:00", "finished_at": "2026-12-25T20:31:00+00:00"})
     assert "26 Dec 2026, 02:00:00" in text and "02:01:00" in text
     monkeypatch.setattr(clock, "now", lambda: dt.datetime(2026, 12, 28, 1, 0))             # Monday already here

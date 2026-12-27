@@ -7,9 +7,10 @@ from functools import lru_cache
 from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QIcon, QIconEngine, QPainter, QPalette, QPixmap
 
-from .theme import THEMES
+from .theme import THEMES, now
 from PySide6.QtSvg import QSvgRenderer
 
+ON_ACCENT = "on accent"                         # as the colour of an icon: for a filled button
 COLOUR, ALERT = "#5a6b8c", "#c0392b"            # for pictures made once; icon() follows the theme
 
 _PAGE = '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>'
@@ -44,6 +45,8 @@ _SHAPES = {
     "delete": '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
     "back": '<path d="M15 5l-7 7 7 7"/>',
     "forward": '<path d="M9 5l7 7-7 7"/>',
+    "up": '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    "down": '<path d="M12 5v14M6 13l6 6 6-6"/>',
     "reload": '<path d="M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5"/>',
     "external": '<path d="M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"/>',
     "copy": '<path d="M9 9h11v11H9z"/><path d="M5 15H4V4h11v1"/>',
@@ -86,7 +89,7 @@ class _Drawn(QIconEngine):
         self.name, self.colour, self.count = name, colour, count
 
     def paint(self, painter, rect, mode, state) -> None:
-        colour = self.colour or QGuiApplication.palette().color(QPalette.ColorRole.WindowText).name()
+        colour = now().text_on_accent if self.colour == ON_ACCENT else self.colour or QGuiApplication.palette().color(QPalette.ColorRole.WindowText).name()
         side = min(rect.width(), rect.height())
         place = QRectF(rect.x() + (rect.width() - side) / 2, rect.y() + (rect.height() - side) / 2, side, side)
         painter.save()
@@ -128,7 +131,7 @@ class _Drawn(QIconEngine):
 
 
 def icon(name: str, colour: str = "") -> QIcon:
-    """``colour`` only for a meaning (an alert); without it the icon has the colour of the text."""
+    """``colour`` only for a meaning (an alert) or a filled button (``ON_ACCENT``); without it the icon has the colour of the text."""
     _SHAPES[name]                                   # a wrong name fails here, not when it is painted
     return QIcon(_Drawn(name, colour))
 

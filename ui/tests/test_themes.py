@@ -43,7 +43,7 @@ def test_text_can_be_read_on_every_ground_of_every_theme(theme):
     assert contrast(theme.text_on_accent, theme.accent_primary) >= 4.5
     for text in (theme.text_primary, theme.accent_primary):
         assert contrast(text, theme.accent_soft) >= 4.5
-    assert contrast(theme.ribbon, theme.ribbon_soft) >= 4.5
+    assert contrast(theme.ribbon, theme.ribbon_soft) >= 4.5 and contrast(theme.warning, theme.warning_soft) >= 4.5
 
 
 def test_the_ribbon_is_told_apart_from_the_accent():

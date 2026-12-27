@@ -489,6 +489,8 @@ class WindowManager:
             self.library_window.refresh_requested.connect(self.refresh_library)
             self.library_window.open_requested.connect(self.open_from_library)
             self.library_window.ask_requested.connect(lambda: self.show_library_chat(""))
+            self.library_window.open_file_requested.connect(lambda: self.main_window.toolbar.open_action.trigger())
+            self.library_window.pages_requested.connect(self.process_more_of)
             self.library_window.delete_requested.connect(self.delete_from_library)
             self.library_window.build_graph_requested.connect(self.build_graph_for)
             self.library_window.remove_graph_requested.connect(self.remove_graph_for)
@@ -537,6 +539,23 @@ class WindowManager:
         path = "" if self.main_window.viewer_for(doc_id) is not None else self._file_of(doc_id, window)
         if path or self.main_window.viewer_for(doc_id) is not None:
             self.main_window.show_source(doc_id, path, citation)
+
+    def process_more_of(self, doc_id: str) -> None:
+        """More pages of a document of the library, open or not."""
+        def ask(document):
+            from PySide6.QtWidgets import QInputDialog
+            self._remember_pages(document)
+            done, total = self.pages_of(doc_id)
+            if not 0 < done < total:
+                self.refresh_library()                      # finished meanwhile
+                return
+            page, ok = QInputDialog.getInt(self.library_window, "Process pages", f"Pages 1-{done} of {total} are processed.\nProcess up to page:",
+                                           min(total, done + self.config.indexing.pages_step), done + 1, total)
+            if ok:
+                self.index_up_to(doc_id, page, then=self.refresh_library)
+
+        self._bg.run(lambda emit, cancel: self.client.get_document(doc_id), on_done=ask,
+                     on_error=lambda e: self._notify_error("Processing more pages", e))
 
     def build_graph_for(self, doc_id: str) -> None:
         """Build the knowledge graph of a document that has none (or an incomplete one): same document, no copy."""
@@ -1006,7 +1025,8 @@ class WindowManager:
             return                  # (``settled``: flipping through to the references should not process everything)
         self.index_up_to(d, max(done + self.config.indexing.pages_step, page), asked=False)
 
-    def index_up_to(self, doc_id: str, page: int, asked: bool = True) -> None:
+    def index_up_to(self, doc_id: str, page: int, asked: bool = True, then=None) -> None:
+        """``then``: instead of going to the document when it is done."""
         d = str(doc_id)
         if asked:
             self._index_stopped.discard(d)
@@ -1023,7 +1043,9 @@ class WindowManager:
             self._indexing.discard(d)
             self._structures.pop(d, None)
             self._remember_pages(document)
-            if self.main_window.focus_document(d) if asked else self.main_window.viewer_for(d):
+            if then:
+                then()
+            if self.main_window.focus_document(d) if asked and not then else self.main_window.viewer_for(d):
                 self.refresh_learning(d)
 
         def failed(err):
