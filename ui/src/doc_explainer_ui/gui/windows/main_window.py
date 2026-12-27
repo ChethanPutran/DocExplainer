@@ -18,7 +18,7 @@ from PySide6.QtCore import QUrl
 from .mode_dialog import ask_mode
 from ..utils.epub_book import about, damaged, is_epub, shown_name
 from ..managers.viewer_lifecycle import ViewerLifecycle
-from ..styles.icons import ALERT, icon
+from ..styles.icons import ALERT, icon, swatch
 from ..styles.theme import LABELS
 from ..widgets.base.base_viewer import ViewerState
 from ..widgets.common.places import READ, Places
@@ -1086,7 +1086,7 @@ class MainWindow(QMainWindow):
         menu = self.toolbar.theme_menu
         menu.clear()
         for name in self.theme_manager.get_theme_names():
-            action = menu.addAction(LABELS.get(name, name), lambda n=name: self._choose_theme(n))
+            action = menu.addAction(swatch(name), LABELS.get(name, name), lambda n=name: self._choose_theme(n))
             action.setCheckable(True)
             action.setChecked(name == self.theme_manager.current_theme)
 

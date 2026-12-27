@@ -46,6 +46,31 @@ def test_diagrams_are_asked_for_with_the_button(panel):
     assert panel.visualize_enabled()
 
 
+def test_an_answer_can_be_rated_once_there_is_one(qapp):
+    from doc_explainer_ui.gui.widgets.sidebar.feedback_bar import FeedbackBar
+    bar = FeedbackBar()
+    assert bar.isHidden()
+    bar.reset(True)
+    assert not bar.isHidden() and all(b.isEnabled() for b in bar.buttons.values())
+    bar.reset(False)
+    assert bar.isHidden()
+    bar.show_result("The next answers are simpler.", True, False)
+    assert not bar.isHidden() and not bar.again_button.isHidden()
+    bar.close()
+
+
+def test_the_tutor_offers_no_rating_before_the_first_answer(qapp):
+    from doc_explainer_ui.gui.widgets import Sidebar
+    tutor = Sidebar()
+    tutor.set_available()
+    assert tutor.feedback_bar.isHidden()
+    tutor.on_reply_done({})
+    assert not tutor.feedback_bar.isHidden()
+    tutor.set_unavailable("Wait")
+    tutor.set_available()
+    assert not tutor.feedback_bar.isHidden()            # the answer is still there
+
+
 @pytest.mark.parametrize("theme", [t() for t in THEMES], ids=lambda t: t.name)
 def test_the_drawings_of_the_style_sheet_come_with_the_app(theme):
     from pathlib import Path
