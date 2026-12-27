@@ -166,7 +166,7 @@ def test_the_interval_of_runs_uses_students_t():
 
 def test_the_sidebar_has_the_tab_and_clears_it_with_the_document(qapp):
     sidebar = Sidebar()
-    assert sidebar.tab_widget.tabText(3) == "Paper to model"
+    assert sidebar.tab_widget.tabText(3) == "Model"
     sidebar.lab_panel.set_document("d1")
     sidebar.clear()
     assert sidebar.lab_panel.doc_id == ""

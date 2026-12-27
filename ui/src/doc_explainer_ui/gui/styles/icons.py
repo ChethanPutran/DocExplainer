@@ -52,6 +52,7 @@ _SHAPES = {
     "summary": '<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
     "chart": '<path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/>',
     "lock": '<path d="M5 11h14v10H5z"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    "more": '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
     "check": '<path d="M5 12l5 5L20 7"/>',
     "snip": '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M9 9h6v6H9z"/>',
     "close": '<path d="M6 6l12 12M18 6L6 18"/>',

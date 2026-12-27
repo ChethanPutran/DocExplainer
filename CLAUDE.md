@@ -122,7 +122,8 @@ Key ideas
 ### Frontend (`ui/src/doc_explainer_ui/`)
 - `gui/windows/main_window.py` (tabs of documents, dock with the sidebar), `gui/managers/window_manager.py` (ALL service calls,
   on worker threads via `gui/utils/background.py`; results come back on the GUI thread).
-- Sidebar tabs: **Explanation** (chat: streaming, sessions, notes, mic, speaker), **Resources**, **Learn & Quiz**.
+- Sidebar tabs: **Ask** (chat: streaming, sessions, notes, mic, speaker), **Resources**, **Learn**, **Model** (D09). What goes with a question is in one line under it; language, background and
+  auto-send open with its last button (`more_button`).
 - AI features appear only when the document is ready on the server (`MainWindow._refresh_ai`); until then the document is fully
   readable and the sidebar shows progress. Right-click menu on the viewers: Copy/Select all always; Explain/Summarize/Ask greyed
   until ready. PDF pages are images: the menu acts on the clicked page's text.
@@ -251,7 +252,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 - Modelwright sign-in: the server sends `Authorization: Bearer $MODELWRIGHT_TOKEN` (variable named by `modelwright.token_env`, kept in `.env`)
   and `X-Project-Id: modelwright.project`. `lab_status` asks `GET /auth/capabilities` and says whether the token is missing, refused or
   too weak (building needs `write`, experiments `run`: role developer). One token serves every reader of this server.
-- App: sidebar tab "Paper to model" (`widgets/sidebar/lab_panel.py`, calls in `WindowManager._lab_call`, which reloads spec, models and
+- App: sidebar tab "Model" (`widgets/sidebar/lab_panel.py`, calls in `WindowManager._lab_call`, which reloads spec, models and
   comparisons after each change). Modelwright's status is asked once per run and on Refresh. Page links go through `_show_citation`.
   Defaults for comparisons: `lab:` in `ui_config.yaml`.
 
