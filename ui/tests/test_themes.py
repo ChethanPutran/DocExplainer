@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QLabel
 import doc_explainer_ui
 from doc_explainer_ui.config import UIConfig
 from doc_explainer_ui.gui.managers.theme_manager import ThemeManager
-from doc_explainer_ui.gui.styles.icons import icon, numbered
+from doc_explainer_ui.gui.styles.icons import icon, numbered, swatch
 from doc_explainer_ui.gui.styles.theme import LABELS, THEMES
 from doc_explainer_ui.gui.windows.settings_window import SettingsWindow
 
@@ -102,6 +102,13 @@ def test_icons_made_under_one_theme_are_seen_under_the_next(qapp):
     assert all(lightest(i) < 100 for i in icons)
     themes.set_theme("dark")
     assert all(lightest(i) > 200 for i in icons)
+
+
+def test_each_theme_shows_its_colours_where_it_is_chosen(qapp):
+    window = SettingsWindow(UIConfig(), ThemeManager(Screen(qapp)))
+    pictures = [window.theme.itemIcon(i).pixmap(56, 40).toImage() for i in range(window.theme.count())]
+    assert len({p.pixelColor(30, 12).name() for p in pictures}) == len(THEMES)
+    assert swatch("a theme of before").isNull()
 
 
 def test_labels_take_their_colours_from_the_theme():

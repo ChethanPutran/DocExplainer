@@ -111,7 +111,7 @@ class Sidebar(BaseWidget):
         self.unavailable_label.hide()
         self.details_button.hide()
         self.tab_widget.show()
-        self.feedback_bar.show()
+        self.feedback_bar.setVisible(self.feedback_bar.wanted)
 
     @property
     def available(self) -> bool:

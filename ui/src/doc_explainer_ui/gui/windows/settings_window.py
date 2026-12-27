@@ -6,8 +6,9 @@ from __future__ import annotations
 from typing import Optional
 
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 
+from ..styles.icons import swatch
 from ..styles.theme import LABELS
 from ..utils import clock
 from ..utils.background import Background
@@ -218,9 +219,10 @@ class SettingsWindow(QDialog):
         c = config
 
         self.theme = QComboBox()
+        self.theme.setIconSize(QSize(28, 20))
         names = theme_manager.get_theme_names()
         for name in [*names, *({c.theme.name} - set(names))]:
-            self.theme.addItem(LABELS.get(name, name), name)
+            self.theme.addItem(swatch(name), LABELS.get(name, name), name)
         self.theme.setCurrentIndex(self.theme.findData(c.theme.name))
         self._look_before = c.theme.name, c.theme.font_size
         self.font_size = _spin(6, 32, c.theme.font_size)

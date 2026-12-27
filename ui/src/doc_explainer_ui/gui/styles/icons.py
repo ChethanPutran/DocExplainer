@@ -6,6 +6,8 @@ from functools import lru_cache
 
 from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QIcon, QIconEngine, QPainter, QPalette, QPixmap
+
+from .theme import THEMES
 from PySide6.QtSvg import QSvgRenderer
 
 COLOUR, ALERT = "#5a6b8c", "#c0392b"            # for pictures made once; icon() follows the theme
@@ -145,3 +147,20 @@ def inline(name: str, size: int = 16) -> str:
     pixmap(name, size).save(buffer, "PNG")
     data = base64.b64encode(bytes(buffer.data())).decode("ascii")
     return f'<img src="data:image/png;base64,{data}" width="{size}" height="{size}" style="vertical-align: middle;">'
+
+
+def swatch(name: str) -> QIcon:
+    """A theme in small: its ground with its accent and its ribbon."""
+    theme = next((t for t in THEMES if t.name == name), None)
+    if theme is None:
+        return QIcon()
+    out = QPixmap(56, 40)
+    out.fill(QColor(theme.background_primary))
+    painter = QPainter(out)
+    painter.fillRect(QRectF(0, 0, 14, 40), QColor(theme.background_tertiary))
+    painter.fillRect(QRectF(22, 8, 26, 8), QColor(theme.accent_primary))
+    painter.fillRect(QRectF(22, 24, 18, 8), QColor(theme.ribbon))
+    painter.setPen(QColor(theme.text_secondary))
+    painter.drawRect(QRectF(0, 0, 55, 39))
+    painter.end()
+    return QIcon(out)
