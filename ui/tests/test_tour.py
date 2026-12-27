@@ -132,7 +132,13 @@ def test_every_step_shows_what_it_is_about_and_does_not_cover_it(start, pump, si
         pump(lambda: False, timeout=0.05)
         host = tour.card.parentWidget()
         assert tour.card.isVisible() and host.rect().contains(tour.card.geometry()), step.title
-        assert bool(step.targets) == tour.ring.isVisible() == (tour.opened is None), step.title
+        for b in (tour.skip_button, tour.previous_button, tour.next_button):       # nothing lies over the card, and no edge cuts it off
+            assert host.window().childAt(b.mapTo(host.window(), b.rect().center())) is b, step.title
+        assert bool(step.targets) == (tour.opened is None), step.title
+        inside = tour.opened is not None and not tour.opened.isWindow()            # a place in the main window is framed, like a panel
+        assert tour.ring.isVisible() == (bool(step.targets) or inside), step.title
+        if inside:
+            assert tour.ring.geometry().contains(tour.opened.mapTo(w, tour.opened.rect().center())), step.title
         for t in step.targets:
             assert t.isVisible(), step.title
             assert tour.ring.geometry().contains(QRect(t.mapTo(w, QPoint(0, 0)), t.size()).intersected(w.rect())), step.title
@@ -182,7 +188,7 @@ def test_a_button_is_pressed_and_its_window_explained_then_closed(start, title):
     assert tour.next_button.text() == "Show me" and tour.opened is None
     tour.next_button.click()
     opened = tour.opened
-    assert opened.isVisible() and opened.isAncestorOf(tour.card) and tour.title.text() == title
+    assert opened.isVisible() and opened.window().isAncestorOf(tour.card) and tour.title.text() == title
     tour.next_button.click()
     assert not opened.isVisible() and tour.opened is None and tour.base.isAncestorOf(tour.card) and tour.card.isVisible()
 

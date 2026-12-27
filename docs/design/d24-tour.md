@@ -6,11 +6,11 @@ Status: built 2026-12-27. What was tried is in section 5.
 
 ## 1. What the reader sees
 A welcome screen, then the buttons above the document and at the left edge one by one, then a last screen that says how to begin. A card says what the button is for; the button has a
-frame and the rest is dimmed. "Show me", or a click on the button, presses it, and the next card explains what opened, inside the window that opened. The tour closes it again.
+frame and the rest is dimmed. "Show me", or a click on the button, presses it, and the next card explains what opened. The tour closes it again.
 
 | Pressed, and what opens is explained | Explained only | Why not pressed |
 |---|---|---|
-| Contents, AI Tutor, Quiz me (panels); Reading mode, Review, Library, Search, Research, News, Job status, Settings (windows); Theme | Open, Open link, Recent, Help | The system's file dialog, a question or a menu: nothing can be shown over them |
+| Contents, AI Tutor, Quiz me (panels); Review, Library, Research, News (places in the main window, D25); Reading mode, Search, Job status, Settings (windows); Theme | Open, Open link, Recent, Read, Help | The system's file dialog, a question or a menu: nothing can be shown over them. Read only leads back to the documents |
 | Progress, when the document in front is ready | Zoom, Snip, Process pages, Export chat | They act on a document, and there is none at the first start |
 
 Buttons of the card: Next, Previous, Skip tour. Esc skips. Closing an opened window goes on with the next step.
@@ -26,7 +26,8 @@ Buttons of the card: Next, Previous, Skip tour. Esc skips. Closing an opened win
 - `windows/tour_steps.py`: the texts, and what each one points at.
 - While it is shown, clicks and keyboard shortcuts do not reach the app, so a step cannot lose what it points at.
 - `TourStep.show` does what the button does and returns the window that opened; `undo` puts back what was there: panels, the tab of the tutor, the theme (never saved).
-- The card lies inside the opened window, as a window of its own could not be placed on Wayland.
+- The card lies inside an opened window, as a window of its own could not be placed on Wayland. A place opens in the main window: it is framed like a panel, and the card stays
+  on the layer over the window. Inside the place it would lie under that layer, out of reach of the mouse.
 - Pressing costs nothing. The windows load their lists from the service, as always. News is opened with `make=False`: an issue that is due is not made, which
   would ask Hugging Face and arXiv and use a model request. Reading mode shows its question about no document in particular.
 - A part that is not on screen (a button that does not fit a very narrow window) gets its card in the middle, without a frame.
@@ -39,5 +40,5 @@ Buttons of the card: Next, Previous, Skip tour. Esc skips. Closing an opened win
 
 ## 5. Tests
 Welcome, steps, completion; Previous; skipping and finishing are kept, closing is not; restart from Help; shortcuts blocked; panels, tabs and theme as before;
-each window opens with its card and is closed again, also by the reader; News makes nothing; the frame follows the window; every step finds its widgets; every
+each window opens with its card and is closed again, also by the reader; the mouse reaches the buttons of every card; News makes nothing; the frame follows the window; every step finds its widgets; every
 button of the toolbar has a step. Tried in the real app without a service, light and dark.

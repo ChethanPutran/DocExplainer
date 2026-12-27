@@ -1,6 +1,7 @@
 """A tour of a window: one card after the other, each beside the part it is about, with the rest dimmed.
 
-A step can press a button and explain what opens, inside the window that opened; the tour closes it again.
+A step can press a button and explain what opens; the tour closes it again. A window that opened gets the card inside it; what opened as a
+part of the toured window is framed like any other part.
 """
 from __future__ import annotations
 
@@ -78,8 +79,8 @@ class Tour(QObject):
         self.window, self.steps, self.index = window, steps, -1
         self.base = _Cover(self, window, DIM)
         self.base.hide()
-        self.opened: Optional[QWidget] = None           # the window a step opened, with a cover of its own
-        self._over: Optional[_Cover] = None
+        self.opened: Optional[QWidget] = None           # what a step opened: a window, or a part of this one
+        self._over: Optional[_Cover] = None             # the cover of an opened window; a part of this one lies under ``base``
         self._watched: List[QWidget] = []
 
         self.ring = QFrame(self.base)
@@ -176,20 +177,24 @@ class Tour(QObject):
         if self.opened is not None:
             opened, self.opened = self.opened, None
             opened.removeEventFilter(self)
-            self._carry_card(self.base)                 # before its window goes
-            self._over.hide()
-            self._over.deleteLater()
-            self._over = None
+            if self._over is not None:
+                self._carry_card(self.base)             # before its window goes
+                self._over.hide()
+                self._over.deleteLater()
+                self._over = None
             opened.close()
         if self.index >= 0 and self.steps[self.index].undo is not None:
             self.steps[self.index].undo()
 
-    # ------------------------------------------------------------------ a window that a step opened
+    # ------------------------------------------------------------------ what a step opened
     def _cover_opened(self, opened: Optional[QWidget]) -> None:
         if opened is None:
             return
-        self.opened, self._over = opened, _Cover(self, opened, DIM_OPENED)
+        self.opened = opened
         opened.installEventFilter(self)
+        if opened.window() is self.window:
+            return
+        self._over = _Cover(self, opened, DIM_OPENED)
         self._over.show()
         self._carry_card(self._over)
         opened.activateWindow()
@@ -206,7 +211,7 @@ class Tour(QObject):
     def _target(self) -> QRect:
         """What the step points at, in the window. Empty when none of it can be seen."""
         rect = QRect()
-        for widget in self._watched:
+        for widget in self._watched + ([self.opened] if self.opened is not None else []):
             if widget.isVisible() and widget.window() is self.window:
                 rect = rect.united(QRect(widget.mapTo(self.window, QPoint(0, 0)), widget.size()))
         return rect.adjusted(-AROUND, -AROUND, AROUND, AROUND).intersected(self.window.rect()) if not rect.isEmpty() else rect
@@ -228,14 +233,14 @@ class Tour(QObject):
 
     def _card_place(self, area: QRect, target: QRect) -> QPoint:
         """Below, right, left or above the target, where it fits; else in the middle of it, or of the window.
-        In a window that was opened: in the corner, where it hides least."""
+        Over something that was opened: in the corner, where it hides least."""
         w, h = self.card.width(), self.card.height()
         room = area.adjusted(EDGE, EDGE, -EDGE, -EDGE)
 
         def inside(x: int, y: int) -> QPoint:
             return QPoint(max(room.left(), min(x, room.right() - w + 1)), max(room.top(), min(y, room.bottom() - h + 1)))
 
-        if self._over is not None:
+        if self.opened is not None:
             return inside(room.right(), room.bottom())
         if target.isEmpty():
             return inside((area.width() - w) // 2, (area.height() - h) // 2)
