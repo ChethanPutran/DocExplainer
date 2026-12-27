@@ -42,6 +42,7 @@ class StyleSheet:
         QToolBar QToolButton[popupMode="1"] {{ padding-right: 24px; }}
         QToolButton::menu-button {{ border: none; width: 18px; }}
         QToolButton::menu-arrow, QToolButton::menu-indicator {{ image: url("{ICONS}/chevron_{line}.svg"); width: 9px; height: 9px; }}
+        QToolButton#more::menu-indicator {{ image: none; width: 0; }}
         QToolBar#rail {{ border-bottom: none; border-right: 1px solid {t.border_color}; padding: 6px 4px; spacing: 2px; }}
         QToolBar#rail QToolButton {{ min-width: 58px; padding: 6px 4px; }}
 
@@ -120,6 +121,10 @@ class StyleSheet:
         QLabel#fieldTitle {{ font-weight: 600; }}
         QFrame#rule {{ background: {t.border_color}; border: none; }}
         QFrame#actionBar {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 4px; }}
+
+        QFrame#message {{ background: {t.accent_soft}; border: none; border-radius: 4px; margin-bottom: 8px; }}
+        QListWidget#plainList {{ background: transparent; border: none; }}
+        QListWidget#plainList::item {{ border-radius: 4px; }}
 
         /* While no document is open */
         QFrame#dropArea {{ background: {t.background_secondary}; border: 2px dashed {t.border_color}; border-radius: 10px; }}

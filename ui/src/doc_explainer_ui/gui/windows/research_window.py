@@ -10,23 +10,28 @@ import os
 import re
 from typing import Dict, Iterable, List, Optional, Sequence
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QKeySequence
+from PySide6.QtCore import QRect, QSize, Qt, Signal
+from PySide6.QtGui import QAction, QColor, QFontMetrics, QKeySequence
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox, QProgressBar,
+                               QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox,
                                QPushButton, QScrollArea, QSpinBox, QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QToolButton,
-                               QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QStyledItemDelegate, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..styles.icons import ALERT, icon
+from ..styles.theme import now
 from ..utils import clock
 from ..utils.map_layout import by_change, by_prerequisites
 from ..utils.paper_link import doi_link, doi_of
 from ..utils.paper_suggestions import FOLLOW_UPS, PREREQUISITES, known_as
 from ..widgets.common.bar_chart import BarChart
+from ..widgets.common.page import ActionBar, button, fill, heading, line, page, tool
 from ..widgets.common.paper_map import PaperMap
-from ..widgets.common.ribbon import READ, RibbonCell, told
+from ..widgets.common.ribbon import READ, RibbonCell, RibbonLine, draw_ribbon, told
+from ..widgets.common.rows import GRIP, TagCell, TitleCell, cell, empty_cell, make_rows, small
 
-COLUMNS = ("Paper", "State", "Read", "Time left", "Priority", "Due")
+QUEUE = ("Paper", "Read", "Time left", "State", "Priority", "Due")          # the columns of each list
+PAPERS = ("Paper", "Authors", "Year", "State", "Area", "Queue")
+COLLECTION = ("Paper", "Read", "State", "Time left")
 COMPLETED = ("read", "understood", "reproduced")
 MAP = 3                             # its tab
 UNPLACED = "unplaced"
@@ -56,15 +61,18 @@ def names(ids: Iterable[str], papers: Dict[str, dict], most: int = 2) -> str:
 
 
 def state_of(paper: dict, papers: Dict[str, dict]) -> tuple:
-    """(text, icon name, needs attention). Always in words: the colour of an icon is not enough."""
+    """(text, needs attention). Always in words: a colour is not enough."""
     status = paper["status"]
-    if status in COMPLETED:
-        return STATUS_TEXT[status], "check", False
-    if status in ("in_progress", "paused", "skimmed", "skipped"):
-        return STATUS_TEXT[status], {"in_progress": "mode", "paused": "pause", "skipped": "cancelled"}.get(status, "note"), False
+    if status in COMPLETED or status in ("in_progress", "paused", "skimmed", "skipped"):
+        return STATUS_TEXT[status], False
     if paper["readiness"] == "blocked":
-        return f"Read first: {names(paper['blocked_by'], papers)}", "warning", True
-    return "Ready", "", False
+        return f"Read first: {names(paper['blocked_by'], papers)}", True
+    return "Ready", False
+
+
+def by_text(authors: str) -> str:
+    names_ = [a.strip() for a in authors.split(",") if a.strip()]
+    return f"{names_[0]} and others" if len(names_) > 3 else ", ".join(names_)
 
 
 def warnings(read_first: Dict[str, List[str]], papers: Dict[str, dict]) -> Dict[str, str]:
@@ -85,44 +93,51 @@ def time_of(paper: dict) -> str:
 
 # ---------------------------------------------------------------------------------------------- parts
 class PaperTable(QTableWidget):
-    """Papers in rows. With ``ordered``, rows can be dragged; the new order is announced, not applied."""
+    """Papers in rows. With ``lead``, rows can be dragged (the new order is announced, not applied) and start with a grip or their number."""
     reordered = Signal(list)
 
-    def __init__(self, ordered: bool = False):
-        super().__init__(0, len(COLUMNS))
+    def __init__(self, columns: Sequence[str], lead: str = ""):
+        super().__init__()
         self.papers: List[dict] = []
-        self.setHorizontalHeaderLabels(COLUMNS)
-        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.setAlternatingRowColors(True)
-        self.verticalHeader().setVisible(ordered)
-        self.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
-        self.setColumnWidth(1, 210)
-        for column in range(2, len(COLUMNS)):
-            self.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
-        self.setItemDelegateForColumn(2, RibbonCell(self))
-        if ordered:
+        self.columns, self._lead = columns, lead
+        make_rows(self, columns)
+        head = self.horizontalHeader()
+        for i, column in enumerate(columns):
+            head.setSectionResizeMode(i, QHeaderView.ResizeMode.Stretch if i == 0 else QHeaderView.ResizeMode.Interactive if column in ("Read", "State", "Authors") else
+                                      QHeaderView.ResizeMode.ResizeToContents)
+            if column in ("Read", "State", "Authors"):
+                self.setColumnWidth(i, 210)
+            kind = {"Paper": TitleCell, "Read": RibbonCell, "State": TagCell}.get(column)
+            if kind:
+                self.setItemDelegateForColumn(i, kind(self))
+        if lead:
             self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
             self.setDragDropOverwriteMode(False)
 
-    def fill(self, papers: Sequence[dict], everything: Dict[str, dict], notes: Optional[Dict[str, str]] = None) -> None:
+    def fill(self, papers: Sequence[dict], everything: Dict[str, dict], notes: Optional[Dict[str, str]] = None, areas: Optional[Dict[str, str]] = None) -> None:
+        """``notes``: what to say instead of the state; ``areas``: their names."""
         keep = self.selected_id()
         self.papers = list(papers)
         self.setRowCount(len(self.papers))
         for row, paper in enumerate(self.papers):
-            text, sign, attention = state_of(paper, everything)
+            text, attention = state_of(paper, everything)
             if notes and paper["id"] in notes:
-                text, sign, attention = notes[paper["id"]], "warning", True
-            byline = ", ".join(str(v) for v in (paper["authors"], paper["year"] or "") if v)
-            for column, value in enumerate((paper["title"], text, told(*paper.get("read_to", (0, 0))), time_of(paper), PRIORITY_TEXT[paper["priority"]], day(paper["deadline"]))):
-                item = QTableWidgetItem(value)
-                item.setToolTip("\n".join(v for v in (paper["title"], byline) if v) if column == 0 else value)
-                self.setItem(row, column, item)
-            self.item(row, 2).setData(READ, paper.get("read_to"))
-            if sign:
-                self.item(row, 1).setIcon(icon(sign, ALERT) if attention else icon(sign))
+                text, attention = notes[paper["id"]], True
+            below = ", ".join(str(v) for v in (by_text(paper["authors"]), paper["year"] or "") if v)
+            area = next((areas[a] for a in paper.get("areas", ()) if a in areas), "") if areas else ""
+            for column, name in enumerate(self.columns):
+                self.setItem(row, column, {
+                    "Paper": lambda: cell(paper["title"], "\n".join(v for v in (paper["title"], paper["authors"], str(paper["year"] or "")) if v),
+                                          below="" if "Authors" in self.columns else below, lead=GRIP if self._lead == GRIP else str(row + 1) if self._lead else ""),
+                    "Read": lambda: cell(told(*paper.get("read_to", (0, 0)))),
+                    "State": lambda: cell(text, tone="warn" if attention else "good" if paper["status"] == "in_progress" else ""),
+                    "Time left": lambda: cell(time_of(paper)), "Priority": lambda: cell(PRIORITY_TEXT[paper["priority"]]),
+                    "Due": lambda: cell(clock.short_day(dt.date.fromisoformat(paper["deadline"])) if paper["deadline"] else "", day(paper["deadline"])),
+                    "Authors": lambda: cell(by_text(paper["authors"]), paper["authors"]), "Year": lambda: cell(str(paper["year"] or "")),
+                    "Area": lambda: cell(area or ("" if paper.get("placed") else "Not placed yet")), "Queue": lambda: cell("In queue" if paper["queue_position"] else ""),
+                }[name]())
+                if name == "Read":
+                    self.item(row, column).setData(READ, paper.get("read_to"))
         self.select(keep)
 
     def selected_id(self) -> Optional[str]:
@@ -153,6 +168,31 @@ class PaperTable(QTableWidget):
         event.setDropAction(Qt.DropAction.IgnoreAction)         # Qt must not move the cells itself
         event.accept()
         self.move(self.currentRow(), row)
+
+
+class CollectionCell(QStyledItemDelegate):
+    """A collection in the list at the left: its name, how much of it is finished, and the ribbon."""
+
+    def paint(self, p, option, index) -> None:
+        c, t, font = index.data(Qt.ItemDataRole.UserRole + 1), now(), empty_cell(self, p, option, index)
+        room, font_ = option.rect.adjusted(12, 9, -12, -9), small(font)
+        font.setBold(True)
+        metrics, below = QFontMetrics(font), QFontMetrics(font_)
+        p.save()
+        for f, colour, text, down, m in ((font, t.text_primary, c["name"], 0, metrics), (font_, t.text_secondary, finished_text(c["progress"]), metrics.height() + 3, below)):
+            p.setFont(f)
+            p.setPen(QColor(colour))
+            p.drawText(room.translated(0, down), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, m.elidedText(text, Qt.TextElideMode.ElideRight, room.width()))
+        draw_ribbon(p, QRect(room.left(), room.bottom() - 7, room.width(), 8), (c["progress"]["completed"], max(1, c["progress"]["total"])), option.palette, t.border_color)
+        p.restore()
+
+    def sizeHint(self, option, _index) -> QSize:
+        return QSize(120, 18 + QFontMetrics(option.font).height() + QFontMetrics(small(option.font)).height() + 17)
+
+
+def finished_text(progress: dict) -> str:
+    total, done = progress["total"], progress["completed"]
+    return f"{total} paper{'s' * (total != 1)}, " + ("none" if not done else "all" if done == total else str(done)) + " finished" if total else "No papers yet"
 
 
 class PaperPicker(QWidget):
@@ -579,6 +619,16 @@ def _page(*parts) -> QWidget:
     return page
 
 
+def _tab(*parts) -> QWidget:
+    """One tab of the window; see ``fill``."""
+    out = QWidget()
+    box = QVBoxLayout(out)
+    box.setContentsMargins(28, 20, 28, 20)
+    box.setSpacing(14)
+    fill(box, parts)
+    return out
+
+
 # ---------------------------------------------------------------------------------------------- the window
 class ResearchWindow(QDialog):
     refresh_requested = Signal()
@@ -613,7 +663,7 @@ class ResearchWindow(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Research")
         self.setModal(False)
-        self.resize(980, 640)
+        self.resize(1180, 720)
         self.papers: Dict[str, dict] = {}
         self.queue: List[dict] = []
         self.collections: List[dict] = []
@@ -624,6 +674,14 @@ class ResearchWindow(QDialog):
         self.paper_form: Optional[PaperDialog] = None           # while it is open
         self._fits: List[dict] = []                             # collections offered for papers just added
 
+        asks = "Asks Semantic Scholar and OpenAlex, two public indexes. Only this paper's arXiv id, DOI or title is sent."
+        self.suggest_before, self.suggest_after = QAction("Suggest prerequisite papers", self), QAction("Suggest follow-up papers", self)
+        self.suggest_before.setToolTip(f"What this paper builds on. {asks}")
+        self.suggest_after.setToolTip(f"What builds on this paper. {asks}")
+        self._asking = False
+        self.suggest_before.triggered.connect(lambda: self._suggest(PREREQUISITES))
+        self.suggest_after.triggered.connect(lambda: self._suggest(FOLLOW_UPS))
+
         self.finished_queue, self.finished_open = QPushButton("Add to the queue"), _flat("Open")
         self.finished_queue.clicked.connect(self._queue_unlocked)
         self.finished_open.clicked.connect(lambda: (self.finished_bar.hide(), self.open_requested.emit(self._unlocked[0])))
@@ -632,6 +690,7 @@ class ResearchWindow(QDialog):
         self.fits_add.clicked.connect(self._take_fits)
         self.fits_bar, self.fits_text = self._message_bar(self.fits_add)
 
+        self._mores: List[tuple] = []
         self.tabs = QTabWidget()
         self.tabs.addTab(self._queue_tab(), "Reading queue")
         self.tabs.addTab(self._papers_tab(), "All papers")
@@ -646,37 +705,33 @@ class ResearchWindow(QDialog):
         add_menu.addSeparator()
         self.import_action = add_menu.addAction("Import references (BibTeX)...")
         self.import_action.triggered.connect(self._import)
-        self.export_button = _flat("Export references...", "All papers, or the selected collection, as BibTeX for LaTeX or Zotero", "export")
+        self.export_button = button("Export references", "export", "All papers, or the selected collection, as BibTeX for LaTeX or Zotero", quiet=True)
         self.export_button.clicked.connect(self._export)
-        self.add_button = QPushButton("Add papers")
+        self.add_button = button("Add papers", "add")
         self.add_button.setMenu(add_menu)
         self.status = QLabel("")
         self.status.setProperty("muted", True)
         self.status.setWordWrap(True)
-        refresh, close = _flat("Refresh"), _flat("Close")
-        refresh.clicked.connect(self.refresh_requested.emit)
-        close.clicked.connect(self.close)
-        bottom = QHBoxLayout()
-        bottom.addWidget(self.add_button)
-        bottom.addWidget(self.export_button)
-        bottom.addWidget(self.status, 1)
-        bottom.addWidget(refresh)
-        bottom.addWidget(close)
-        root = QVBoxLayout(self)
-        root.addWidget(self.finished_bar)
-        root.addWidget(self.fits_bar)
-        root.addWidget(self.tabs, 1)
-        root.addWidget(self._suggest_bar())
-        root.addLayout(bottom)
+        self.status.setContentsMargins(28, 0, 28, 12)
+        page(self, "Research", (), (self.export_button, self.add_button), self.refresh_requested.emit, self.tabs)
+        messages = _page(self.finished_bar, self.fits_bar)
+        messages.layout().setContentsMargins(28, 0, 28, 0)
+        self.layout().insertWidget(1, messages)
+        self.layout().addWidget(self.status)
+        self.tabs.currentChanged.connect(self._update_buttons)
+        self._say("")
         self._update_buttons()
+
+    def _say(self, text: str) -> None:
+        self.status.setText(text)
+        self.status.setVisible(bool(text))              # (no empty line under the lists)
 
     # ------------------------------------------------------------------ building the tabs
     @staticmethod
     def _message_bar(*buttons: QWidget) -> tuple:
         """(bar, its text): hidden until there is something to say, closed with its cross."""
         bar, text, close = QFrame(), QLabel(""), QToolButton()
-        bar.setObjectName("noteCard")
-        bar.setProperty("kind", "summary")
+        bar.setObjectName("message")
         text.setWordWrap(True)
         close.setIcon(icon("close"))
         close.setToolTip("Close this message")
@@ -688,19 +743,6 @@ class ResearchWindow(QDialog):
         bar.hide()
         return bar, text
 
-    def _suggest_bar(self) -> QWidget:
-        """One pair of buttons for the paper selected in whichever list is in front."""
-        asks = "Asks Semantic Scholar and OpenAlex, two public indexes. Only this paper's arXiv id, DOI or title is sent."
-        self.suggest_before = _flat("Suggest prerequisite papers", f"What the selected paper builds on. {asks}", "back")
-        self.suggest_after = _flat("Suggest follow-up papers", f"What builds on the selected paper. {asks}", "forward")
-        self._asking = False
-        self.suggest_before.clicked.connect(lambda: self._suggest(PREREQUISITES))
-        self.suggest_after.clicked.connect(lambda: self._suggest(FOLLOW_UPS))
-        self.tabs.currentChanged.connect(self._update_buttons)
-        self.suggest_bar = _page(_row(self.suggest_before, self.suggest_after, None))
-        self.suggest_bar.layout().setContentsMargins(0, 0, 0, 0)
-        return self.suggest_bar
-
     def _selected(self) -> Optional[dict]:
         """The paper selected in the list in front."""
         lists = (self.queue_table, self.papers_table, self.collection_table)
@@ -709,10 +751,10 @@ class ResearchWindow(QDialog):
             return self.papers.get(self.map.selected_id())
         return self.papers.get(lists[front].selected_id() or "") if front < len(lists) else None
 
-    def _paper_buttons(self, table: PaperTable) -> List[QPushButton]:
+    def _paper_buttons(self, table: PaperTable, main: bool = True) -> List[QPushButton]:
         """The actions every list of papers has."""
-        open_, done, edit = QPushButton("Open"), _flat("Mark as read", sign="check"), _flat("Edit...", sign="edit")
-        place = _flat("Place...", "Where it belongs, what is new in it and which earlier papers it changes", "outline")
+        open_, done, edit = button("Open", main=main), button("Mark as read", "check"), button("Edit", "edit")
+        place = button("Place", "outline", "Where it belongs, what is new in it and which earlier papers it changes")
         place.clicked.connect(lambda: self._with(table, self.place_requested.emit))
         open_.clicked.connect(lambda: self._with(table, self.open_requested.emit))
         done.clicked.connect(lambda: self._with(table, lambda p: self.status_requested.emit(p["id"], "read")))
@@ -722,6 +764,18 @@ class ResearchWindow(QDialog):
         table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         table.customContextMenuRequested.connect(lambda at: self._menu(table, at))
         return [open_, done, edit, place]
+
+    def _more(self, selected) -> QToolButton:
+        """Everything that can be done with the selected paper, as with the right mouse button."""
+        more = tool("more", "More for this paper", lambda: None)
+        more.setObjectName("more")
+        more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(more)
+        menu.setToolTipsVisible(True)
+        menu.aboutToShow.connect(lambda: (menu.clear(), selected() and self._fill_menu(menu, selected())))
+        more.setMenu(menu)
+        self._mores.append((more, selected))
+        return more
 
     def _with(self, table: PaperTable, action) -> None:
         paper = self.papers.get(table.selected_id() or "")
@@ -733,10 +787,17 @@ class ResearchWindow(QDialog):
         if paper is None or table.itemAt(at) is None:
             return
         menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        self._fill_menu(menu, paper)
+        menu.exec(table.viewport().mapToGlobal(at))
+
+    def _fill_menu(self, menu: QMenu, paper: dict) -> None:
         menu.addAction("Open").triggered.connect(lambda: self.open_requested.emit(paper))
         menu.addAction("Edit...").triggered.connect(lambda: self._edit_paper(paper))
         menu.addAction("Quick pass...").triggered.connect(lambda: self.quick_pass_requested.emit([paper]))
         menu.addAction("Place this paper...").triggered.connect(lambda: self.place_requested.emit(paper))
+        menu.addAction(self.suggest_before)
+        menu.addAction(self.suggest_after)
         states = menu.addMenu("Set status")
         for status, text in STATUS_TEXT.items():
             action = states.addAction(text)
@@ -749,10 +810,9 @@ class ResearchWindow(QDialog):
         else:
             menu.addAction("Add to the queue").triggered.connect(lambda: self.enqueue_requested.emit([paper["id"]]))
         menu.addAction("Remove from research...").triggered.connect(lambda: self._delete_paper(paper))
-        menu.exec(table.viewport().mapToGlobal(at))
 
     def _queue_tab(self) -> QWidget:
-        self.queue_table = PaperTable(ordered=True)
+        self.queue_table = PaperTable(QUEUE, GRIP)
         self.queue_table.reordered.connect(self._reorder_shown)
         self.topic = _combo({"": "All research"}, "")
         self.topic.setToolTip("Show the queue of one collection only")
@@ -760,79 +820,95 @@ class ResearchWindow(QDialog):
         self.queue_summary = QLabel("")
         self.queue_summary.setWordWrap(True)
         self.queue_buttons = self._paper_buttons(self.queue_table)
-        self.up, self.down = _flat("Up", "Read it earlier"), _flat("Down", "Read it later")
-        self.recommended = _flat("Recommended order", "Prerequisites first, then priority, deadline and what each paper unlocks")
-        self.take_out = _flat("Take out", "Take it out of the queue; the paper stays in the list")
-        self.up.clicked.connect(lambda: self.queue_table.move(self.queue_table.currentRow(), self.queue_table.currentRow() - 1))
-        self.down.clicked.connect(lambda: self.queue_table.move(self.queue_table.currentRow(), self.queue_table.currentRow() + 2))
+        self.up = tool("up", "Read it earlier", lambda: self.queue_table.move(self.queue_table.currentRow(), self.queue_table.currentRow() - 1))
+        self.down = tool("down", "Read it later", lambda: self.queue_table.move(self.queue_table.currentRow(), self.queue_table.currentRow() + 2))
+        self.recommended = button("Recommended order", "", "Prerequisites first, then priority, deadline and what each paper unlocks")
+        self.take_out = button("Take out", "", "Take it out of the queue; the paper stays in the list", quiet=True)
         self.recommended.clicked.connect(self._recommended_order)
         self.take_out.clicked.connect(lambda: self._with(self.queue_table, lambda p: self.dequeue_requested.emit(p["id"])))
-        top = QHBoxLayout()
-        self.quick = _flat("Quick pass", "Look at each paper once, from the selected one on, and decide which deserve your time", "review")
+        self.quick = button("Quick pass", "review", "Look at each paper once, from the selected one on, and decide which deserve your time")
         self.quick.clicked.connect(lambda: self.quick_pass_requested.emit(self.queue_table.papers[max(0, self.queue_table.currentRow()):]))
-        top.addWidget(self.queue_summary, 1)
-        top.addWidget(self.quick)
-        top.addWidget(self.topic)
-        return _page(top, self.queue_table, _row(*self.queue_buttons, None, self.up, self.down, self.recommended, self.take_out))
+        self.queue_bar = ActionBar(self.up, self.down, *self.queue_buttons, self.take_out, self._more(lambda: self.papers.get(self.queue_table.selected_id() or "")))
+        top = line(self.queue_summary, self.topic, self.recommended, self.quick)
+        top.setStretch(0, 1)
+        return _tab(top, (self.queue_table, 1), self.queue_bar)
 
     def _papers_tab(self) -> QWidget:
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search titles and authors...")
+        self.search.setPlaceholderText("Search titles and authors")
         self.search.setClearButtonEnabled(True)
+        self.search.addAction(icon("search"), QLineEdit.ActionPosition.LeadingPosition)
+        self.search.setMinimumWidth(240)
+        self.search.setMaximumWidth(340)
         self.search.textChanged.connect(self._fill_papers)
         self.show_only = _combo({"": "All papers", "ready": "Ready to read", "blocked": "Something to read first", "in_progress": "Being read",
                                  "completed": "Finished", UNPLACED: "Not placed yet"}, "")
         self.show_only.currentIndexChanged.connect(self._fill_papers)
-        self.papers_table = PaperTable()
+        self.papers_count = QLabel("")
+        self.papers_count.setProperty("muted", True)
+        self.papers_table = PaperTable(PAPERS)
         self.papers_buttons = self._paper_buttons(self.papers_table)
-        self.to_queue, self.remove = _flat("Add to the queue", sign="add"), _flat("Remove...", "Forget this paper; its document stays", "delete")
+        self.to_queue, self.remove = button("Add to the queue", "add"), button("Remove", "delete", "Forget this paper; its document stays", quiet=True)
         self.to_queue.clicked.connect(lambda: self._with(self.papers_table, lambda p: self.enqueue_requested.emit([p["id"]])))
         self.remove.clicked.connect(lambda: self._with(self.papers_table, self._delete_paper))
-        top = QHBoxLayout()
-        top.addWidget(self.search, 1)
-        top.addWidget(self.show_only)
-        return _page(top, self.papers_table, _row(*self.papers_buttons, None, self.to_queue, self.remove))
+        self.papers_bar = ActionBar(self.papers_buttons[0], self.to_queue, *self.papers_buttons[1:], self.remove,
+                                    self._more(lambda: self.papers.get(self.papers_table.selected_id() or "")))
+        return _tab(line(self.search, self.show_only, None, self.papers_count), (self.papers_table, 1), self.papers_bar)
 
     def _collections_tab(self) -> QWidget:
         self.collection_list = QListWidget()
+        self.collection_list.setObjectName("plainList")
+        self.collection_list.setItemDelegate(CollectionCell(self.collection_list))
         self.collection_list.currentRowChanged.connect(self._fill_collection)
-        new = _flat("New...", sign="add")
-        self.edit_collection, self.delete_collection = _flat("Edit..."), _flat("Delete...")
+        new = button("New collection", "add")
+        self.edit_collection, self.delete_collection = button("Edit", "edit", quiet=True), button("Delete", "delete", quiet=True)
         new.clicked.connect(lambda: self._edit_collection(None))
         self.edit_collection.clicked.connect(lambda: self._edit_collection(self.collection()))
         self.delete_collection.clicked.connect(self._delete_collection)
+        self.group_papers = button("Group my papers", "open", "Suggests collections for the papers that are in none", quiet=True)
+        self._grouping = False
+        self.group_papers.clicked.connect(self._ask_for_groups)
+        hint = QLabel("Compares titles and abstracts on this computer. You decide what is saved.")
+        hint.setWordWrap(True)
+        hint.setProperty("muted", True)
+        left = QWidget()
+        left.setFixedWidth(250)
+        side = QVBoxLayout(left)
+        side.setContentsMargins(0, 0, 0, 0)
+        side.setSpacing(8)
+        fill(side, ((self.collection_list, 1), line(new, None), line(self.group_papers, None), hint))
+
+        self.collection_name = heading("")
         self.collection_text = QLabel("")
         self.collection_text.setWordWrap(True)
-        self.collection_bar = QProgressBar()
-        self.collection_bar.setTextVisible(False)
-        self.collection_table = PaperTable(ordered=True)
+        self.compare_collection = button("Compare papers", "grid", "Its papers side by side: method, data, results, limitations and your own questions", main=True)
+        self.write_review = button("Write a review", "note", "A draft of a literature review from its papers, step by step, with a source for each statement")
+        self.ask_collection = button("Ask this collection", "ask_library", "One question to all its papers that you have opened")
+        self.queue_all = button("Queue all", "add", "Add what is not finished to the reading queue")
+        self.compare_collection.clicked.connect(lambda: self.compare_requested.emit(self.collection()))
+        self.write_review.clicked.connect(lambda: self.review_requested.emit(self.collection()))
+        self.ask_collection.clicked.connect(lambda: self.ask_requested.emit(self.collection()["id"], self.collection()["name"]))
+        self.queue_all.clicked.connect(lambda: self.enqueue_requested.emit(self._unfinished()))
+        self.collection_table = PaperTable(COLLECTION, "number")
         self.collection_table.reordered.connect(lambda ids: self.collection_papers_changed.emit(self.collection()["id"], ids))
-        self.collection_buttons = self._paper_buttons(self.collection_table)
-        self.choose_papers, self.queue_all = _flat("Choose papers..."), _flat("Queue all", "Add what is not finished to the reading queue")
-        self.collection_order = _flat("Recommended order", "Prerequisites first, then priority, deadline and what each paper unlocks")
+        self.collection_buttons = self._paper_buttons(self.collection_table, main=False)
+        self.collection_paper_bar = ActionBar(*self.collection_buttons, self._more(lambda: self.papers.get(self.collection_table.selected_id() or "")))
+        self.choose_papers = button("Choose papers")
+        self.collection_order = button("Recommended order", "", "Prerequisites first, then priority, deadline and what each paper unlocks")
         self.collection_order.clicked.connect(
             lambda: self.collection_papers_changed.emit(self.collection()["id"], self.collection()["recommended_order"]))
         self.choose_papers.clicked.connect(self._choose_papers)
-        self.queue_all.clicked.connect(lambda: self.enqueue_requested.emit(self._unfinished()))
-        self.group_papers = _flat("Group my papers", "Suggests collections for the papers that are in none, by comparing their titles and abstracts on "
-                                  "this computer. You decide what is saved.", "open")
-        self.ask_collection = _flat("Ask this collection", "One question to all its papers that you have opened", "ask_library")
-        self.ask_collection.clicked.connect(lambda: self.ask_requested.emit(self.collection()["id"], self.collection()["name"]))
-        self.compare_collection = _flat("Compare papers", "Its papers side by side: method, data, results, limitations and your own questions", "grid")
-        self.compare_collection.clicked.connect(lambda: self.compare_requested.emit(self.collection()))
-        self.write_review = _flat("Write a review", "A draft of a literature review from its papers, step by step, with a source for each statement", "note")
-        self.write_review.clicked.connect(lambda: self.review_requested.emit(self.collection()))
-        self._grouping = False
-        self.group_papers.clicked.connect(self._ask_for_groups)
-        left = _page(self.collection_list, _row(new, self.edit_collection, self.delete_collection), _row(self.group_papers, None), _row(self.ask_collection, None), _row(self.compare_collection, None), _row(self.write_review, None))
-        right = _page(self.collection_text, self.collection_bar, self.collection_table,
-                      _row(*self.collection_buttons, None, self.choose_papers, self.collection_order, self.queue_all))
-        split = QSplitter()
-        split.addWidget(left)
-        split.addWidget(right)
-        split.setSizes([290, 690])
-        split.setChildrenCollapsible(False)
-        return split
+        self.collection_part, right = QWidget(), QVBoxLayout()
+        right.setSpacing(14)
+        right.setContentsMargins(0, 0, 0, 0)
+        name = line(self.collection_name, self.edit_collection, self.delete_collection)
+        name.setStretch(0, 1)
+        fill(right, (name, self.collection_text, line(self.compare_collection, self.write_review, self.ask_collection, self.queue_all, None),
+                     (self.collection_table, 1), line(self.choose_papers, self.collection_order, None), self.collection_paper_bar))
+        self.collection_part.setLayout(right)
+        both = line(left, self.collection_part, spacing=28)
+        both.setStretch(1, 1)
+        return _tab((both, 1))
 
     def _map_tab(self) -> QWidget:
         self.map = PaperMap()
@@ -848,46 +924,55 @@ class ResearchWindow(QDialog):
         self.map_about.setWordWrap(True)
         self.map_about.setTextFormat(Qt.TextFormat.RichText)
         self.map_about.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.map_open, self.map_place = QPushButton("Open"), _flat("Place...", "Its areas, what is new, and its lines on this map", "outline")
-        self.map_needs = _flat("Prerequisites...", "What to read before it: the lines of “Read first”", "edit")
+        self.map_open, self.map_place = button("Open", main=True), button("Place", "outline", "Its areas, what is new, and its lines on this map")
+        self.map_needs = button("Prerequisites", "edit", "What to read before it: the lines of “Read first”")
         chosen = lambda act: lambda: self._selected() and act(self._selected())  # noqa: E731
         self.map_open.clicked.connect(chosen(self.open_requested.emit))
         self.map_place.clicked.connect(chosen(self.place_requested.emit))
         self.map_needs.clicked.connect(chosen(self._edit_paper))
-        fit, areas = _flat("Fit", "Show all of it. Ctrl and the wheel change the size, dragging moves it"), _flat("Edit areas...", "Change how you divide the field", "edit")
+        self.map_summary.setProperty("muted", True)
+        fit, areas = button("Fit", "", "Show all of it. Ctrl and the wheel change the size, dragging moves it"), button("Edit areas", "edit", "Change how you divide the field")
         fit.clicked.connect(self.map.fit)
         areas.clicked.connect(self.areas_requested.emit)
-        top = QHBoxLayout()
-        top.addWidget(self.map_mode)
-        top.addWidget(self.map_topic)
-        top.addWidget(self.map_summary, 1)
-        top.addWidget(fit)
-        top.addWidget(areas)
+        top = line(self.map_mode, self.map_topic, self.map_summary, fit, areas)
+        top.setStretch(2, 1)
         about = QScrollArea()
         about.setWidgetResizable(True)
         about.setFrameShape(QFrame.Shape.NoFrame)
         about.setWidget(self.map_about)
-        side = _page(about, _row(self.map_open, self.map_place, None), _row(self.map_needs, None))
+        side = _page(about, line(self.map_open, self.map_place, None, self._more(self._selected)), line(self.map_needs, None))
         side.layout().setStretch(0, 1)
+        side.layout().setContentsMargins(20, 0, 0, 0)
         split = QSplitter()
         split.addWidget(self.map)
         split.addWidget(side)
-        split.setSizes([720, 260])
+        split.setSizes([940, 300])
+        split.setStretchFactor(0, 1)
         split.setChildrenCollapsible(False)
-        return _page(top, split)
+        return _tab(top, (split, 1))
 
     def _progress_tab(self) -> QWidget:
-        self.headline = QLabel("")
-        self.headline.setStyleSheet("font-size: 20pt; font-weight: 600;")
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setTextVisible(False)
+        self.headline = heading("", "bigTitle")
+        self.progress_bar, self.progress_share = RibbonLine(height=16), QLabel("")
+        self.progress_share.setProperty("muted", True)
         self.progress_text, self.projection = QLabel(""), QLabel("")
         self.chart = WeeklyChart()
         for label in (self.progress_text, self.projection):
             label.setWordWrap(True)
-        page = _page(self.headline, self.progress_bar, self.progress_text, self.projection, QLabel("Minutes read each week"), self.chart)
-        page.layout().addStretch()
-        return page
+        ground, box = QWidget(), QVBoxLayout()
+        ground.setMaximumWidth(860)                     # (longer lines and wider bars are not easier to read)
+        ground.setLayout(box)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(12)
+        how_far = line(self.progress_bar, self.progress_share)
+        how_far.setStretch(0, 1)
+        fill(box, (self.headline, how_far, self.progress_text, self.projection, heading("Minutes read each week"), self.chart))
+        self.chart.setMinimumHeight(240)
+        left = line(ground, None)
+        left.setStretch(0, 1)
+        out = _tab(left)
+        out.layout().addStretch()
+        return out
 
     # ------------------------------------------------------------------ data in
     def set_data(self, papers: List[dict], dependencies: List[dict], queue: List[dict], collections: List[dict], progress: dict,
@@ -902,11 +987,11 @@ class ResearchWindow(QDialog):
         self._fill_progress(progress)
         self._fill_map()
         self._show_fits()
-        self.status.setText("" if papers else "Add your first paper: the document you are reading, one from the library, or a title.")
+        self._say("" if papers else "Add your first paper: the document you are reading, one from the library, or a title.")
         self._update_buttons()
 
     def set_error(self, message: str) -> None:
-        self.status.setText(message)
+        self._say(message)
 
     def show_finished(self, title: str, unlocked: List[dict]) -> None:
         """A paper was completed; offer what can be read because of it."""
@@ -960,7 +1045,10 @@ class ResearchWindow(QDialog):
     def _fill_papers(self, *_) -> None:
         words, only = self.search.text().strip().lower(), self.show_only.currentData()
         self.papers_table.fill([p for p in self.papers.values() if words in f"{p['title']} {p['authors']}".lower()
-                                and (not p.get("placed") if only == UNPLACED else only in ("", p["readiness"]))], self.papers)
+                                and (not p.get("placed") if only == UNPLACED else only in ("", p["readiness"]))], self.papers, areas={a["id"]: a["name"] for a in self.areas})
+        shown, all_ = self.papers_table.rowCount(), len(self.papers)
+        self.papers_count.setText((f"{shown} of " if shown < all_ else "") + f"{all_} paper{'s' * (all_ != 1)}")
+        self._update_buttons()
 
     def _fill_collections(self) -> None:
         keep = self.collection_list.currentItem()
@@ -968,7 +1056,8 @@ class ResearchWindow(QDialog):
         self.collection_list.blockSignals(True)
         self.collection_list.clear()
         for c in self.collections:
-            item = QListWidgetItem(f"{c['name']}\n{c['progress']['completed']} of {c['progress']['total']} finished")
+            item = QListWidgetItem(f"{c['name']}\n{finished_text(c['progress'])}")
+            item.setData(Qt.ItemDataRole.UserRole + 1, c)
             item.setData(Qt.ItemDataRole.UserRole, c["id"])
             self.collection_list.addItem(item)
         row = next((i for i, c in enumerate(self.collections) if c["id"] == keep), 0 if self.collections else -1)
@@ -988,12 +1077,11 @@ class ResearchWindow(QDialog):
         c = self.collection()
         early = warnings(c["read_first"], self.papers) if c else {}
         self.collection_table.fill([self.papers[i] for i in c["paper_ids"] if i in self.papers] if c else [], self.papers, early)
-        self.collection_bar.setVisible(c is not None)
+        self.collection_name.setText(c["name"] if c else "Collections")
         if c is None:
             self.collection_text.setText("A collection groups papers around a goal, in the order you want to learn them.")
         else:
             p = c["progress"]
-            self.collection_bar.setValue(int(p["percent"]))
             self.collection_text.setText("  ".join(t for t in (
                 c["objective"], f"{p['completed']} of {p['total']} finished, {duration(p['remaining_minutes'])} left.",
                 f"Finish by {day(c['target_date'])}." if c["target_date"] else "",
@@ -1018,8 +1106,8 @@ class ResearchWindow(QDialog):
             self.map.fit()
         out = layout.left_out
         self.map_summary.setText(
-            "The map is empty. Choose a paper in All papers and press “Place...”: its place appears here." if changed and not layout.at else
-            "No prerequisites yet. Add them with “Edit...” or “Suggest prerequisite papers”." if not layout.at else
+            "The map is empty. Choose a paper in All papers and press “Place”: its place appears here." if changed and not layout.at else
+            "No prerequisites yet. Add them with “Edit” or “Suggest prerequisite papers”." if not layout.at else
             f"{len(layout.at)} paper{'s' * (len(layout.at) != 1)}." + (f" {out} {'not placed yet' if changed else 'without a link'}." if out else ""))
         self._show_on_map(self.map.selected_id())
 
@@ -1032,7 +1120,7 @@ class ResearchWindow(QDialog):
         else:
             names_ = {a["id"]: a["name"] for a in self.areas}
             title = lambda i: html.escape(self.papers[i]["title"]) if i in self.papers else "?"  # noqa: E731
-            parts = [f"<b>{html.escape(paper['title'])}</b>", state_of(paper, self.papers)[0],
+            parts = [f"<h3>{html.escape(paper['title'])}</h3>", state_of(paper, self.papers)[0],
                      ", ".join(html.escape(names_[a]) for a in paper.get("areas", ()) if a in names_) or "No area yet", CONTRIBUTIONS.get(paper.get("contribution", ""), "")]
             changed = self.map_mode.currentData() == "changed"
             accepted = [{**d, "change": ""} for d in self.dependencies if d["state"] == "accepted"]
@@ -1040,14 +1128,15 @@ class ResearchWindow(QDialog):
                                          (("Read before it", "paper_id", "prerequisite_id"), ("Needed for", "prerequisite_id", "paper_id"))):
                 links = [r for r in (self.relations if changed else accepted) if r[mine] == paper_id]
                 if links:
-                    parts.append(f"<p><b>{heading}</b></p><ul style='margin-left: 0; -qt-list-indent: 1'>" + "".join(
-                        f"<li>{title(r[other])}{': ' + html.escape(r['change']) if r['change'] else ''}</li>" for r in links) + "</ul>")
-            self.map_about.setText("".join(p if p.endswith("</ul>") else f"<p>{p}</p>" for p in parts if p))
+                    parts.append(f"<h4>{heading}</h4>" + "".join(
+                        f"<p><b>{title(r[other])}</b>{'<br>' + html.escape(r['change']) if r['change'] else ''}</p>" for r in links))
+            self.map_about.setText("".join(p if p.startswith("<h") else f"<p>{p}</p>" for p in parts if p))
         self._update_buttons()
 
     def _fill_progress(self, p: dict) -> None:
         self.headline.setText(f"{p['completed']} of {p['total']} papers finished" if p["total"] else "No papers yet")
-        self.progress_bar.setValue(int(p["percent"]))
+        self.progress_bar.show_read(p["completed"], p["total"])
+        self.progress_share.setText(f"{round(p['percent'])}%" if p["total"] else "")
         parts = [f"{p['in_progress']} being read", f"{p['blocked']} with something to read first"] + [f"{p['skipped']} skipped"] * bool(p["skipped"])
         self.progress_text.setText(", ".join(parts) + f". {duration(p['spent_minutes'])} read, about {duration(p['remaining_minutes'])} left.")
         self.projection.setText(f"At the pace of the last four weeks you finish on {day(p['projected_date'])}." if p["projected_date"] else
@@ -1055,14 +1144,16 @@ class ResearchWindow(QDialog):
         self.chart.set_values(p["weekly_minutes"])
 
     def _update_buttons(self, *_) -> None:
-        if not hasattr(self, "suggest_bar"):
+        if not hasattr(self, "status"):
             return                                                          # still being built
         for b in (self.suggest_before, self.suggest_after):
             b.setEnabled(self._selected() is not None and not self._asking)
-        self.suggest_bar.setVisible(self.tabs.currentIndex() <= MAP)           # (Progress has no papers to select)
-        for table, buttons in ((self.queue_table, self.queue_buttons), (self.papers_table, self.papers_buttons),
-                               (self.collection_table, self.collection_buttons)):
+        for more, selected in self._mores:
+            more.setEnabled(bool(selected()))
+        for table, buttons, bar in ((self.queue_table, self.queue_buttons, self.queue_bar), (self.papers_table, self.papers_buttons, self.papers_bar),
+                                    (self.collection_table, self.collection_buttons, self.collection_paper_bar)):
             paper = self.papers.get(table.selected_id() or "")
+            bar.show_name(paper["title"] if paper else "")
             for b in buttons:
                 b.setEnabled(paper is not None)
             buttons[1].setEnabled(paper is not None and paper["status"] not in COMPLETED)
@@ -1125,7 +1216,7 @@ class ResearchWindow(QDialog):
         if paper and not self._asking:
             self._asking = True
             self._update_buttons()
-            self.status.setText(f"Looking for papers that {'come before' if kind == PREREQUISITES else 'follow'} “{paper['title']}”...")
+            self._say(f"Looking for papers that {'come before' if kind == PREREQUISITES else 'follow'} “{paper['title']}”...")
             self.suggestions_requested.emit(paper, kind)
 
     def show_suggestions(self, paper: dict, kind: str, source: str, found: List[dict]) -> None:
@@ -1138,7 +1229,7 @@ class ResearchWindow(QDialog):
         same = [(f, known_as(f, self.papers.values())) for f in found]
         same = [(f, p) for f, p in same if p is None or p["id"] not in linked | {paper["id"]}]
         if not same:
-            self.status.setText(f"Every paper that {source} suggests is already linked to “{paper['title']}”.")
+            self._say(f"Every paper that {source} suggests is already linked to “{paper['title']}”.")
             return
         dialog = SuggestionsDialog(paper, kind, source, [f for f, _ in same], {i: p for i, (_, p) in enumerate(same) if p}, self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
@@ -1146,13 +1237,13 @@ class ResearchWindow(QDialog):
 
     def no_suggestions(self, problem: str) -> None:
         self._asking = False
-        self.status.setText(problem)
+        self._say(problem)
         self._update_buttons()
 
     def _ask_for_groups(self) -> None:
         self._grouping = True
         self._update_buttons()
-        self.status.setText("Comparing your papers...")
+        self._say("Comparing your papers...")
         self.groups_requested.emit()
 
     def show_groups(self, answer: dict) -> None:
@@ -1163,7 +1254,7 @@ class ResearchWindow(QDialog):
         groups = self._still_loose(answer["groups"])
         alone = [i for i in answer["ungrouped"] if i in self.papers]
         if not groups:
-            self.status.setText("No groups found: the papers that are in no collection are too different from each other." if alone else
+            self._say("No groups found: the papers that are in no collection are too different from each other." if alone else
                                 "Every paper is in a collection already.")
             return
         dialog = GroupsDialog(groups, alone, answer["title_only"], self.papers, self)
@@ -1172,7 +1263,7 @@ class ResearchWindow(QDialog):
 
     def no_groups(self, problem: str) -> None:
         self._grouping = False
-        self.status.setText(problem)
+        self._say(problem)
         self._update_buttons()
 
     def _still_loose(self, groups: List[dict]) -> List[dict]:
@@ -1231,7 +1322,7 @@ class ResearchWindow(QDialog):
         known = {p["doc_id"] for p in self.papers.values()}
         new = [{"id": d["doc_id"], "title": d.get("title") or d.get("filename", "")} for d in documents if d["doc_id"] not in known]
         if not new:
-            self.status.setText("Every document of the library is already in your research.")
+            self._say("Every document of the library is already in your research.")
             return
         dialog = PickDialog("Add from the library", new, (), self)
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.picker.ticked():
