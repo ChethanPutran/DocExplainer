@@ -3,13 +3,13 @@ from .theme import Theme
 
 
 class StyleSheet:
-    """Generates the application QSS from a theme: flat, rounded, one accent colour."""
+    """Generates the application QSS from a theme: flat surfaces, one accent colour, and a ribbon colour that only says how far the reader has read."""
 
     def __init__(self):
         self.cache: Dict[int, str] = {}
 
     def generate(self, theme: Theme) -> str:
-        key = (id(theme), theme.name)
+        key = (theme.name, theme.font_size, theme.background_primary, theme.accent_primary)
         if key in self.cache:
             return self.cache[key]
         t, r = theme, theme.radius
@@ -22,7 +22,7 @@ class StyleSheet:
                    border: 1px solid {t.border_color}; padding: 4px 8px; border-radius: 4px; }}
 
         /* Toolbar */
-        QToolBar {{ background-color: {t.background_secondary}; border: none;
+        QToolBar {{ background-color: {t.background_tertiary}; border: none;
                    border-bottom: 1px solid {t.border_color}; padding: 5px 8px; spacing: 4px; }}
         QToolBar::separator {{ background: {t.border_color}; width: 1px; margin: 5px 6px; }}
         QToolBar QToolButton {{ background: transparent; color: {t.text_primary}; border: 1px solid transparent;
@@ -38,15 +38,14 @@ class StyleSheet:
         /* Document tabs */
         QTabWidget::pane {{ border: none; border-top: 1px solid {t.border_color}; background: {t.background_primary}; }}
         QTabBar {{ background: transparent; qproperty-drawBase: 0; }}
-        QTabBar::tab {{ background: transparent; color: {t.text_secondary}; padding: 9px 16px; margin-right: 2px;
-                       border: none; border-bottom: 2px solid transparent; }}
-        QTabBar::tab:hover:!selected {{ color: {t.text_primary}; background-color: {t.hover};
-                                       border-top-left-radius: {r}px; border-top-right-radius: {r}px; }}
-        QTabBar::tab:selected {{ color: {t.accent_primary}; border-bottom: 2px solid {t.accent_primary}; font-weight: 600; }}
+        QTabBar::tab {{ background: transparent; color: {t.text_primary}; padding: 8px 14px; margin: 3px 2px 3px 0;
+                       border: none; border-radius: {r}px; }}
+        QTabBar::tab:hover:!selected {{ background-color: {t.hover}; }}
+        QTabBar::tab:selected {{ color: {t.accent_primary}; background-color: {t.accent_soft}; font-weight: 600; }}
 
         /* Dock (the tutor sidebar) */
         QDockWidget {{ font-weight: 600; titlebar-close-icon: none; }}
-        QDockWidget::title {{ background-color: {t.background_secondary}; color: {t.text_primary};
+        QDockWidget::title {{ background-color: {t.background_primary}; color: {t.text_primary};
                              padding: 9px 12px; text-align: left; border-bottom: 1px solid {t.border_color}; }}
         QMainWindow::separator {{ background: {t.border_color}; width: 1px; height: 1px; }}
         QSplitter::handle {{ background: {t.border_color}; }}
@@ -71,14 +70,18 @@ class StyleSheet:
 
         /* The conversation and the notes */
         QLabel[muted="true"] {{ color: {t.text_secondary}; }}
-        QLabel#panelError {{ color: {t.error}; }}
-        MessageBubble {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 8px; }}
+        QLabel[tone="good"] {{ color: {t.success}; }}
+        QLabel[tone="warn"] {{ color: {t.warning}; }}
+        QLabel[tone="bad"], QLabel#panelError {{ color: {t.error}; }}
+        MessageBubble {{ background: {t.background_primary}; border: 1px solid transparent; border-radius: 8px; }}
         MessageBubble[speaker="user"] {{ background: {t.accent_soft}; border-color: transparent; }}
         QPushButton#followUp {{ background: {t.background_primary}; color: {t.text_primary}; border: 1px solid {t.border_color};
                                padding: 6px 8px; text-align: left; font-weight: 500; }}
         QPushButton#followUp:hover {{ background: {t.hover}; border-color: {t.accent_primary}; }}
         QLabel#reviewHeadline {{ font-size: 15pt; font-weight: 600; }}
         QLabel#reviewSource {{ color: {t.text_secondary}; font-size: 9pt; }}
+        QLabel#lockedPage {{ background: {t.background_tertiary}; color: {t.text_secondary}; }}
+        QLabel#aboutMark {{ background: {t.accent_primary}; border-radius: 6px; }}
         QLabel#reviewQuestion {{ font-size: 12pt; padding: 6px 0; }}
         QRadioButton[right="true"] {{ color: {t.success}; font-weight: bold; }}
         QFrame#regionCard {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 8px; }}
@@ -86,9 +89,7 @@ class StyleSheet:
         QToolButton#copyMessage {{ border: none; background: transparent; padding: 1px; }}
         QToolButton#copyMessage:hover {{ background: {t.hover}; border-radius: 4px; }}
         QFrame#noteCard[found="true"], QFrame[speaker][found="true"] {{ border: 2px solid {t.accent_primary}; }}
-        QFrame#noteCard {{ background: {t.background_secondary}; border: 1px solid {t.border_color};
-                          border-left: 3px solid {t.warning}; border-radius: 6px; }}
-        QFrame#noteCard[kind="summary"] {{ border-left-color: {t.success}; }}
+        QFrame#noteCard {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 4px; }}
 
         /* What was just deleted, with Undo */
         QFrame#undoBar {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: {r}px; }}
@@ -153,7 +154,7 @@ class StyleSheet:
         QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 
         /* Menus */
-        QMenuBar {{ background: {t.background_secondary}; border-bottom: 1px solid {t.border_color}; }}
+        QMenuBar {{ background: {t.background_primary}; border-bottom: 1px solid {t.border_color}; }}
         QMenuBar::item {{ padding: 6px 12px; background: transparent; border-radius: 4px; }}
         QMenuBar::item:selected {{ background: {t.hover}; }}
         QMenu {{ background-color: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: {r}px; padding: 5px; }}
@@ -168,7 +169,7 @@ class StyleSheet:
         QProgressBar::chunk {{ background: {t.accent_primary}; border-radius: 4px; }}
 
         /* Status bar */
-        QStatusBar {{ background: {t.background_secondary}; color: {t.text_secondary}; border-top: 1px solid {t.border_color}; }}
+        QStatusBar {{ background: {t.background_primary}; color: {t.text_secondary}; border-top: 1px solid {t.border_color}; }}
         QStatusBar::item {{ border: none; }}
         QMessageBox {{ background: {t.background_primary}; }}
         """

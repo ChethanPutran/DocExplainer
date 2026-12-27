@@ -25,7 +25,7 @@ class AboutWindow(QDialog):
         # Logo placeholder
         logo_label = QLabel()
         logo_label.setFixedSize(64, 64)
-        logo_label.setStyleSheet("background-color: #007bff; border-radius: 32px;")
+        logo_label.setObjectName("aboutMark")
         header_layout.addWidget(logo_label)
         
         # Title and version
@@ -38,7 +38,7 @@ class AboutWindow(QDialog):
         title_layout.addWidget(title)
         
         version = QLabel("Version 1.0.0")
-        version.setStyleSheet("color: #666;")
+        version.setProperty("muted", True)
         title_layout.addWidget(version)
         
         header_layout.addLayout(title_layout)

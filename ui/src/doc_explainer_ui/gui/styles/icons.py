@@ -4,11 +4,11 @@ from __future__ import annotations
 import base64
 from functools import lru_cache
 
-from PySide6.QtCore import QByteArray, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QIcon, QIconEngine, QPainter, QPalette, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
-COLOUR, ALERT = "#5a6b8c", "#c0392b"            # readable on the light and the dark theme
+COLOUR, ALERT = "#5a6b8c", "#c0392b"            # for pictures made once; icon() follows the theme
 
 _PAGE = '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>'
 _GLASS = '<circle cx="10" cy="10" r="6"/><path d="M15 15l6 6"/>'
@@ -75,31 +75,64 @@ def pixmap(name: str, size: int = 24, colour: str = COLOUR) -> QPixmap:
     return out
 
 
-def icon(name: str, colour: str = COLOUR) -> QIcon:
-    return QIcon(pixmap(name, 48, colour))
+class _Drawn(QIconEngine):
+    """Drawn when it is shown, in the colour that text has then: an icon made under one theme is right under the next."""
+
+    def __init__(self, name: str, colour: str = "", count: int = 0):
+        super().__init__()
+        self.name, self.colour, self.count = name, colour, count
+
+    def paint(self, painter, rect, mode, state) -> None:
+        colour = self.colour or QGuiApplication.palette().color(QPalette.ColorRole.WindowText).name()
+        side = min(rect.width(), rect.height())
+        place = QRectF(rect.x() + (rect.width() - side) / 2, rect.y() + (rect.height() - side) / 2, side, side)
+        painter.save()
+        if mode == QIcon.Mode.Disabled:
+            painter.setOpacity(painter.opacity() * 0.4)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.drawPixmap(place, pixmap(self.name, 48, colour), QRectF(0, 0, 48, 48))
+        if self.count:
+            painter.translate(place.topLeft())
+            painter.scale(side / 48, side / 48)
+            self._badge(painter)
+        painter.restore()
+
+    def _badge(self, painter) -> None:
+        text = str(self.count) if self.count < 100 else "99"
+        width = 26 if len(text) == 1 else 36
+        place = QRectF(48 - width, 0, width, 26)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(ALERT))
+        painter.drawRoundedRect(place, 13, 13)
+        font = QFont()
+        font.setPixelSize(22)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QColor("#ffffff"))
+        painter.drawText(place, Qt.AlignmentFlag.AlignCenter, text)
+
+    def pixmap(self, size: QSize, mode, state) -> QPixmap:
+        out = QPixmap(size)
+        out.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(out)
+        self.paint(painter, out.rect(), mode, state)
+        painter.end()
+        return out
+
+    def clone(self) -> QIconEngine:
+        return _Drawn(self.name, self.colour, self.count)
+
+
+def icon(name: str, colour: str = "") -> QIcon:
+    """``colour`` only for a meaning (an alert); without it the icon has the colour of the text."""
+    _SHAPES[name]                                   # a wrong name fails here, not when it is painted
+    return QIcon(_Drawn(name, colour))
 
 
 def numbered(name: str, count: int) -> QIcon:
     """The icon with a small number in its corner, which is seen also where the toolbar has no room for names."""
-    if not count:
-        return icon(name)
-    out = QPixmap(pixmap(name, 48))
-    text = str(count) if count < 100 else "99"
-    painter = QPainter(out)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    width = 26 if len(text) == 1 else 36
-    place = QRectF(48 - width, 0, width, 26)
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor(ALERT))
-    painter.drawRoundedRect(place, 13, 13)
-    font = QFont()
-    font.setPixelSize(22)
-    font.setBold(True)
-    painter.setFont(font)
-    painter.setPen(QColor("#ffffff"))
-    painter.drawText(place, Qt.AlignmentFlag.AlignCenter, text)
-    painter.end()
-    return QIcon(out)
+    return QIcon(_Drawn(name, "", count))
 
 
 def inline(name: str, size: int = 16) -> str:

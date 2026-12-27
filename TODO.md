@@ -153,6 +153,14 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [x] **G1** `language` in requests, prompts, quiz and summary; translated search text; citations without a sentence. Done when: `document` leaves every prompt unchanged.
 - [ ] **G2** Setting, box in the chat, a voice for each language. Done when: tried in the running app with a live model and the owner's permission. (Built and tested off screen 2026-12-27; still to be tried.)
 
+### A new look ([D25](docs/design/d25-new-look.md))
+- [x] **L1** Five themes, one typeface, no fixed colours in widgets, "Font size" works. Done when: each text passes 4.5:1 in each theme (tested); photographs of the real window looked at.
+- [ ] **L2** One filled button for each window; the others are plain. Done when: a test counts them.
+- [ ] **L3** The tutor's choices in one line under the question. Done when: every choice of before is still there (tested).
+- [ ] **L4** The ribbon beside the page, in the Library and in the queue. Done when: it never moves back when the reader looks something up.
+- [ ] **L5** Places at the left edge, the document's own bar, Library, Research, Review and News in the main window. Done when: every action of the old toolbar is reachable.
+- [ ] **L6** The start page: open, or go on reading. Done when: it is what an empty window shows.
+
 ## Later: learn the explanation level from feedback
 Asked for by the owner; to be done after the research journey. Write a design first.
 - [ ] **L1** Record each verdict with what the answer was like: level, length, topic, kind of question, also when no concept is involved.

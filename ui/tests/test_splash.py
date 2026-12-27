@@ -8,7 +8,7 @@ from PySide6.QtGui import QGuiApplication
 from doc_explainer_ui.config import UIConfig
 from doc_explainer_ui.gui.app import app as app_module
 from doc_explainer_ui.gui.app.app import DocExplainerApp
-from doc_explainer_ui.gui.widgets.common.splash import INDIGO, NIGHT, STEPS, Splash
+from doc_explainer_ui.gui.widgets.common.splash import CLOTH, HARBOUR, NIGHT, PARCHMENT, STEPS, Splash
 
 
 @pytest.fixture
@@ -36,12 +36,12 @@ def test_the_picture_changes_with_progress_and_has_round_corners(qapp):
     splash.done = STEPS
     after = splash.grab().toImage()
     at = QPoint(*(int(v * after.devicePixelRatio()) for v in (606, 112)))
-    assert before.pixelColor(at) != after.pixelColor(at) and after.pixelColor(at).name() == INDIGO.node
+    assert before.pixelColor(at) != after.pixelColor(at) and after.pixelColor(at).name() == CLOTH.node
     assert splash.pixmap().toImage().pixelColor(0, 0).alpha() == 0
     splash.close()
 
 
-@pytest.mark.parametrize("theme, look", [("light", INDIGO), ("sepia", INDIGO), ("dark", NIGHT), ("high_contrast", NIGHT), ("my own", INDIGO)])
+@pytest.mark.parametrize("theme, look", [("light", CLOTH), ("harbour", HARBOUR), ("sepia", PARCHMENT), ("dark", NIGHT), ("high_contrast", NIGHT), ("my own", CLOTH)])
 def test_the_look_follows_the_theme(qapp, theme, look):
     assert Splash(theme).look is look
 

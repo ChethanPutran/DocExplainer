@@ -1,0 +1,45 @@
+# D25: A new look
+
+Purpose: one quiet place to read, where every screen is found in the same way and the reader always sees how far they have come.
+
+Status: in progress since 2026-12-27. Built parts are ticked in [`TODO.md`](../../TODO.md).
+The screens were drawn before the code; the figures and names in them are examples.
+
+## 1. What is wrong today
+- The toolbar has 20 buttons with the same weight. Under about 1500 pixels their names disappear.
+- Library, Research, Review, News and the others are windows of their own that cover the document.
+- Above the first message, the chat has four rows of choices that are seldom changed.
+- Almost every button is filled, so nothing says which one is meant.
+- Some colours are written in the widgets and are hard to read in the dark theme. "Font size" in the settings changes nothing.
+
+## 2. The idea
+The tutor never uses what comes after the reader's position. The look shows that rule: **a ribbon, as in a book, always means "read to here"**. It lies beside the
+page, in the Library and in the reading queue. Its colour is used for nothing else, except for links to a passage. Other bars (known, searched, processed) have another colour.
+
+## 3. Themes
+| Name in the app | Key in the settings | Ground, accent, ribbon |
+|---|---|---|
+| Cloth | `light` | Cool grey-green, bottle green, crimson |
+| Harbour | `harbour` | Pale blue, navy, burnt orange |
+| Parchment | `sepia` | Warm paper, brown, blue |
+| Night | `dark` | Dark green, mint, pink |
+| High contrast | `high_contrast` | Black, yellow, orange |
+
+The keys of the older themes stay, so settings files keep working. Rules: text has a contrast of 4.5:1 or more on each ground of its theme (tested); a widget has no colour of its
+own, it says what it is (`muted`, `tone="good|warn|bad"`) and the style sheet colours it; icons are drawn in the colour of the text when they are shown.
+The Theme button goes between Night and the last light theme; its menu has all of them. The typeface is Atkinson Hyperlegible Next, made for easy reading, and comes with the app (OFL).
+
+## 4. Places instead of windows
+| Where | What |
+|---|---|
+| Left edge, always there | Read, Library, Research, Review, News; below: Jobs, Help, Settings |
+| Above the document | Only what concerns this document: contents, snip, find, zoom, reading mode, pages, quiz, export, tutor |
+| Right | The tutor, as before |
+
+Library, Research, Review and News open in the main window, in place of the document; Read leads back to it. Shortcuts stay as they are.
+
+## 5. The tutor
+Level, what is sent, diagrams, language and voice move to one line under the question, where they are used. The conversation starts at the top.
+
+## 6. Not planned
+Animations, shadows and gradients: Qt style sheets draw them badly. Page colours are not changed by a theme: a document looks as its author made it.

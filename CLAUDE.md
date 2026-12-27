@@ -233,6 +233,8 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 - Sound devices: `widgets/voice/audio_devices.py`. Always go through the sound server (`pulse`), never the audio library's default
   device. `voice.input_device: auto` = the microphone of the Bluetooth headset sound plays through.
 - Colours: text and background both come from `gui/styles/style_sheet.py` (object names, properties). Never fix one of them in a widget.
+- Themes (D25): `gui/styles/theme.py` (`THEMES`, names for the reader in `LABELS`; the keys `light`, `dark`, `sepia` stay). A label says what it is (`muted`, `tone`), a test forbids colours in
+  `setStyleSheet`. `ribbon` means "read to here" and nothing else. `icon()` is painted in the text colour of the moment. The typeface is in `assets/fonts` (static weights: Qt does not find the bold of a variable font).
 - Microphone: `widgets/voice/speech_filter.py` drops clips without a voice before Whisper, and text Whisper doubts. Reading aloud
   uses Piper (`voice.output_engine: piper`; voices in `~/.doc_explainer/voices`); only `auto` falls back to the system voice.
 - Splash (`widgets/common/splash.py`) is drawn in code, one branch for each start-up step; the app icon is `assets/icons/app_icon.svg`.

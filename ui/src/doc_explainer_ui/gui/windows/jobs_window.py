@@ -81,7 +81,7 @@ class JobStatusWindow(QDialog):
         self.details.setReadOnly(True)
         self.details.setStyleSheet("font-family: monospace;")
         self.status = QLabel()
-        self.status.setStyleSheet("color: #777;")
+        self.status.setProperty("muted", True)
         split = QSplitter(Qt.Orientation.Vertical)
         split.addWidget(self.table)
         split.addWidget(self.details)

@@ -28,9 +28,11 @@ class Look:
     track: str
 
 
-INDIGO = Look(("#4a66ff", "#2f47d1"), ("#ffffff", "#e3e8ff"), "#1e2f9e", "#2439b4", "#ffffff", "#d5dcff", "#c3cbea", "#3d5afe", "#45ffffff")
-NIGHT = Look(("#20252f", "#14171c"), ("#f3f4f8", "#cfd5e6"), "#5b78ff", "#0c0e12", "#f1f3f8", "#a7b0c2", "#b3bbd0", "#4a64e0", "#26ffffff")
-LOOKS = {"dark": NIGHT, "high_contrast": NIGHT}         # the other themes are light
+CLOTH = Look(("#1a6a5d", "#0f4a42"), ("#ffffff", "#e3ece9"), "#0a3630", "#0d4038", "#ffffff", "#cfe3de", "#c6d1ce", "#12564c", "#45ffffff")
+PARCHMENT = Look(("#8a5130", "#5f3219"), ("#fffaf0", "#efe0c2"), "#40210f", "#4d2814", "#fff9ec", "#ecd9b8", "#cdbb98", "#6b3a1e", "#45ffffff")
+HARBOUR = Look(("#2b62ab", "#183f74"), ("#ffffff", "#e1eaf6"), "#102b50", "#163a6b", "#ffffff", "#d0dff2", "#bfcbda", "#1d4a86", "#45ffffff")
+NIGHT = Look(("#1e2d30", "#0f1a1c"), ("#eef4f2", "#c9d6d2"), "#7cc9b5", "#0a1214", "#eef4f2", "#a6b6b6", "#a9bab6", "#2f7d6b", "#26ffffff")
+LOOKS = {"light": CLOTH, "harbour": HARBOUR, "sepia": PARCHMENT, "dark": NIGHT, "high_contrast": NIGHT}
 MARK, RING = QColor("#ffd54a"), QColor("#ffffff")
 
 PASSAGE = (486, 216)                                    # the end of the highlighted words
@@ -161,7 +163,7 @@ class Splash(QSplashScreen):
         surface.fill(Qt.GlobalColor.transparent)
         super().__init__(surface)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)      # round corners
-        self.look = LOOKS.get(theme, INDIGO)
+        self.look = LOOKS.get(theme, CLOTH)
         self.done, self.message = 0.0, ""
 
     def show_centred(self) -> None:

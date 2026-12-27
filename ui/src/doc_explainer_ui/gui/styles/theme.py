@@ -35,91 +35,148 @@ class Theme:
     shadow_color: str = "rgba(0,0,0,0.1)"
 
     # Added for the refined look (all optional: older code ignores them)
+    label: str = ""                       # what the reader sees in Settings and in the Theme menu
+    dark: bool = False
+    ribbon: str = "#b0234a"               # how far the reader has read; used for nothing else
+    ribbon_soft: str = "#f6dee5"          # links to a passage
     accent_soft: str = "#e3e9ff"          # light tint of the accent: selections, hovers, checked toolbar buttons
     hover: str = "#eceff4"                # neutral hover background
-    font_family: str = '"Inter", "Segoe UI", "Noto Sans", "Helvetica Neue", "DejaVu Sans", sans-serif'
+    font_family: str = '"Atkinson Hyperlegible Next", "Inter", "Segoe UI", "Noto Sans", "Helvetica Neue", "DejaVu Sans", sans-serif'
     font_size: int = 10                   # points
     radius: int = 6                       # px
 
 
 @dataclass
 class LightTheme(Theme):
-    """Light theme: soft grey window, white surfaces, one indigo accent."""
+    """Cloth: green book cloth and a crimson ribbon."""
     name: str = "light"
-    background_primary: str = "#f4f5f8"
+    label: str = "Cloth"
+    background_primary: str = "#f3f6f5"
     background_secondary: str = "#ffffff"
-    background_tertiary: str = "#e8ebf1"
-    text_primary: str = "#1d2230"
-    text_secondary: str = "#5f6b7d"
-    text_disabled: str = "#a3acba"
-    accent_primary: str = "#3d5afe"
-    accent_secondary: str = "#2f47d1"
-    accent_tertiary: str = "#243aa8"
-    accent_soft: str = "#e4e9ff"
-    hover: str = "#eceff6"
-    border_color: str = "#dde1ea"
-    success: str = "#1f9d55"
-    warning: str = "#d98a00"
-    error: str = "#d63a3a"
-    info: str = "#1c8fb0"
-
-
-@dataclass
-class DarkTheme(Theme):
-    """Dark theme: charcoal, slightly lifted surfaces, a brighter accent."""
-    name: str = "dark"
-    background_primary: str = "#14171c"
-    background_secondary: str = "#1b1f26"
-    background_tertiary: str = "#262b35"
-    text_primary: str = "#e7eaf0"
-    text_secondary: str = "#9aa4b5"
-    text_disabled: str = "#5d6675"
+    background_tertiary: str = "#dfe6e4"
+    text_primary: str = "#15262a"
+    text_secondary: str = "#4a5e62"
+    text_disabled: str = "#7f9094"
+    accent_primary: str = "#12564c"
+    accent_secondary: str = "#0d443c"
+    accent_tertiary: str = "#09332d"
     text_on_accent: str = "#ffffff"
-    accent_primary: str = "#5b78ff"
-    accent_secondary: str = "#4a64e0"
-    accent_tertiary: str = "#3a50bb"
-    accent_soft: str = "#242d52"
-    hover: str = "#222733"
-    border_color: str = "#2d333f"
-    success: str = "#3fc380"
-    warning: str = "#e7a93a"
-    error: str = "#ef6b6b"
-    info: str = "#4cb8d6"
+    accent_soft: str = "#d3e6e0"
+    hover: str = "#e6edeb"
+    border_color: str = "#c6d1ce"
+    success: str = "#1b6e4a"
+    warning: str = "#7a4b00"
+    error: str = "#a8232f"
+    info: str = "#1d5f86"
+    ribbon: str = "#b0234a"
+    ribbon_soft: str = "#f6dee5"
 
 
 @dataclass
-class HighContrastTheme(Theme):
-    """High contrast theme"""
-    name: str = "high_contrast"
-    background_primary: str = "#000000"
-    background_secondary: str = "#1a1a1a"
-    background_tertiary: str = "#333333"
-    text_primary: str = "#ffffff"
-    text_secondary: str = "#ffff00"
-    text_disabled: str = "#808080"
-    text_on_accent: str = "#000000"
-    accent_primary: str = "#ffff00"
-    accent_secondary: str = "#ffaa00"
-    border_color: str = "#ffffff"
-    success: str = "#00ff00"
-    warning: str = "#ffff00"
-    error: str = "#ff0000"
-    info: str = "#00ffff"
-    accent_soft: str = "#333300"
-    hover: str = "#262626"
+class HarbourTheme(Theme):
+    """Harbour: cool blue and an orange ribbon."""
+    name: str = "harbour"
+    label: str = "Harbour"
+    background_primary: str = "#f1f5fa"
+    background_secondary: str = "#ffffff"
+    background_tertiary: str = "#d9e2ee"
+    text_primary: str = "#14213a"
+    text_secondary: str = "#475874"
+    text_disabled: str = "#8291a8"
+    accent_primary: str = "#1d4a86"
+    accent_secondary: str = "#163a6b"
+    accent_tertiary: str = "#102b50"
+    text_on_accent: str = "#ffffff"
+    accent_soft: str = "#cfdff4"
+    hover: str = "#e4ecf6"
+    border_color: str = "#bfcbda"
+    success: str = "#1b6e4a"
+    warning: str = "#6f4c00"
+    error: str = "#a8232f"
+    info: str = "#0f6672"
+    ribbon: str = "#a83f06"
+    ribbon_soft: str = "#fbe3d3"
 
 
 @dataclass
 class SepiaTheme(Theme):
-    """Sepia theme for reading"""
+    """Parchment: warm paper and a blue ribbon."""
     name: str = "sepia"
-    background_primary: str = "#fbf0d9"
-    background_secondary: str = "#f5e6c9"
-    background_tertiary: str = "#e8d5b5"
-    text_primary: str = "#5f4b32"
-    text_secondary: str = "#8b7a5a"
-    accent_primary: str = "#8b4513"
-    accent_secondary: str = "#654321"
-    border_color: str = "#d2b48c"
-    accent_soft: str = "#efd9b0"
-    hover: str = "#efdcb8"
+    label: str = "Parchment"
+    background_primary: str = "#f4ead5"
+    background_secondary: str = "#fbf5e6"
+    background_tertiary: str = "#e6d8bc"
+    text_primary: str = "#35281a"
+    text_secondary: str = "#67553d"
+    text_disabled: str = "#9c8a6e"
+    accent_primary: str = "#6b3a1e"
+    accent_secondary: str = "#552d16"
+    accent_tertiary: str = "#40210f"
+    text_on_accent: str = "#fff9ec"
+    accent_soft: str = "#e9d3ae"
+    hover: str = "#ecdfc4"
+    border_color: str = "#cdbb98"
+    success: str = "#3f6212"
+    warning: str = "#6b4300"
+    error: str = "#9b2420"
+    info: str = "#1f5673"
+    ribbon: str = "#1f5673"
+    ribbon_soft: str = "#d5e3e6"
+
+
+@dataclass
+class DarkTheme(Theme):
+    """Night: dark green for the evening."""
+    name: str = "dark"
+    label: str = "Night"
+    dark: bool = True
+    background_primary: str = "#172427"
+    background_secondary: str = "#1e2d30"
+    background_tertiary: str = "#0f1a1c"
+    text_primary: str = "#e4ecea"
+    text_secondary: str = "#a6b6b6"
+    text_disabled: str = "#6d8081"
+    accent_primary: str = "#7cc9b5"
+    accent_secondary: str = "#94d8c6"
+    accent_tertiary: str = "#63b3a0"
+    text_on_accent: str = "#0b2621"
+    accent_soft: str = "#1f423c"
+    hover: str = "#24363a"
+    border_color: str = "#3a4d51"
+    success: str = "#7fd1a0"
+    warning: str = "#f0c878"
+    error: str = "#f59a9a"
+    info: str = "#8ac6e0"
+    ribbon: str = "#f07a98"
+    ribbon_soft: str = "#4a2431"
+
+
+@dataclass
+class HighContrastTheme(Theme):
+    """High contrast: black, white and yellow."""
+    name: str = "high_contrast"
+    label: str = "High contrast"
+    dark: bool = True
+    background_primary: str = "#000000"
+    background_secondary: str = "#000000"
+    background_tertiary: str = "#1a1a1a"
+    text_primary: str = "#ffffff"
+    text_secondary: str = "#e6e6e6"
+    text_disabled: str = "#9a9a9a"
+    accent_primary: str = "#ffe600"
+    accent_secondary: str = "#fff27a"
+    accent_tertiary: str = "#d6c200"
+    text_on_accent: str = "#000000"
+    accent_soft: str = "#333000"
+    hover: str = "#262626"
+    border_color: str = "#8f8f8f"
+    success: str = "#5dff8f"
+    warning: str = "#ffe600"
+    error: str = "#ff9c9c"
+    info: str = "#7fe3ff"
+    ribbon: str = "#ff8a3d"
+    ribbon_soft: str = "#3d1c00"
+
+
+THEMES = (LightTheme, HarbourTheme, SepiaTheme, DarkTheme, HighContrastTheme)            # in the order they are offered
+LABELS = {t.name: t.label for t in THEMES}

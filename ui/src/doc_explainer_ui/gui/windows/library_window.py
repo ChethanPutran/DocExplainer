@@ -61,7 +61,7 @@ class LibraryWindow(QDialog):
         self.table.itemSelectionChanged.connect(self._update_buttons)
         self.table.itemDoubleClicked.connect(lambda _: self._open())
         self.status = QLabel("")
-        self.status.setStyleSheet("color: #777;")
+        self.status.setProperty("muted", True)
 
         self.open_button, self.delete_button = QPushButton("Open"), QPushButton("Delete")
         self.drop_graph_button = QPushButton("Remove knowledge graph")
