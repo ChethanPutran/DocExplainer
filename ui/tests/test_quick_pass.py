@@ -1,9 +1,12 @@
 """Quick pass (docs/design/d23-quick-pass.md): look once, decide, take it back."""
+import base64
 import json
 from types import SimpleNamespace
 
 import httpx
 import pytest
+from PySide6.QtCore import QBuffer
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QLabel, QPushButton
 
 from doc_explainer_ui.gui.managers.quick_pass import QuickPass
@@ -84,12 +87,12 @@ def press(q, text):
 
 def test_an_opened_paper_shows_itself_and_is_read_only_on_request(quick, pump):
     q, service = quick
-    assert "Of the file." in shown(q) and "It works." in shown(q) and "2 more" in q.window.about.text() and service.calls == [] and q.asked == []
+    assert "Of the file." in shown(q) and "It works." in shown(q) and q.window.left.text() == "2 more in this pass" and service.calls == [] and q.asked == []
     press(q, "Read the main points")
     assert pump(lambda: "Too slow" in shown(q)) and service.calls == [("POST", "documents/d/card")]
     assert not any(b.text().startswith("Read the main") for b in q.window.page.widget().findChildren(QPushButton))
     went = heard(q.window.source_requested)
-    press(q, "Page 4")
+    press(q, "page 4")
     assert went[0]["page"] == 4 if isinstance(went[0], dict) else went[0][0]["page"] == 4
 
 
@@ -162,3 +165,21 @@ def test_a_pass_begins_at_the_selected_paper(qapp):
     w.queue_table.selectRow(1)
     w.quick.click()
     assert asked == [["b", "c"]]
+
+
+@pytest.mark.parametrize("size, beside", [((300, 280), True), ((900, 300), False)])
+def test_a_figure_stands_beside_the_points_unless_it_is_too_wide(quick, qapp, pump, size, beside):
+    q, _ = quick
+    picture, data = QPixmap(*size), QBuffer()
+    picture.fill()
+    data.open(QBuffer.OpenModeFlag.WriteOnly)
+    picture.save(data, "PNG")
+    q.window.resize(1240, 780)
+    q.window.show()
+    q.window.set_page({"abstract": "A.", "conclusion": "C.", "figure": {"picture": base64.b64encode(bytes(data.data())).decode(), "caption": "The parts", "page": 2}}, None)
+    qapp.processEvents()
+
+    def place(text):
+        label = next(x for x in q.window.page.widget().findChildren(QLabel) if x.text() == text)
+        return label.mapTo(q.window, label.rect().topLeft())
+    assert (place("The parts (page 2)").x() > place("A.").x() + 300) == beside and "The parts" in shown(q)
