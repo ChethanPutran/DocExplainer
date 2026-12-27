@@ -404,7 +404,7 @@ def test_job_window_lists_newest_first_and_shows_the_selected_jobs_details(qapp)
     assert [w.table.item(r, 0).text() for r in range(4)] == ["book.pdf", "paper.pdf", "bad.pdf", "ok.md"]
     assert w.table.item(0, 1).text() == "Waiting (#2)" and w.table.item(1, 2).text() == "42%" and w.table.item(3, 2).text() == "100%"
     assert w.table.item(2, 3).text() == "cannot parse bad.pdf"                  # the reason, not an empty cell
-    assert "2 active, 4 total" in w.status.text()
+    assert "2 active, 4 in all" in w.status.text()
     w.table.selectRow(2)
     assert "What went wrong" in w.details.toPlainText()
     updated = [dict(j, progress=0.6, stage="indexing") if j["job_id"] == "j1" else j for j in JOBS]

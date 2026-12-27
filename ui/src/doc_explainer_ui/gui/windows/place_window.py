@@ -9,9 +9,9 @@ from typing import Callable, Dict, List, Optional, Sequence
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox,
-                               QPlainTextEdit, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget, QPushButton)
+                               QPlainTextEdit, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from ..styles.icons import icon
+from ..widgets.common.page import Note, button, fill, heading, line, page, rule, tool
 from ..widgets.sidebar.math_render import typeset
 from .research_window import CONTRIBUTIONS, _combo, _flat, _Form, _page, _row
 
@@ -20,6 +20,7 @@ RELATIONS = {"improves": "improves", "replaces": "replaces", "combines": "builds
 RELATION_TIPS = {"improves": "Keeps its idea and removes a weakness", "replaces": "Does the same task with another idea", "combines": "Uses it as one of several parts",
                  "applies": "Uses it, unchanged, for a new task", "analyses": "Explains or examines it"}
 MOST_AREAS = 3
+TAKE = "Use this"
 
 
 class RelationRow(QWidget):
@@ -44,12 +45,9 @@ class RelationRow(QWidget):
         self.change.setMaxLength(120)
         self.change.setPlaceholderText("What changed? For example: linear instead of quadratic in length")
         self.change.setCursorPosition(0)
-        remove = QToolButton()
-        remove.setIcon(icon("delete"))
-        remove.setToolTip("Take this out")
-        remove.clicked.connect(lambda: self.removed.emit(self))
+        remove = tool("close", "Take this out", lambda: self.removed.emit(self))
         box = QVBoxLayout(self)
-        box.setContentsMargins(0, 0, 0, 6)
+        box.setContentsMargins(0, 0, 0, 8)
         first = QHBoxLayout()
         first.addWidget(self.relation)
         first.addWidget(self.paper, 1)
@@ -78,7 +76,7 @@ class PlaceWindow(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Place this paper")
         self.setModal(False)
-        self.resize(1080, 720)
+        self.resize(1240, 800)
         self.paper: dict = {}
         self.placement: dict = {}
         self.areas: List[dict] = []
@@ -87,52 +85,33 @@ class PlaceWindow(QDialog):
         self._busy = False
         self._saved: Optional[dict] = None                      # as it was filled in: to ask before losing changes
 
-        self.title, self.abstract = QLabel(""), QLabel("")
-        self.title.setStyleSheet("font-size: 14pt; font-weight: 600;")
-        for label in (self.title, self.abstract):
-            label.setWordWrap(True)
-            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        about = QScrollArea()
-        about.setWidgetResizable(True)
-        about.setFrameShape(QFrame.Shape.NoFrame)
-        about.setWidget(self.abstract)
-        about.setMaximumHeight(130)
-        self.hint = QLabel("")
-        self.hint.setWordWrap(True)
+        self.abstract = QLabel("")
+        self.abstract.setWordWrap(True)
+        self.abstract.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.abstract.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        about = self._scroll(self.abstract)
+        about.setMaximumHeight(92)
+        self.hint = Note()
         self.hint.setProperty("muted", True)
 
         self.found_body = QWidget()
         self.found = QVBoxLayout(self.found_body)
-        split = QSplitter()
-        split.addWidget(self._scroll(self._mine()))
-        split.addWidget(self._scroll(self.found_body))
-        split.setSizes([540, 540])
-        split.setChildrenCollapsible(False)
+        self.found.setContentsMargins(0, 0, 12, 0)
+        self.found.setSpacing(12)
+        both = line(self._scroll(self._mine()), self._scroll(self.found_body), spacing=36)
+        both.setStretch(0, 1)
+        both.setStretch(1, 1)
 
-        self.status = QLabel("")
-        self.status.setWordWrap(True)
-        self.compare = QPushButton("Compare with the paper (1 request)")
-        self.skip = _flat("Skip, show me (1 request)", "Read the paper without a guess of your own")
-        self.again = _flat("Read again (1 request)", "Ask the model once more; what you wrote stays", "reload")
-        self.save = QPushButton("Save")
-        close = _flat("Close")
-        for b in (self.compare, self.skip, self.again, self.save, close):
-            b.setAutoDefault(False)                             # Enter in a field must not cost a request
+        self.status = Note()
+        self.compare = button("Compare with the paper (1 request)", main=True)          # (Enter in a field must not cost a request: no button is a default)
+        self.skip = button("Skip, show me (1 request)", "", "Read the paper without a guess of your own")
+        self.again = button("Read again (1 request)", "reload", "Ask the model once more; what you wrote stays", quiet=True)
+        self.save = button("Save", main=True)
         self.compare.clicked.connect(lambda: self._ask(self.guess()))
         self.skip.clicked.connect(lambda: self._ask(None))
         self.again.clicked.connect(lambda: self._ask(None, True))
         self.save.clicked.connect(lambda: self.save_requested.emit(self.value()))
-        close.clicked.connect(self.close)
-        bottom = QHBoxLayout()
-        bottom.addWidget(self.status, 1)
-        for b in (self.again, self.skip, self.compare, self.save, close):
-            bottom.addWidget(b)
-        root = QVBoxLayout(self)
-        root.addWidget(self.title)
-        root.addWidget(about)
-        root.addWidget(self.hint)
-        root.addWidget(split, 1)
-        root.addLayout(bottom)
+        self.title = page(self, "Place this paper", [about, self.hint, (both, 1), rule(), self.status, line(self.again, None, self.skip, self.compare, self.save)])
 
     @staticmethod
     def _scroll(body: QWidget) -> QScrollArea:
@@ -142,42 +121,40 @@ class PlaceWindow(QDialog):
         area.setWidget(body)
         return area
 
-    @staticmethod
-    def _heading(text: str) -> QLabel:
-        label = QLabel(text)
-        label.setStyleSheet("font-weight: 600;")
-        label.setWordWrap(True)
-        return label
-
     def _mine(self) -> QWidget:
-        self.mine_title = self._heading("What do you think?")
+        self.mine_title = heading("What do you think?")
         self.area_boxes = [QComboBox() for _ in range(MOST_AREAS)]
         for box, tip in zip(self.area_boxes, ("The main area: its row on the map", "Also belongs to", "Also belongs to")):
             box.setToolTip(tip)
             box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             box.setMinimumContentsLength(10)
-        edit = _flat("Edit areas...", "Change how you divide the field", "edit")
-        edit.setAutoDefault(False)
+        edit = button("Edit areas", "edit", "Change how you divide the field", quiet=True)
         edit.clicked.connect(self.areas_requested.emit)
         self.kind = _combo(KINDS, "")
         self.idea = QPlainTextEdit()
+        self.idea.setObjectName("field")
         self.idea.setPlaceholderText("If you take away the new names, what is actually new? One or two sentences.")
         self.idea.setTabChangesFocus(True)
         self.idea.setFixedHeight(96)
         self.equation = QLineEdit()
         self.equation.setPlaceholderText("The key equation, in LaTeX (optional)")
         self.relations = QVBoxLayout()
-        add = _flat("Add an earlier paper", "One of your papers that this one starts from or answers", "add")
-        add.setAutoDefault(False)
+        add = button("Add an earlier paper", "add", "One of your papers that this one starts from or answers", quiet=True)
         add.clicked.connect(lambda: self.add_relation())
-        areas = QHBoxLayout()
-        for box in self.area_boxes:
-            areas.addWidget(box, 1)
+        areas = line(*self.area_boxes)
+        for i in range(MOST_AREAS):
+            areas.setStretch(i, 1)
         body = QWidget()
         box = QVBoxLayout(body)
-        for part in (self.mine_title, QLabel("Where does it belong? The main area first."), areas, _row(edit, None), QLabel("What kind of contribution is it?"), self.kind,
-                     QLabel("What is new?"), self.idea, QLabel("Key equation"), self.equation, QLabel("Which earlier papers does it change, and how?"), self.relations, _row(add, None)):
-            box.addLayout(part) if isinstance(part, (QHBoxLayout, QVBoxLayout)) else box.addWidget(part)
+        box.setContentsMargins(0, 0, 12, 0)
+        box.setSpacing(8)
+
+        def ask(question: str) -> QLabel:
+            label = heading(question, "fieldTitle")
+            label.setContentsMargins(0, 8, 0, 0)
+            return label
+        fill(box, (self.mine_title, ask("Where does it belong? The main area first."), areas, line(edit, None), ask("What kind of contribution is it?"), self.kind,
+                   ask("What is new?"), self.idea, ask("Key equation"), self.equation, ask("Which earlier papers does it change, and how?"), self.relations, line(add, None)))
         box.addStretch()
         return body
 
@@ -186,7 +163,7 @@ class PlaceWindow(QDialog):
         """``keep_mine``: leave what stands on the left (the reader wrote it, and now sees what was found)."""
         self.paper, self.placement = paper, placement
         self._titles = {p["id"]: p["title"] for p in papers if p["id"] != paper["id"]}
-        self.title.setText(paper["title"])
+        self.title.setText(f"Place “{paper['title']}”")
         self.abstract.setText(placement["abstract"] or "The abstract appears here once the paper was opened in the app.")
         chosen = self.guess()["areas"] if keep_mine else None
         self.set_areas(areas, chosen)
@@ -294,16 +271,15 @@ class PlaceWindow(QDialog):
                 item.widget().hide()
                 item.widget().deleteLater()
         found, guess = self.placement.get("found"), self.placement.get("guess") or {}
-        self.found.addWidget(self._heading("Found in the paper"))
+        fill(self.found, (heading("Found in the paper"), rule()))
         if not found:
             text = QLabel("Appears here after you compare." if self.paper.get("doc_id") else "Open the paper to compare with it.")
             text.setProperty("muted", True)
             self.found.addWidget(text)
             if not self.paper.get("doc_id"):
-                open_ = QPushButton("Open the paper")
-                open_.setAutoDefault(False)
+                open_ = button("Open the paper", "open")
                 open_.clicked.connect(self.open_requested.emit)
-                self.found.addWidget(open_)
+                self.found.addWidget(open_, 0, Qt.AlignmentFlag.AlignLeft)
             self.found.addStretch()
             return
         guessed = bool(guess) and not guess.get("skipped")
@@ -324,16 +300,16 @@ class PlaceWindow(QDialog):
         if equation["latex"]:
             colour = self.palette().color(QPalette.ColorRole.WindowText).name()
             picture = typeset(equation["latex"], 13.0, colour, display=True) or f"<code>{html.escape(equation['latex'])}</code>"
-            self._item("Key equation (compare it with the page)", f"{picture}<br>{html.escape(equation['meaning'])}", "", lambda: self.equation.setText(equation["latex"]), equation, rich=True)
+            self._item("Key equation", f"{picture}<br>{html.escape(equation['meaning'])}", "", lambda: self.equation.setText(equation["latex"]), equation, rich=True)
         if found["earlier"]:
-            self.found.addWidget(self._heading("Earlier papers it changes"))
+            self.found.addWidget(heading("Earlier papers it changes"))
         elif not found["has_references"]:
             self._item("Earlier papers it changes", "No reference list was found in this document, so none are suggested.", "", None)
         for e in found["earlier"]:
             known = self._titles.get(e["paper_id"], "")
             link = {**e, "earlier_id": e["paper_id"] if known else "", "source": "ai"}
-            self._item("", f"{RELATIONS[e['relation']]} <b>{html.escape(known or e['title'])}</b>" + (f"<br>{html.escape(e['change'])}" if e["change"] else ""),
-                       "" if known else "Not among your papers", lambda link=link: self._take(link), e, rich=True, take="Take this" if known else "Add to my papers and link")
+            self._item(f"{RELATIONS[e['relation']].capitalize()} “{known or e['title']}”", e["change"], "" if known else "Not among your papers",
+                       lambda link=link: self._take(link), e, take=TAKE if known else "Add to my papers and link")
         self.found.addStretch()
 
     @staticmethod
@@ -349,41 +325,39 @@ class PlaceWindow(QDialog):
         self.add_relation(link)
 
     def _item(self, name: str, text: str, note: str, take_over: Optional[Callable[[], None]], place: Optional[dict] = None, rich: bool = False,
-              take: str = "Take this") -> None:
-        card = QFrame()
-        card.setObjectName("noteCard")
-        box = QVBoxLayout(card)
-        if name:
-            box.addWidget(self._heading(name))
-        body = QLabel(text)
-        body.setTextFormat(Qt.TextFormat.RichText if rich else Qt.TextFormat.PlainText)
-        body.setWordWrap(True)
-        body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        box.addWidget(body)
-        if note:
-            muted = QLabel(note)
-            muted.setTextFormat(Qt.TextFormat.PlainText)
-            muted.setWordWrap(True)
-            muted.setProperty("muted", True)
-            box.addWidget(muted)
-        row = QHBoxLayout()
+              take: str = TAKE) -> None:
+        part, title = QWidget(), heading(name, "fieldTitle")
+        box = QVBoxLayout(part)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(6)
+        head = line(title)
+        head.setStretch(0, 1)
         if place is not None and place["page"]:
-            show = _flat(f"Page {place['page']}", f"“{place['quote']}”", "forward")
-            show.setAutoDefault(False)
+            show = button(f"page {place['page']}", "", f"“{place['quote']}”")
+            show.setProperty("passage", True)
             show.clicked.connect(lambda: self.source_requested.emit({"page": place["page"], "passage": place["quote"], "sentence": place["quote"], "section": place["section"]}))
-            row.addWidget(show)
+            head.addWidget(show)
         elif place is not None:
-            unsure = QLabel("Its quote was not found in the paper")
-            unsure.setProperty("muted", True)
-            row.addWidget(unsure)
-        row.addStretch()
+            unsure = QLabel("Quote not found")
+            unsure.setToolTip("The words the model named are not in the paper. Check this yourself")
+            unsure.setObjectName("unsure")
+            head.addWidget(unsure)
         if take_over is not None:
-            button = _flat(take, sign="add" if take != "Take this" else "check")
-            button.setAutoDefault(False)
-            button.clicked.connect(lambda: take_over())             # (a click brings an argument of its own)
-            row.addWidget(button)
-        box.addLayout(row)
-        self.found.addWidget(card)
+            use = button(take, "add" if take != TAKE else "")
+            use.clicked.connect(lambda: take_over())                # (a click brings an argument of its own)
+            head.addWidget(use)
+        box.addLayout(head)
+        for words, kind, muted in ((text, Qt.TextFormat.RichText if rich else Qt.TextFormat.PlainText, False), (note, Qt.TextFormat.PlainText, True)):
+            if words:
+                label = QLabel(words)
+                label.setTextFormat(kind)
+                label.setWordWrap(True)
+                label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                label.setProperty("muted", muted)
+                box.addWidget(label)
+        box.addSpacing(6)
+        box.addWidget(rule())
+        self.found.addWidget(part)
 
     # ------------------------------------------------------------------ leaving
     def may_leave(self) -> bool:

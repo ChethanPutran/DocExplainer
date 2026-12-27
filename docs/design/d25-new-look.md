@@ -61,6 +61,8 @@ All are laid out in the same way (`widgets/common/page.py`), so that the reader 
 - **The page.** Lists have rows of two lines (`widgets/common/rows.py`): the title, and below it what tells it apart. A state stands in a small box, a share is a bar with its number.
 - **A bar under each list** with the name of the selected row and what can be done with it. What cannot be done with this row is not shown, or grey if it can be done soon.
 - One filled button for each step. Seldom wanted ones have no border. A link to a passage has the colour of the ribbon.
+- **Two columns** where the reader compares: their own answer beside what was found, a text beside its sources, points beside the figure. Lines of text stay under about 760 pixels.
+- What could not be confirmed is said in words in a yellow box ("Quote not found", "Not confirmed"), never by colour alone.
 
 What a widget paints itself takes its colours from the theme in use (`styles/theme.py`, `now()`); everything else from the style sheet.
 
