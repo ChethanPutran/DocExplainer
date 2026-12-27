@@ -858,6 +858,7 @@ class ResearchWindow(QDialog):
     def _collections_tab(self) -> QWidget:
         self.collection_list = QListWidget()
         self.collection_list.setObjectName("plainList")
+        self.collection_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.collection_list.setItemDelegate(CollectionCell(self.collection_list))
         self.collection_list.currentRowChanged.connect(self._fill_collection)
         new = button("New collection", "add")

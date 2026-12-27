@@ -88,6 +88,24 @@ def test_an_issue_in_words(qapp):
     assert seen == ["i"] and not w.write.isHidden() and not w.make.isHidden() and "Hugging Face did not answer" in shown(w)
 
 
+def test_the_issue_stands_beside_the_numbers_of_the_field(qapp):
+    w = NewsWindow()
+    w.set_news({"issues": [ISSUE, {**ISSUE, "id": "j", "read": True}], "unread": 1, "due": None, "next_paper": None})
+    w.resize(1200, 700)
+    w.show()
+    qapp.processEvents()
+    assert [w.list.item(i).text().split("\n")[1] for i in range(2)] == ["New", "Read"]
+
+    def left(text):
+        label = next(x for x in w.page.widget().findChildren(QLabel) if x.text() == text)
+        return label.mapTo(w, label.rect().topLeft()).x()
+    assert left("Your days") == left("New papers in your areas") > left("Most discussed") + 300
+    w.set_status("Asking arXiv...", True)
+    assert w.status.isVisible() and not w.delete.isEnabled()
+    w.set_status("")
+    assert w.status.isHidden()
+
+
 def test_words_for_days_growth_and_the_week():
     assert days_text("2026-11-30", "2026-12-06") == "30 November to 6 December 2026" and days_text("2026-12-28", "2027-01-03") == "28 December 2026 to 3 January 2027"
     assert growth_text({"new": 1, "usual": 1, "trend": "same"}) == "1 new paper, about as many as usual (1)" and growth_text({"new": 5, "usual": None, "trend": ""}) == "5 new papers"
