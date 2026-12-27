@@ -2,7 +2,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 import os
 from PySide6.QtWidgets import (
-    QApplication, QHBoxLayout, QLabel, QMainWindow, QDockWidget, QTabWidget, QMessageBox, QToolButton, QWidget, QVBoxLayout
+    QApplication, QHBoxLayout, QLabel, QMainWindow, QDockWidget, QStackedWidget, QTabWidget, QMessageBox, QToolButton, QWidget, QVBoxLayout
 )
 from ..widgets.common.contents_panel import ContentsPanel
 from ..widgets.common.find_bar import FindBar
@@ -23,6 +23,7 @@ from ..styles.theme import LABELS
 from ..widgets.base.base_viewer import ViewerState
 from ..widgets.common.places import READ, Places
 from ..widgets.common.ribbon import read_on
+from ..widgets.common.welcome import WelcomePage
 from ..widgets.sidebar.region_card import RegionCard
 from ..widgets.viewers.notes_text import question
 from ..widgets.viewers.term_hover import ShowTermsKey
@@ -96,7 +97,12 @@ class MainWindow(QMainWindow):
         self.toolbar = MainToolbar()
         self.toolbar.toggle_sidebar_action.setChecked(self.config.sidebar.visible)
         column.addWidget(self.toolbar)
-        column.addWidget(self.tabs, 1)
+        self.welcome = WelcomePage()
+        self.front = QStackedWidget()                       # the documents, or how to open one
+        self.front.addWidget(self.tabs)
+        self.front.addWidget(self.welcome)
+        self.front.setCurrentWidget(self.welcome)
+        column.addWidget(self.front, 1)
         column.addWidget(self.find_bar)
         self.places = Places(centre)
         self.setCentralWidget(self.places)
@@ -229,6 +235,10 @@ class MainWindow(QMainWindow):
         # Toolbar signals
         self.toolbar.open_action.triggered.connect(self._open_document)
         self.toolbar.open_link_action.triggered.connect(lambda: self._open_link())
+        self.welcome.open_requested.connect(lambda: self._open_document())
+        self.welcome.link_requested.connect(lambda: self._open_link())
+        self.welcome.document_requested.connect(lambda path: self.open_document(path))
+        QTimer.singleShot(0, self, self._show_front)
         self.toolbar.snip_action.triggered.connect(lambda: self._start_snip())
         self.signals.image_snipped.connect(self._on_snip)
         self.signals.question_prepared.connect(self._on_question_prepared)
@@ -441,7 +451,15 @@ class MainWindow(QMainWindow):
         if not self._voice_panel._busy:                  # a reply's own status ("Writing the reply") takes precedence
             self._voice_panel.set_status(text if self.voice_input.is_recording else "")
 
+    def _show_front(self) -> None:
+        """The start page while no document is open."""
+        self.front.setCurrentWidget(self.tabs if self.tabs.count() else self.welcome)
+        read = getattr(self.window_manager, "last_read", None)
+        if read and not self.tabs.count():
+            self.welcome.set_documents([(path, shown_name(path), *place) for path, place in read()])
+
     def _on_tab_changed(self, index: int):
+        self._show_front()
         self.lifecycle.activate(index)
         self._resume(self.tabs.currentWidget())
         self.remember_tabs()
