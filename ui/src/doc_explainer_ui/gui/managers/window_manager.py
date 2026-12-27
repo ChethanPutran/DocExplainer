@@ -318,9 +318,7 @@ class WindowManager:
             window.export_requested.connect(self._export_review)
             window.finished_session.connect(self.count_review)
             window.set_review({"due": 0, "today": 0})
-        self.review_window.show()
-        self.review_window.raise_()
-        self.review_window.activateWindow()
+        self.show_place("review", self.review_window)
         self.count_review(quiet=False)
 
     # ------------------------------------------------------------------ a question to several documents
@@ -472,6 +470,13 @@ class WindowManager:
         self._bg.run(lambda emit, cancel: self.client.export_review(), on_done=done,
                      on_error=lambda e: window.set_error(getattr(e, "message", None) or str(e)))
 
+    def show_place(self, name: str, window) -> None:
+        """In the main window, in place of the documents."""
+        if isinstance(self.main_window, QWidget):
+            self.main_window.show_place(name, window)
+        else:
+            window.show()
+
     # ------------------------------------------------------------------ library
     def show_library(self) -> None:
         """Open (or raise) the library window and fetch the documents now."""
@@ -483,8 +488,7 @@ class WindowManager:
             self.library_window.delete_requested.connect(self.delete_from_library)
             self.library_window.build_graph_requested.connect(self.build_graph_for)
             self.library_window.remove_graph_requested.connect(self.remove_graph_for)
-        self.library_window.show()
-        self.library_window.raise_()
+        self.show_place("library", self.library_window)
         self.refresh_library()
 
     def refresh_library(self) -> None:
@@ -620,8 +624,7 @@ class WindowManager:
             w.collection_saved.connect(lambda i, f: self._research("Saving the collection", lambda: c.update_collection(i, **f) if i else c.add_collection(**f)))
             w.collection_deleted.connect(lambda i: self._research("Deleting the collection", lambda: c.delete_collection(i)))
             w.collection_papers_changed.connect(lambda i, ids: self._research("Saving the collection", lambda: c.update_collection(i, paper_ids=ids)))
-        self.research_window.show()
-        self.research_window.raise_()
+        self.show_place("research", self.research_window)
         self.refresh_research()
 
     def _placing(self) -> PaperPlacement:

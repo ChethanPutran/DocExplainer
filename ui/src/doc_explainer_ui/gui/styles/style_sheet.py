@@ -39,12 +39,19 @@ class StyleSheet:
         QToolBar QToolButton::menu-indicator {{ subcontrol-origin: padding; subcontrol-position: center right;
                                                right: 4px; width: 8px; }}
         QToolButton[popupMode="2"] {{ padding-right: 18px; }}
+        QToolBar QToolButton[popupMode="1"] {{ padding-right: 24px; }}
+        QToolButton::menu-button {{ border: none; width: 18px; }}
+        QToolButton::menu-arrow, QToolButton::menu-indicator {{ image: url("{ICONS}/chevron_{line}.svg"); width: 9px; height: 9px; }}
+        QToolBar#rail {{ border-bottom: none; border-right: 1px solid {t.border_color}; padding: 6px 4px; spacing: 2px; }}
+        QToolBar#rail QToolButton {{ min-width: 58px; padding: 6px 4px; }}
 
         /* Document tabs */
         QTabWidget::pane {{ border: none; border-top: 1px solid {t.border_color}; background: {t.background_primary}; }}
         QTabBar {{ background: transparent; qproperty-drawBase: 0; }}
         QTabBar::tab {{ background: transparent; color: {t.text_primary}; padding: 8px 14px; margin: 3px 2px 3px 0;
                        border: none; border-radius: {r}px; }}
+        QTabBar::close-button {{ image: url("{ICONS}/close_{line}.svg"); width: 12px; height: 12px; border-radius: 3px; padding: 2px; }}
+        QTabBar::close-button:hover {{ background: {t.border_color}; }}
         QTabBar::tab:hover:!selected {{ background-color: {t.hover}; }}
         QTabBar::tab:selected {{ color: {t.accent_primary}; background-color: {t.accent_soft}; font-weight: 600; }}
 
@@ -155,7 +162,7 @@ class StyleSheet:
             background-color: {t.accent_soft}; color: {t.text_primary}; }}
         QTableView::item:hover, QListView::item:hover {{ background-color: {t.hover}; }}
         QHeaderView {{ background: transparent; }}
-        QHeaderView::section {{ background-color: {t.background_primary}; color: {t.text_secondary}; font-weight: 600;
+        QHeaderView::section {{ text-align: left; background-color: {t.background_primary}; color: {t.text_secondary}; font-weight: 600;
                                padding: 8px 10px; border: none; border-bottom: 1px solid {t.border_color}; }}
         QTableCornerButton::section {{ background: {t.background_primary}; border: none; }}
 

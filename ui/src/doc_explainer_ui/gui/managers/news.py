@@ -38,9 +38,7 @@ class NewsDesk:
             window.open_requested.connect(self._open)
             window.add_requested.connect(self._add)
             window.next_requested.connect(self._open_mine)
-        self.window.show()
-        self.window.raise_()
-        self.window.activateWindow()
+        self._wm.show_place("news", self.window)
         self.check()
 
     # ------------------------------------------------------------------ is there something new?

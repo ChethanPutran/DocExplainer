@@ -37,11 +37,17 @@ The Theme button goes between Night and the last light theme; its menu has all o
 ## 4. Places instead of windows
 | Where | What |
 |---|---|
-| Left edge, always there | Read, Library, Research, Review, News; below: Jobs, Help, Settings |
-| Above the document | Only what concerns this document: contents, snip, find, zoom, reading mode, pages, quiz, export, tutor |
+| Left edge, always there | Read, Library, Search, Research, News, Review; below: Jobs, Settings, Theme |
+| Above the document | Only what concerns this document: contents, snip, zoom, reading mode, pages, quiz, progress, export, tutor |
 | Right | The tutor, as before |
 
-Library, Research, Review and News open in the main window, in place of the document; Read leads back to it. Shortcuts stay as they are.
+Library, Research, Review and News open in the main window, in place of the document; Read, Close and Escape lead back to it. Shortcuts stay as they are.
+
+- The contents and the tutor belong to the document: they leave with it and come back as they were.
+- Opening a document from anywhere leads to Read. A document that comes back by itself at the start does not.
+- A place never makes the window wider; a wide table is scrolled.
+- Open is at the start of the document's bar; its menu has "Open link" and the recent files.
+- Search, Ask, Compare, Quick pass, Jobs and Settings stay windows: they are used beside a document or for a moment.
 
 ## 5. The tutor
 Level, what is sent, diagrams, language and voice move to one line under the question, where they are used. The conversation starts at the top.

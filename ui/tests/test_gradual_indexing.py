@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 import fitz
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QMainWindow, QPushButton, QTabWidget
+from PySide6.QtWidgets import QMainWindow, QPushButton, QTabWidget, QVBoxLayout, QWidget
 
 from doc_explainer_ui.config import UIConfig
 from doc_explainer_ui.gui.managers.theme_manager import ThemeManager
@@ -252,19 +252,25 @@ def test_settings_and_theme_stay_visible_in_a_narrower_window(qapp, pump, width,
         ThemeManager(qapp).set_theme(theme)
     window = QMainWindow()
     toolbar = MainToolbar()
-    window.addToolBar(toolbar)
-    window.resize(1400, 400)
+    centre = QWidget()                                       # as in the app: the places at the left edge, the bar above the document
+    column = QVBoxLayout(centre)
+    column.setContentsMargins(0, 0, 0, 0)
+    column.addWidget(toolbar)
+    column.addStretch()
+    window.setCentralWidget(centre)
+    window.addToolBar(Qt.ToolBarArea.LeftToolBarArea, toolbar.rail)
+    window.resize(1400, 700)
     window.show()
-    window.resize(width, 400)
+    window.resize(width, 700)
 
     def visible(action):
         button = toolbar.widgetForAction(action)
-        return button.isVisible() and button.geometry().right() <= toolbar.width()
+        return button.isVisible() and button.parent().rect().contains(button.geometry())
 
-    assert pump(lambda: toolbar.width() == width and visible(toolbar.settings_action) and visible(toolbar.theme_action)
-                and visible(toolbar.toggle_sidebar_action))
+    assert pump(lambda: window.width() == width and all(visible(a) for a in (toolbar.settings_action, toolbar.theme_action, toolbar.jobs_action,
+                                                                             toolbar.export_action, toolbar.toggle_sidebar_action)))
     tutor = toolbar.widgetForAction(toolbar.toggle_sidebar_action)
     assert toolbar.width() - tutor.geometry().right() < 20      # at the right end, above its panel
-    window.resize(2000, 400)                                 # names come back when there is room again
+    window.resize(2000, 700)                                 # names come back when there is room again
     assert pump(lambda: toolbar.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
     window.close()

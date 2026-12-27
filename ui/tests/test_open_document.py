@@ -47,7 +47,7 @@ def env(qapp, monkeypatch):
     opened = []
     signals = UISignals()
     signals.document_opened.connect(lambda d, p: opened.append((d, p)))
-    window = SimpleNamespace(tabs=QTabWidget(), signals=signals, window_manager=FakeWM(), sidebar=Sidebar(),
+    window = SimpleNamespace(tabs=QTabWidget(), places=SimpleNamespace(read=lambda: None), signals=signals, window_manager=FakeWM(), sidebar=Sidebar(),
                              config=UIConfig())
     window.config.indexing.mode = "as_read"
     window._index_mode = lambda path: mw.MainWindow._index_mode(window, path)
