@@ -139,6 +139,7 @@ class WrapCell(QStyledItemDelegate):
     """``PARTS`` below each other, each over as many lines as it needs: a list of (words, kind). A PLACE is a link into a document:
     ``place_clicked`` says which part of the cell was pressed. The table must wrap its words, or the rows stay one line high."""
     place_clicked = Signal(QModelIndex, int)
+    lead = 0                                        # room before the words, for what a subclass draws there
 
     def _laid_out(self, font: QFont, index, width: int) -> List[tuple]:
         """(font, kind, rect, words) for each part, from 0, 0 on."""
@@ -159,8 +160,8 @@ class WrapCell(QStyledItemDelegate):
         t, font = now(), empty_cell(self, p, option, index)
         p.save()
         p.setClipRect(option.rect)
-        p.translate(option.rect.left() + X, option.rect.top() + Y)
-        for f, kind, rect, words in self._laid_out(font, index, option.rect.width() - 2 * X):
+        p.translate(option.rect.left() + X + self.lead, option.rect.top() + Y)
+        for f, kind, rect, words in self._laid_out(font, index, option.rect.width() - 2 * X - self.lead):
             p.setFont(f)
             if kind == PLACE:
                 p.fillRect(rect, QColor(t.ribbon_soft))
@@ -172,13 +173,13 @@ class WrapCell(QStyledItemDelegate):
         p.restore()
 
     def sizeHint(self, option, index) -> QSize:
-        parts = self._laid_out(index.data(Qt.ItemDataRole.FontRole) or option.font, index, max(80, option.rect.width() - 2 * X))
+        parts = self._laid_out(index.data(Qt.ItemDataRole.FontRole) or option.font, index, max(80, option.rect.width() - 2 * X - self.lead))
         return QSize(160, 2 * Y + (parts[-1][2].bottom() + 1 if parts else QFontMetrics(option.font).height()))
 
     def place_at(self, at: QPoint, option, index) -> int:
         """The number of the part under the mouse, -1 = no place there."""
-        at = at - option.rect.topLeft() - QPoint(X, Y)
-        parts = self._laid_out(index.data(Qt.ItemDataRole.FontRole) or option.font, index, option.rect.width() - 2 * X)
+        at = at - option.rect.topLeft() - QPoint(X + self.lead, Y)
+        parts = self._laid_out(index.data(Qt.ItemDataRole.FontRole) or option.font, index, option.rect.width() - 2 * X - self.lead)
         return next((n for n, (_, kind, rect, _w) in enumerate(parts) if kind == PLACE and rect.contains(at)), -1)
 
     def editorEvent(self, event, model, option, index) -> bool:

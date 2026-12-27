@@ -7,10 +7,12 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from PySide6.QtCore import QModelIndex, QUrl
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtWidgets import QFileDialog, QLabel, QMessageBox, QPushButton
 
 from doc_explainer_sdk import DocExplainerClient
 from doc_explainer_ui.config import UIConfig
+from doc_explainer_ui.gui.styles.style_sheet import StyleSheet
+from doc_explainer_ui.gui.styles.theme import DarkTheme, LightTheme, now, use
 from doc_explainer_ui.gui.utils.own_words import own_words
 from doc_explainer_ui.gui.widgets.viewers.highlights import HighlightStore
 from doc_explainer_ui.gui.windows.review_draft_window import ReviewDraftWindow, ReviewForm, SectionForm, calls_text, section_html
@@ -138,7 +140,7 @@ def test_a_text_shows_links_and_what_to_look_at():
     text = "A <b> is fast [[1]]. It won 9 times.\n\nNew [[7]] part."
     marks = [{"id": "m", "start": 20, "end": 36, "kind": "no_source", "detail": "", "seen": False}]
     html = section_html(text, [SOURCE], marks)
-    assert '<p>A &lt;b&gt; is fast <a href="old:1">[Lee 2017, p. 4]</a>. It won 9 times. <b>[no source]</b></p>' in html and "[[7" not in html and html.count("<p>") == 2
+    assert '<p>A &lt;b&gt; is fast <a href="old:1">[Lee 2017, p. 4]</a>. <span class="look">It won 9 times.</span> <b>[no source]</b></p>' in html and "[[7" not in html and html.count("<p>") == 2
     assert "<b>[" not in section_html(text, [SOURCE], [{**marks[0], "seen": True}])
     assert "your note, p. 4" in section_html("x [[1]]", [{**SOURCE, "kind": "note"}])
 
@@ -332,3 +334,43 @@ def test_a_bib_file_that_is_there_is_not_replaced_without_asking(desk, pump):
     drafts.window.export_button.click()
     assert pump(lambda: "Nothing was saved" in drafts.window.status.text()) and "Replace mine.bib" in asked[0]
     assert (desk.tmp / "mine.bib").read_text() == "my own" and not (desk.tmp / "mine.md").exists()
+
+
+def test_the_sources_stand_beside_the_text(qapp):
+    window, asked = ReviewDraftWindow(), []
+    window.source_requested.connect(asked.append)
+    again, other = {**SOURCE, "page": 7, "quote": "more"}, {**SOURCE, "label": "Kim 2020", "page": 0}
+    window.set_review(review(section("s", text="A [[1]]. B [[2]]. C [[3]]. D [[4]].", sources=[SOURCE, again, SOURCE, other])))
+    links = window.sources.widget().findChildren(QPushButton)
+    assert [b.text() for b in links] == ["page 4", "page 7", "Show"]                    # the same place once
+    said = [x.text() for x in window.sources.widget().findChildren(QLabel)]
+    assert said == ["Sources of this section", "Lee 2017", "Kim 2020"]
+    links[1].click()
+    assert asked == [again]
+    window.set_review(review(section("s")))
+    assert window.sources.widget().findChildren(QPushButton) == []
+
+
+def test_one_filled_button_whatever_is_done(qapp):
+    window = ReviewDraftWindow()
+    window.set_review(review(section("s", text="A."), section("t")))
+
+    def filled():
+        return [b.text() for b in window.findChildren(QPushButton) if b.isVisibleTo(window) and b.property("flat") is False]
+    assert filled() == ["Write what is missing"]
+    window.edit()
+    assert filled() == ["Save"]
+
+
+def test_a_new_theme_colours_the_text_that_is_open(qapp, pump):
+    before, window = now(), ReviewDraftWindow()
+    window.set_review(review(section("s", text="Fast [[1]].")))
+    window.show()
+    try:
+        for theme in (LightTheme(), DarkTheme(), LightTheme()):
+            use(theme)
+            window.setStyleSheet(StyleSheet().generate(theme))
+            assert pump(lambda: theme.ribbon_soft in window.text.toHtml())
+    finally:
+        use(before)
+        window.close()

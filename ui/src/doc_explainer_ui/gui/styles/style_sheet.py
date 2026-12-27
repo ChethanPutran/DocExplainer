@@ -98,7 +98,6 @@ class StyleSheet:
         QPushButton#followUp {{ background: {t.background_primary}; color: {t.text_primary}; border: 1px solid {t.border_color};
                                padding: 6px 8px; text-align: left; font-weight: 500; }}
         QPushButton#followUp:hover {{ background: {t.hover}; border-color: {t.accent_primary}; }}
-        QLabel#reviewHeadline {{ font-size: 15pt; font-weight: 600; }}
         QLabel#reviewSource {{ color: {t.text_secondary}; font-size: 9pt; }}
         QLabel#lockedPage {{ background: {t.background_tertiary}; color: {t.text_secondary}; }}
         QLabel#aboutMark {{ background: {t.accent_primary}; border-radius: 6px; }}
@@ -126,6 +125,8 @@ class StyleSheet:
         QFrame#actionBar {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 4px; }}
 
         QFrame#message {{ background: {t.accent_soft}; border: none; border-radius: 4px; margin-bottom: 8px; }}
+        QFrame#sheet {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; }}
+        QFrame#sheet QTextBrowser, QFrame#sheet QPlainTextEdit {{ font-size: {t.font_size + 2}pt; padding: 0; }}
         QListWidget#plainList {{ background: transparent; border: none; }}
         QListWidget#plainList::item {{ border-radius: 4px; padding: 9px 12px; }}
 
