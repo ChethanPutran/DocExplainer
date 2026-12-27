@@ -65,3 +65,11 @@ def test_a_page_can_be_refreshed_and_closed_and_its_small_buttons_have_names(qap
     tools["Refresh"].click()
     tools["Close"].click()
     assert asked == [1] and not window.isVisible()
+
+
+def test_the_icon_of_a_filled_button_is_seen_on_it(qapp):
+    from doc_explainer_ui.gui.widgets.common.page import button
+    use(LightTheme())
+    picture = button("Compare", "grid", main=True).icon().pixmap(48, 48).toImage()
+    seen = {picture.pixelColor(x, y).name() for x in range(48) for y in range(48) if picture.pixelColor(x, y).alpha() > 250}
+    assert LightTheme.text_on_accent in seen and LightTheme.text_primary not in seen

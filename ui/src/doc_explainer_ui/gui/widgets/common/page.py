@@ -6,7 +6,7 @@ from typing import Iterable, Optional
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
-from ...styles.icons import icon
+from ...styles.icons import ON_ACCENT, icon
 
 
 def tool(name: str, tip: str, slot) -> QToolButton:
@@ -107,5 +107,5 @@ def button(text: str, sign: str = "", tip: str = "", main: bool = False, quiet: 
     out.setAutoDefault(False)
     out.setToolTip(tip)
     if sign:
-        out.setIcon(icon(sign))
+        out.setIcon(icon(sign, ON_ACCENT if main else ""))
     return out

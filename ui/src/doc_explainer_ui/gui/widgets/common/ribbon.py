@@ -82,6 +82,24 @@ def draw_ribbon(p: QPainter, track: QRect, read: Tuple[int, int], colours: QPale
         _tail(p, QRect(track.left(), track.top(), max(10, round(track.width() * min(1, read[0] / read[1]))), track.height()), colours, down=False)
 
 
+class RibbonLine(QWidget):
+    """Lying on its own: how much of something was read."""
+
+    def __init__(self, read: Tuple[int, int] = (0, 0), height: int = 7):
+        super().__init__()
+        self.read, self._high = read, height
+        self.setFixedHeight(height + 6)
+
+    def show_read(self, done: int, of: int) -> None:
+        self.read = done, of
+        self.setAccessibleDescription(f"{done} of {of}")
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        if self.read[1]:
+            draw_ribbon(QPainter(self), QRect(0, 3, self.width(), self._high), self.read, self.palette(), now().border_color)
+
+
 class RibbonCell(QStyledItemDelegate):
     """A column of a table: the ribbon lying across the cell, and how much that is. The cell's text says it in words (tooltip, screen readers)."""
 
