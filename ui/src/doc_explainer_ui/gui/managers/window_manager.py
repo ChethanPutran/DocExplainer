@@ -7,6 +7,7 @@ import threading
 from datetime import datetime 
 from pathlib import Path
 import shiboken6
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QWidget
 
 from doc_explainer_sdk import DocExplainerClient, DocExplainerError, JobCancelledError, JobTimeoutError
@@ -52,6 +53,7 @@ NO_GRAPH = "no graph"                   # instead of the terms of a document
 class WindowManager:
     """Manages windows and application lifecycle"""
 
+    TERMS_RETRY = 60.0                         # seconds until the terms of a document are asked for again after a failure
     jobs_window: Optional[JobStatusWindow] = None
     _jobs_refreshing = False
     research_window: Optional[ResearchWindow] = None
@@ -1496,8 +1498,8 @@ class WindowManager:
                 self._terms[d], self._terms_upto[d] = Terms(terms), upto
             self.keep_terms(d)
 
-        def failed(e):                                                      # nothing is shown on hover; the next call tries again
-            self._fetching_terms.discard(d)
+        def failed(e):                                                      # nothing is shown on hover; not asked again with every call
+            QTimer.singleShot(int(self.TERMS_RETRY * 1000), lambda: self._fetching_terms.discard(d))
             logging.getLogger(__name__).warning("The terms could not be loaded: %s", type(e).__name__)
         self._bg.run(work, on_done=done, on_error=failed)
 

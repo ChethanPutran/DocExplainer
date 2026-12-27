@@ -317,6 +317,17 @@ def test_terms_are_fetched_once_and_again_only_when_the_reader_comes_further(qap
     assert v.terms and len(asked) == 5
 
 
+def test_after_a_failure_the_service_is_left_alone_for_a_while(qapp, pump, tmp_path):
+    v, asked = fake_viewer(), []
+    wm, _ = fetching(tmp_path, v)
+    wm.client = make_wm(lambda req: asked.append(req.url.path) or httpx.Response(404, json={"detail": "Not Found"}), tmp_path)[0].client   # an older service
+    wm.TERMS_RETRY = 0.5
+    wm.keep_terms("d1")
+    assert pump(lambda: len(asked) == 1)
+    assert not pump(lambda: wm.keep_terms("d1") or len(asked) > 1, 0.25)
+    assert pump(lambda: wm.keep_terms("d1") or len(asked) == 2)
+
+
 def test_nothing_is_fetched_without_a_graph_or_when_it_is_switched_off(qapp, tmp_path):
     v = fake_viewer()
     wm, asked = fetching(tmp_path, v, "none")
