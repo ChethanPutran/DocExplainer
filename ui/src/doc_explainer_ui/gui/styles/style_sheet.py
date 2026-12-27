@@ -74,6 +74,11 @@ class StyleSheet:
                       border: 1px solid {t.border_color}; font-weight: 500; }}
         QPushButton:flat:hover, QPushButton[flat="true"]:hover {{ background-color: {t.hover}; }}
         QPushButton[flat="true"]:disabled {{ color: {t.text_disabled}; }}
+        QPushButton[quiet="true"], QPushButton[quiet="true"]:disabled {{ background: transparent; border-color: transparent; }}
+        QPushButton[quiet="true"]:hover {{ background-color: {t.hover}; }}
+        QPushButton[passage="true"] {{ background: {t.ribbon_soft}; color: {t.ribbon}; border: 1px solid transparent; border-radius: 3px;
+                      padding: 1px 6px; font-weight: 600; }}
+        QPushButton[passage="true"]:hover, QPushButton[passage="true"]:focus {{ border-color: {t.ribbon}; }}
         QDialogButtonBox QPushButton, QMessageBox QPushButton {{ min-width: 72px; }}
         QDialogButtonBox QPushButton:!default {{ background: {t.background_secondary}; color: {t.text_primary}; border: 1px solid {t.border_color}; }}
         QDialogButtonBox QPushButton:!default:hover {{ background-color: {t.hover}; }}
@@ -104,6 +109,17 @@ class StyleSheet:
         QToolButton#copyMessage:hover {{ background: {t.hover}; border-radius: 4px; }}
         QFrame#noteCard[found="true"], QFrame[speaker][found="true"] {{ border: 2px solid {t.accent_primary}; }}
         QFrame#noteCard {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 4px; }}
+
+        /* A place, or a larger window: a band with its name, then the page */
+        QDialog[page="true"] {{ background: {t.background_tertiary}; }}
+        QFrame#pageBody, QTabWidget#pageTabs::pane {{ background: {t.background_primary}; border: none; border-top: 1px solid {t.border_color}; }}
+        QTabWidget#pageTabs QTabBar::tab {{ margin: 0 4px 8px 0; padding: 8px 14px; }}
+        QTabWidget#pageTabs::tab-bar {{ left: 28px; }}
+        QLabel#pageTitle {{ font-size: {t.font_size + 9}pt; font-weight: 700; }}
+        QLabel#bigTitle {{ font-size: {t.font_size + 6}pt; font-weight: 700; }}
+        QLabel#fieldTitle {{ font-weight: 600; }}
+        QFrame#rule {{ background: {t.border_color}; border: none; }}
+        QFrame#actionBar {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 4px; }}
 
         /* While no document is open */
         QFrame#dropArea {{ background: {t.background_secondary}; border: 2px dashed {t.border_color}; border-radius: 10px; }}
@@ -163,6 +179,9 @@ class StyleSheet:
             border: 1px solid {t.border_color}; border-radius: {r}px; gridline-color: transparent; outline: none;
             selection-background-color: {t.accent_soft}; selection-color: {t.text_primary}; }}
         QTableView::item, QListView::item, QTreeView::item {{ padding: 6px 8px; border: none; }}
+        QTableView[rows="true"] {{ alternate-background-color: {t.background_secondary}; border-radius: 4px; }}
+        QTableView[rows="true"]::item {{ padding: 11px 9px; border-bottom: 1px solid {t.border_color}; }}
+        QTableView[rows="true"] QHeaderView::section {{ background: {t.background_secondary}; padding: 9px 12px; }}
         QListWidget#searchHits::item {{ padding: 0; }}      /* its rows are labels, with a margin of their own */
         QTableView::item:selected, QListView::item:selected, QTreeView::item:selected {{
             background-color: {t.accent_soft}; color: {t.text_primary}; }}

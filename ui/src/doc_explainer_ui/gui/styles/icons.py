@@ -44,6 +44,8 @@ _SHAPES = {
     "delete": '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
     "back": '<path d="M15 5l-7 7 7 7"/>',
     "forward": '<path d="M9 5l7 7-7 7"/>',
+    "up": '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    "down": '<path d="M12 5v14M6 13l6 6 6-6"/>',
     "reload": '<path d="M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5"/>',
     "external": '<path d="M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9"/>',
     "copy": '<path d="M9 9h11v11H9z"/><path d="M5 15H4V4h11v1"/>',
