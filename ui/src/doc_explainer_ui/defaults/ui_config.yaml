@@ -100,6 +100,7 @@ news:                          # the bell: what happened in your field
 startup:
   open_last_docs: true         # open the documents that were open when the app was closed, where you were in them
   check_updates: true
+  tour_seen: false             # set by the app when the tour was finished or skipped; false shows it at the next start
 
 # Debug & Privacy settings
 system:

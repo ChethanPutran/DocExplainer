@@ -428,8 +428,8 @@ class WindowManager:
             self.news = NewsDesk(self)
         return self.news
 
-    def show_news(self) -> None:
-        self._news().show()
+    def show_news(self, make: bool = True) -> None:
+        self._news().show(make)
 
     def check_news(self) -> None:
         self._news().check()

@@ -27,7 +27,8 @@ class NewsDesk:
     def _every(self) -> str:
         return self._wm.config.news.every
 
-    def show(self) -> None:
+    def show(self, make: bool = True) -> None:
+        """``make=False``: only look; an issue that is due is not made now (it takes public services and a model request)."""
         if self.window is None:
             wm = self._wm
             window = self.window = NewsWindow(wm.main_window if isinstance(wm.main_window, QWidget) else None)
@@ -39,7 +40,7 @@ class NewsDesk:
             window.add_requested.connect(self._add)
             window.next_requested.connect(self._open_mine)
         self._wm.show_place("news", self.window)
-        self.check()
+        self.check(make)
 
     # ------------------------------------------------------------------ is there something new?
     def check(self, make: bool = True) -> None:
