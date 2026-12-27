@@ -6,6 +6,7 @@ import httpx
 import pytest
 from PySide6.QtCore import QObject, Qt
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QLabel
 
 from doc_explainer_ui.gui.utils import clock
 from doc_explainer_ui.gui.widgets.common.toolbar import MainToolbar
@@ -22,6 +23,14 @@ def result(correct=True):
     return {"correct": correct, "correct_index": 1, "explanation": "because", "page": 3, "passage": "the text"}
 
 
+def in_front(w):
+    for _ in range(5):                                                  # one request can get lost on a busy computer (ISS-0068)
+        w.activateWindow()
+        if QTest.qWaitForWindowActive(w, 2000):
+            break
+    assert w.isActiveWindow()                                           # shortcuts work in the active window only
+
+
 @pytest.fixture
 def window(qapp):
     w = ReviewWindow()
@@ -30,11 +39,7 @@ def window(qapp):
     w.answered.connect(lambda *a: w.sent.append(a))
     w.set_review({"due": 42, "today": 7, "next_due_at": None})
     w.show()
-    for _ in range(5):                                                  # one request can get lost on a busy computer (ISS-0068)
-        w.activateWindow()
-        if QTest.qWaitForWindowActive(w, 2000):
-            break
-    assert w.isActiveWindow()                                           # shortcuts work in the active window only
+    in_front(w)
     yield w
     w.close()
 
@@ -46,9 +51,9 @@ def answer(w, key=Qt.Key.Key_2, correct=True):
 
 
 def test_the_window_says_how_much_there_is_for_today(window):
-    assert window.headline.text() == "7 of 42 due" and "wait for the next days" in window.details.text()
+    assert window.headline.text() == "7 questions for today" and "35 more wait for the next days" in window.details.text()
     window.set_review({"due": 3, "today": 3})
-    assert window.headline.text() == "3 due today" and window.anyway_button.isHidden()
+    assert window.headline.text() == "3 questions for today" and window.anyway_button.isHidden()
     window.set_review({"due": 20, "today": 0})
     assert "20 more wait" in window.details.text() and window.start_button.isHidden() and window.anyway_button.isEnabled()
     window.set_review({"due": 0, "today": 0, "next_due_at": time.time() + 86400})
@@ -61,14 +66,14 @@ def test_a_session_with_the_keyboard_asks_for_the_next_questions_in_time(window)
     QTest.keyClick(window, Qt.Key.Key_Return)
     assert window.stack.currentIndex() == QUESTION and window.asked == [([], False)] and "Preparing" in window.question.text()
     window.add_questions([q(n) for n in range(5)])
-    assert window.question.text() == "Question 0?" and window.source.text() == "idea 0  -  Book, page 3"
-    assert window.group.button(1).text() == "2.  two && three"
+    assert window.question.text() == "Question 0?" and window.source.text() == "idea 0, from “Book”, page 3" and window.count.text() == "1 of 7"
+    assert window.group.button(1).words.text() == "two & three"
 
     QTest.keyClick(window, Qt.Key.Key_Return)                           # nothing chosen yet
     assert window.sent == [] and "1 to 4" in window.explanation.text()
     answer(window)
     assert window.sent == [("d1", "q0", 1)] and "Right" in window.verdict.text() and window.explanation.text() == "because"
-    assert window.group.button(1).property("right") and window.bar.value() == 1
+    assert window.group.button(1).note.text() == "Right answer" and window.count.text() == "1 of 7" and window.bar.value() == 1
     QTest.keyClick(window, Qt.Key.Key_3)                                # too late to change it
     assert window.group.checkedId() == 1
     for _ in range(2):
@@ -86,6 +91,33 @@ def test_a_session_with_the_keyboard_asks_for_the_next_questions_in_time(window)
     QTest.keyClick(window, Qt.Key.Key_Return)
     window.set_review({"due": 35, "today": 0})
     assert done and window.stack.currentIndex() == OVERVIEW and window.details.text().startswith("3 of 7 right.")
+
+
+def item(n, doc="d1", days=0):
+    return {"concept_id": f"c{n}", "name": f"idea {n}", "doc_id": doc, "title": "Book", "retention": 0.52, "p_known": 0.5, "last_seen": time.time() - days * 86400, "due": True}
+
+
+def test_what_the_session_is_about_is_named_before_it_starts(window):
+    def said():
+        return [label.text() for label in window.coming.widget().findChildren(QLabel)]
+    window.set_review({"due": 9, "today": 8, "items": [item(n, f"d{n % 2}", days=n) for n in range(9)]})
+    assert window.details.text() == "From 2 documents: what you are about to forget. 1 more wait for the next days."
+    assert "idea 5" in said() and "idea 6" not in said() and "and 2 more" in said() and "52%" in said()
+    assert [t for t in said() if t.startswith("Book")][:3] == ["Book. Last practised today", "Book. Last practised yesterday", "Book. Last practised 2 days ago"]
+    window.set_review({"due": 1, "today": 1, "items": [item(7)]})
+    assert "idea 5" not in said() and "idea 7" in said()                # nothing is left of the list before
+    window.set_review({"due": 0, "today": 0})
+    assert window.coming.isHidden()
+
+
+def test_a_wrong_answer_is_marked_beside_the_right_one(window):
+    window.start_button.click()
+    window.add_questions([{**q(1), "options": ["short", "a longer answer " * 30, "x", "y"]}])
+    choices = window.group.buttons()
+    QTest.qWait(30)
+    assert choices[1].height() > 2 * choices[0].height()                # all of it can be read
+    answer(window, Qt.Key.Key_1, correct=False)
+    assert [b.note.text() for b in choices] == ["Your answer", "Right answer", "", ""] and not any(b.isEnabled() for b in choices)
 
 
 def test_stopping_early_and_closing_end_the_session(window):
@@ -196,9 +228,10 @@ def test_the_review_goes_through_the_service(qapp, tmp_path, pump, monkeypatch):
     wm.main_window.show_source = lambda *a: shown.append(a)
     wm.show_review()
     w = wm.review_window
-    assert pump(lambda: counts == [1]) and w.headline.text() == "1 due today" and bodies[0]["time_zone"] == clock.zone_name()
+    assert pump(lambda: counts == [1]) and w.headline.text() == "1 question for today" and bodies[0]["time_zone"] == clock.zone_name()
     w.start_button.click()
     assert pump(lambda: w.question.text() == "Question 1?")
+    in_front(w)
     QTest.keyClick(w, Qt.Key.Key_2)
     QTest.keyClick(w, Qt.Key.Key_Return)
     assert pump(lambda: "Right" in w.verdict.text())

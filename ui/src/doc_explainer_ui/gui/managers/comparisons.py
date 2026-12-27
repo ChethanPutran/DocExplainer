@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
 from doc_explainer_sdk.errors import AuthenticationError, ServerUnavailableError
 
 from ..windows.compare_window import COLUMNS, CompareWindow, SetupDialog
+from ..windows.research_window import by_text
 
 
 def _message(e: BaseException) -> str:
@@ -39,6 +40,7 @@ class PaperComparisons:
         window.source_requested.connect(lambda doc_id, where: wm.show_source(doc_id, where, window))
         window.open_requested.connect(self._open)
         window.export_requested.connect(self._export)
+        window.review_requested.connect(lambda collection: wm.show_review_drafts(collection))
         window.finished.connect(lambda _: self.stop())
 
     @property
@@ -73,12 +75,13 @@ class PaperComparisons:
             found = self.client.list_comparisons()
             mine = [c for c in found if c.collection_id == collection["id"]] if collection else found
             chosen = next((c for c in mine if c.id == comparison_id), mine[0] if mine else None)
-            return [c.model_dump() for c in found], self.client.get_comparison(chosen.id).model_dump() if chosen else None
+            bylines = {p.id: ", ".join(str(v) for v in (by_text(p.authors), p.year) if v) for p in self.client.research_papers()} if chosen else {}
+            return [c.model_dump() for c in found], bylines, self.client.get_comparison(chosen.id).model_dump() if chosen else None
 
         def then(result):
             if number != self._load or self.busy:
                 return
-            found, shown = result
+            found, self.window.bylines, shown = result
             self.window.status.setText("")
             self.window.set_comparisons(found, shown["id"] if shown else "")
             self._show(shown)
@@ -158,7 +161,8 @@ class PaperComparisons:
         title = next((r["title"] for r in self.window.comparison["rows"] if r["doc_id"] == doc_id), "")
         self._errors.pop(doc_id, None)
         self.window.set_comparison(self.window.comparison, self._errors)
-        self.window.set_reading(True, doc_id, f"Reading paper {self._total - len(self._queue)} of {self._total}: {title}")
+        self.window.set_reading(True, doc_id, f"Reading “{title}”, paper {self._total - len(self._queue)} of {self._total}",
+                                self._total - len(self._queue) - 1, self._total)
 
         def work(emit, cancel):
             self.client.read_card(doc_id, job["columns"], job["again"])

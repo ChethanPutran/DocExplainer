@@ -79,6 +79,19 @@ def fill(box: QVBoxLayout, parts: Iterable) -> None:
         box.addLayout(part, stretch) if isinstance(part, QLayout) else box.addWidget(part, stretch)
 
 
+class Note(QLabel):
+    """One line that says what just happened. It takes no room while there is nothing to say."""
+
+    def __init__(self, text: str = ""):
+        super().__init__()
+        self.setWordWrap(True)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.setVisible(bool(text))
+
+
 class ActionBar(QFrame):
     """Under a list: what is selected in it, and what can be done with it."""
 

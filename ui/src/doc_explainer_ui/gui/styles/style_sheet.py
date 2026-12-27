@@ -98,12 +98,14 @@ class StyleSheet:
         QPushButton#followUp {{ background: {t.background_primary}; color: {t.text_primary}; border: 1px solid {t.border_color};
                                padding: 6px 8px; text-align: left; font-weight: 500; }}
         QPushButton#followUp:hover {{ background: {t.hover}; border-color: {t.accent_primary}; }}
-        QLabel#reviewHeadline {{ font-size: 15pt; font-weight: 600; }}
         QLabel#reviewSource {{ color: {t.text_secondary}; font-size: 9pt; }}
         QLabel#lockedPage {{ background: {t.background_tertiary}; color: {t.text_secondary}; }}
         QLabel#aboutMark {{ background: {t.accent_primary}; border-radius: 6px; }}
-        QLabel#reviewQuestion {{ font-size: 12pt; padding: 6px 0; }}
-        QRadioButton[right="true"] {{ color: {t.success}; font-weight: bold; }}
+        QLabel#reviewQuestion {{ font-size: {t.font_size + 7}pt; font-weight: 700; }}
+        QPushButton#option {{ background: {t.background_secondary}; border: 2px solid {t.border_color}; border-radius: {r}px; padding: 0; font-weight: 400; }}
+        QPushButton#option:hover:enabled {{ background: {t.hover}; }}
+        QPushButton#option:checked, QPushButton#option[right="true"] {{ background: {t.accent_soft}; border-color: {t.accent_primary}; }}
+        QPushButton#option[wrong="true"] {{ background: {t.warning_soft}; border-color: {t.warning}; }}
         QFrame#regionCard {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 8px; }}
         QToolButton#saveReply {{ border: none; color: {t.text_secondary}; font-size: 8pt; }}
         QToolButton#copyMessage {{ border: none; background: transparent; padding: 1px; }}
@@ -123,8 +125,10 @@ class StyleSheet:
         QFrame#actionBar {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 4px; }}
 
         QFrame#message {{ background: {t.accent_soft}; border: none; border-radius: 4px; margin-bottom: 8px; }}
+        QFrame#sheet {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; }}
+        QFrame#sheet QTextBrowser, QFrame#sheet QPlainTextEdit {{ font-size: {t.font_size + 2}pt; padding: 0; }}
         QListWidget#plainList {{ background: transparent; border: none; }}
-        QListWidget#plainList::item {{ border-radius: 4px; }}
+        QListWidget#plainList::item {{ border-radius: 4px; padding: 9px 12px; }}
 
         /* While no document is open */
         QFrame#dropArea {{ background: {t.background_secondary}; border: 2px dashed {t.border_color}; border-radius: 10px; }}

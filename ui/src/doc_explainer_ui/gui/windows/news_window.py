@@ -7,9 +7,9 @@ from typing import Optional
 
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QScrollArea, QVBoxLayout, QWidget
 
-from .research_window import _flat
+from ..widgets.common.page import button, fill, heading, line, page, rule
 
 TRENDS = {"more": "more than usual", "fewer": "fewer than usual", "same": "about as many as usual"}
 
@@ -46,40 +46,32 @@ class NewsWindow(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("What happened in my field")
+        self.setWindowTitle("News of my field")
         self.setModal(False)
-        self.resize(980, 720)
+        self.resize(1180, 760)
         self.news: dict = {"issues": [], "unread": 0, "due": None, "next_paper": None}
         self._busy = False
         self.list = QListWidget()
-        self.list.setMaximumWidth(260)
+        self.list.setObjectName("plainList")
+        self.list.setFixedWidth(230)
+        self.list.setWordWrap(True)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.list.currentRowChanged.connect(lambda _: self._show())
         self.page = QScrollArea()
         self.page.setWidgetResizable(True)
         self.page.setFrameShape(QFrame.Shape.NoFrame)
-        split = QSplitter()
-        split.addWidget(self.list)
-        split.addWidget(self.page)
-        split.setStretchFactor(1, 1)
-        split.setChildrenCollapsible(False)
+        both = line(self.list, self.page, spacing=28)
+        both.setStretch(1, 1)
         self.status = QLabel("")
         self.status.setWordWrap(True)
-        self.make = QPushButton("Make the new issue (1 request)")
-        self.write = QPushButton("Write the summary (1 request)")
-        self.delete = _flat("Delete", "Take this issue away. Its days do not come again", "delete")
-        close = _flat("Close")
+        self.status.hide()
+        self.make = button("Make the new issue (1 request)", "bell", main=True)
+        self.write = button("Write the summary (1 request)", "edit")
+        self.delete = button("Delete", "delete", "Take this issue away. Its days do not come again", quiet=True)
         self.make.clicked.connect(self.make_requested.emit)
         self.write.clicked.connect(lambda: self.issue() and self.summary_requested.emit(self.issue()["id"]))
         self.delete.clicked.connect(lambda: self.issue() and self.delete_requested.emit(self.issue()["id"]))
-        close.clicked.connect(self.close)
-        bottom = QHBoxLayout()
-        bottom.addWidget(self.status, 1)
-        for b in (self.make, self.write, self.delete, close):
-            b.setAutoDefault(False)
-            bottom.addWidget(b)
-        root = QVBoxLayout(self)
-        root.addWidget(split, 1)
-        root.addLayout(bottom)
+        page(self, "News of my field", [self.status, (both, 1)], (self.delete, self.write, self.make))
         self._show()
 
     # ------------------------------------------------------------------ data
@@ -89,7 +81,7 @@ class NewsWindow(QDialog):
         self.list.blockSignals(True)
         self.list.clear()
         for i in news["issues"]:
-            item = QListWidgetItem(days_text(i["start"], i["end"]) + ("" if i["read"] else "\nNew"))
+            item = QListWidgetItem(days_text(i["start"], i["end"]) + ("\nRead" if i["read"] else "\nNew"))
             if not i["read"]:
                 font = item.font()
                 font.setBold(True)
@@ -109,6 +101,7 @@ class NewsWindow(QDialog):
     def set_status(self, text: str, busy: bool = False) -> None:
         self._busy = busy
         self.status.setText(text)
+        self.status.setVisible(bool(text))
         self._buttons()
 
     def _buttons(self) -> None:
@@ -138,93 +131,98 @@ class NewsWindow(QDialog):
         if kind == "muted":
             label.setProperty("muted", True)
         elif kind:
-            label.setStyleSheet({"title": "font-size: 15pt; font-weight: 600;", "heading": "font-size: 12pt; font-weight: 600; margin-top: 10px;", "name": "font-weight: 600;"}[kind])
+            label.setObjectName({"title": "bigTitle", "heading": "sectionTitle", "name": "fieldTitle"}[kind])
         return label
 
     def _show(self) -> None:
         issue, body = self.issue(), QWidget()
-        box = QVBoxLayout(body)
         if issue is None:
-            box.addWidget(self._label("Nothing yet", "title"))
-            box.addWidget(self._label("Once a week (or twice, see Settings > General) a short page appears here: what the most discussed papers were about, how much was written in each of "
-                                      "your areas, and which new papers are close to yours. Weeks you miss are not made up for."))
+            box = QVBoxLayout(body)
+            box.setContentsMargins(0, 0, 0, 0)
+            text = self._label("Once a week (or twice, see Settings > General) a short page appears here: what the most discussed papers were about, how much was written in each of "
+                               "your areas, and which new papers are close to yours. Weeks you miss are not made up for.")
+            text.setMaximumWidth(680)
+            fill(box, (self._label("Nothing yet", "title"), text))
+            box.addStretch()
         else:
-            self._fill(box, issue)
-        box.addStretch()
+            main, side = QWidget(), QWidget()
+            main.setMaximumWidth(720)                   # (longer lines are hard to read)
+            side.setFixedWidth(290)
+            boxes = QVBoxLayout(main), QVBoxLayout(side)
+            for box in boxes:
+                box.setContentsMargins(0, 0, 0, 0)
+                box.setSpacing(10)
+            self._fill(*boxes, issue)
+            for box in boxes:
+                box.addStretch()
+            row = QHBoxLayout(body)
+            row.setContentsMargins(0, 0, 12, 0)
+            row.setSpacing(36)
+            row.addWidget(main, 1)
+            row.addWidget(side)
+            row.addStretch()
         self.page.setWidget(body)
         self._buttons()
         self._tell()
 
-    def _fill(self, box: QVBoxLayout, i: dict) -> None:
+    def _fill(self, box: QVBoxLayout, side: QVBoxLayout, i: dict) -> None:
         box.addWidget(self._label(days_text(i["start"], i["end"]), "title"))
         for s in i["summary"]:
             links = " ".join(f"<a href='https://arxiv.org/abs/{html.escape(p)}' title='{html.escape(i['titles'].get(p, p), quote=True)}'>[{html.escape(p)}]</a>" for p in s["papers"])
-            line = self._label(f"{html.escape(s['text'])} <small>{links}</small>", rich=True)
-            line.setOpenExternalLinks(True)
-            box.addWidget(line)
+            text = self._label(f"{html.escape(s['text'])} <small>{links}</small>", rich=True)
+            text.setOpenExternalLinks(True)
+            box.addWidget(text)
         if i["summary_state"] == "missing":
             box.addWidget(self._label("The summary could not be written. The rest does not need the model.", "muted"))
         if "papers" in i["missing"]:
             box.addWidget(self._label("Hugging Face did not answer, so the discussed papers are missing.", "muted"))
-        if i["discussed"]:
-            box.addWidget(self._label("Most discussed", "heading"))
-            box.addWidget(self._card(i["discussed"]))
-        if i["close"]:
-            box.addWidget(self._label("Close to your papers", "heading"))
-            for p in i["close"]:
+        for name, papers in (("Most discussed", [i["discussed"]] if i["discussed"] else []), ("Close to your papers", i["close"])):
+            if papers:
+                box.addSpacing(10)
+                fill(box, (self._label(name, "heading"), rule()))
+            for p in papers:
                 box.addWidget(self._card(p))
-        grown = [g for g in i["growth"] if g["new"] is not None]
-        if grown:
-            box.addWidget(self._label("New papers in your areas", "heading"))
-            grid = QGridLayout()
-            grid.setColumnStretch(1, 1)
-            grid.setHorizontalSpacing(20)
-            for row, g in enumerate(i["growth"]):
-                name = self._label(g["name"], "name" if g["trend"] in ("more", "fewer") else "")
-                name.setWordWrap(False)
-                grid.addWidget(name, row, 0)
-                grid.addWidget(self._label(growth_text(g)), row, 1)
-            box.addLayout(grid)
-        elif "growth" in i["missing"]:
-            box.addWidget(self._label("arXiv did not answer, so the growth of your areas is missing.", "muted"))
-        box.addWidget(self._label("Your days", "heading"))
-        box.addWidget(self._label(week_text(i["week"])))
-        if self.news["next_paper"]:
-            row, following = QHBoxLayout(), self.news["next_paper"]
-            open_ = _flat("Open it", "The first paper of your reading queue that can be read now")
-            open_.clicked.connect(lambda: self.next_requested.emit(following["id"]))
-            row.addWidget(self._label(f"Next in your queue: “{following['title']}”"), 1)
-            row.addWidget(open_)
-            box.addLayout(row)
+        box.addSpacing(10)
         box.addWidget(self._label("The sentences are written by the language model from titles and abstracts. Votes and comments are those of Hugging Face. They show attention, not quality. New papers are counted on arXiv by the search words of your areas "
                                   "(Research > Map > Edit areas) and compared with the same days of the four weeks before.", "muted"))
 
-    def _card(self, p: dict) -> QFrame:
-        card = QFrame()
-        card.setObjectName("noteCard")
+        if any(g["new"] is not None for g in i["growth"]):
+            fill(side, (self._label("New papers in your areas", "heading"), rule()))
+            for g in i["growth"]:
+                fill(side, (self._label(g["name"], "name"), self._label(growth_text(g), "muted"), rule()))
+        elif "growth" in i["missing"]:
+            side.addWidget(self._label("arXiv did not answer, so the growth of your areas is missing.", "muted"))
+        side.addSpacing(10)
+        fill(side, (self._label("Your days", "heading"), self._label(week_text(i["week"]))))
+        if self.news["next_paper"]:
+            following = self.news["next_paper"]
+            open_ = button("Open it", "", "The first paper of your reading queue that can be read now")
+            open_.clicked.connect(lambda: self.next_requested.emit(following["id"]))
+            side.addSpacing(10)
+            fill(side, (self._label("Next in your queue", "heading"), self._label(following["title"]), line(open_, None)))
+
+    def _card(self, p: dict) -> QWidget:
+        card = QWidget()
         box = QVBoxLayout(card)
+        box.setContentsMargins(0, 2, 0, 10)
+        box.setSpacing(6)
         box.addWidget(self._label(p["title"], "name"))
         if p["why"]:
             box.addWidget(self._label(p["why"]))
         votes = f"{p['votes']} vote{'s' * (p['votes'] != 1)}, {p['comments']} comment{'s' * (p['comments'] != 1)}"
         box.addWidget(self._label(f"Close to “{p['near_title']}”. {votes}" if p["near_title"] else votes, "muted"))
-        row = QHBoxLayout()
-        open_ = _flat("Open", "Read it here", "open")
+        open_ = button("Open", "open", "Read it here")
         open_.clicked.connect(lambda: self.open_requested.emit(p))
-        page = _flat("arXiv page", "Open its page in the browser", "external")
-        page.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(f"https://arxiv.org/abs/{p['arxiv_id']}")))
-        add = _flat("In your papers" if p["paper_id"] else "Add to my papers", "Put it at the end of your reading queue", "check" if p["paper_id"] else "add")
+        web = button("arXiv page", "external", "Open its page in the browser", quiet=True)
+        web.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(f"https://arxiv.org/abs/{p['arxiv_id']}")))
+        add = button("In your papers" if p["paper_id"] else "Add to my papers", "check" if p["paper_id"] else "add", "Put it at the end of your reading queue", quiet=True)
         add.setEnabled(not p["paper_id"])
         add.clicked.connect(lambda: (add.setEnabled(False), self.add_requested.emit(p)))
-        abstract, own = self._label(p["abstract"]), _flat("Abstract", "The authors' own words")
+        abstract, own = self._label(p["abstract"]), button("Abstract", "", "The authors' own words", quiet=True)
         abstract.hide()
         own.setCheckable(True)
         own.toggled.connect(abstract.setVisible)
         own.setVisible(bool(p["abstract"]))
-        for b in (open_, page, add, own):
-            b.setAutoDefault(False)
-            row.addWidget(b)
-        row.addStretch()
-        box.addLayout(row)
+        box.addLayout(line(open_, web, add, own, None))
         box.addWidget(abstract)
         return card
