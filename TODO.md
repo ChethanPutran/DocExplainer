@@ -163,6 +163,9 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [x] **L4** The ribbon beside the page, in the Library and in the queue. Done when: it never moves back when the reader looks something up.
 - [x] **L5** Places at the left edge, the document's own bar, Library, Research, Review and News in the main window. Done when: every action of the old toolbar is reachable.
 - [x] **L6** The start page: open, or go on reading. Done when: it is what an empty window shows.
+- [x] **L7** Small pictures of the themes where they are chosen; ratings only when there is an answer.
+- [ ] **L8** The layouts inside Library, Research, Review, News, Compare, Literature review, Quick pass, Place and Jobs as drawn (they have the themes and plain buttons, but the arrangement of before). Done when: compared with the drawings, screen by screen.
+- [ ] **L9** Tried by hand in the running app. Done when: each place, each theme and the ribbon were used with a real document.
 
 ## Later: learn the explanation level from feedback
 Asked for by the owner; to be done after the research journey. Write a design first.

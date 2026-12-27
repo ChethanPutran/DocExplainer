@@ -53,6 +53,8 @@ class FeedbackBar(QWidget):
 
     def show_result(self, message: str, again: bool, check: bool) -> None:
         """What the verdict changed, and what can be done about it now."""
+        self.wanted = True
+        self.show()
         self.label.setText(message)
         for b in self.buttons.values():
             b.hide()
@@ -60,7 +62,9 @@ class FeedbackBar(QWidget):
         self.check_button.setVisible(check)
 
     def reset(self, on: bool) -> None:
-        self.label.setText("This explanation was:" if on else "You can rate the next answer here.")
+        self.wanted = on                                # nothing to rate, nothing to see
+        self.setVisible(on)
+        self.label.setText("This explanation was:")
         for b in self.buttons.values():
             b.show()
         self.again_button.hide()
