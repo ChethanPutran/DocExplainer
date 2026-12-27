@@ -32,13 +32,12 @@ class Sidebar(BaseWidget):
         self.recommendations_panel = RecommendationsPanel()
         self.learn_panel = LearnPanel()
         self.lab_panel = LabPanel()
-        self.feedback_bar = FeedbackBar()
+        self.feedback_bar = FeedbackBar(self.chat_panel)            # goes under the newest answer (``_offer_feedback``)
         self.tab_widget.addTab(self.chat_panel, "Ask")
         self.tab_widget.addTab(self.recommendations_panel, "Resources")
         self.tab_widget.addTab(self.learn_panel, "Learn")
         self.tab_widget.addTab(self.lab_panel, "Model")
         layout.addWidget(self.tab_widget)
-        layout.addWidget(self.feedback_bar)
 
         # Shown INSTEAD of the tabs until the document is ready on the server: no AI feature is offered before that.
         self.unavailable_label = QLabel()
@@ -65,7 +64,7 @@ class Sidebar(BaseWidget):
         explanation = result.get("explanation") or {}
         self._concept_ids = list((explanation.get("context_used") or {}).get("concept_ids", []))
         self._answer_level = (explanation.get("style") or {}).get("level", "")
-        self.feedback_bar.reset(True)
+        self._offer_feedback(True)
         self.recommendations_panel.set_resources(explanation.get("resources") or [])
 
     def on_history(self, messages: list) -> None:
@@ -73,7 +72,12 @@ class Sidebar(BaseWidget):
         last = messages[-1] if messages and messages[-1]["role"] == "assistant" else None
         meta = (last or {}).get("meta") or {}
         self._concept_ids, self._answer_level = list(meta.get("concept_ids") or []), meta.get("level", "")
-        self.feedback_bar.reset(last is not None)
+        self._offer_feedback(last is not None)
+
+    def _offer_feedback(self, on: bool) -> None:
+        if on:
+            self.chat_panel.show_rating(self.feedback_bar)
+        self.feedback_bar.reset(on)
 
     def _on_verdict(self, verdict: str) -> None:
         """Too hard / too easy: the next answers are one level down / up from the one this answer was given at."""
@@ -102,7 +106,6 @@ class Sidebar(BaseWidget):
     def set_unavailable(self, message: str):
         """Hide every AI feature and say why."""
         self.tab_widget.hide()
-        self.feedback_bar.hide()
         self.unavailable_label.setText(message)
         self.unavailable_label.show()
         self.details_button.show()
@@ -111,7 +114,6 @@ class Sidebar(BaseWidget):
         self.unavailable_label.hide()
         self.details_button.hide()
         self.tab_widget.show()
-        self.feedback_bar.setVisible(self.feedback_bar.wanted)
 
     @property
     def available(self) -> bool:

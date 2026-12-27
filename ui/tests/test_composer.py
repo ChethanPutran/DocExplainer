@@ -71,6 +71,38 @@ def test_the_tutor_offers_no_rating_before_the_first_answer(qapp):
     assert not tutor.feedback_bar.isHidden()            # the answer is still there
 
 
+def test_the_rating_stands_in_the_newest_answer_and_outlives_it(qapp):
+    from PySide6.QtCore import QEvent
+    from doc_explainer_ui.gui.widgets import Sidebar
+    tutor = Sidebar()
+    tutor.set_available()
+    panel, bar = tutor.chat_panel, tutor.feedback_bar
+    for text in ("First", "Second"):
+        panel.add_user_message("Why?")
+        panel.begin_reply()
+        payload = {"text": text, "explanation": {"follow_up_questions": ["And then?"]}}
+        panel.finish_reply(payload)
+        tutor.on_reply_done(payload)
+        answer = panel.messages()[-1]
+        assert answer.isAncestorOf(bar) and not bar.isHidden()
+    tutor.resize(420, 700)
+    tutor.show()
+    qapp.processEvents()
+
+    def top(w):
+        return w.mapTo(tutor, w.rect().topLeft()).y()
+    assert top(answer.body) < top(bar) < top(answer.follow_up_buttons()[0]) < top(panel.input)
+    assert [b.text() for b in answer.follow_up_buttons()] == ["And then?"]
+    panel.show_history([], [])                          # the answers go, the bar must not go with them
+    qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    tutor.on_history([])
+    assert bar.isHidden()
+    panel.show_history([{"role": "user", "text": "q"}, {"role": "assistant", "text": "a"}], [])
+    tutor.on_history([{"role": "user", "text": "q"}, {"role": "assistant", "text": "a"}])
+    assert panel.messages()[-1].isAncestorOf(bar) and not bar.isHidden()
+    tutor.close()
+
+
 @pytest.mark.parametrize("theme", [t() for t in THEMES], ids=lambda t: t.name)
 def test_the_drawings_of_the_style_sheet_come_with_the_app(theme):
     from pathlib import Path

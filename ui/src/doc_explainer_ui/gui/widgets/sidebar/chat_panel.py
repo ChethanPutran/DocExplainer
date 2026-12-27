@@ -193,6 +193,8 @@ class MessageBubble(QFrame):
         self.diagram.hide()
         self._diagram_source = None
         self._box.addWidget(self.diagram)
+        self.rating = QVBoxLayout()                         # the feedback, for the newest answer only
+        self._box.addLayout(self.rating)
         self.extras = QVBoxLayout()
         self._box.addLayout(self.extras)
         self._box.addStretch(1)                             # spare height goes below, not into the buttons
@@ -318,7 +320,7 @@ class MessageBubble(QFrame):
         clear_layout(self.extras)
 
     def follow_up_buttons(self) -> List[QPushButton]:
-        return [b for b in self.findChildren(QPushButton)]
+        return self.findChildren(FollowUp)
 
 
 class _InputBox(QPlainTextEdit):
@@ -360,6 +362,7 @@ class ChatPanel(QWidget):
         self._sessions: List[dict] = []
         self._busy = False
         self._reply: Optional[MessageBubble] = None
+        self._rating: Optional[QWidget] = None     # see show_rating
         self._buffer = ""                          # received, not yet turned into sentences
         self._awaiting: List[List[str]] = []       # [sentence given to the voice, silent text after it], not yet begun
         self._shown = ""                           # with the voice: the text it has passed
@@ -711,7 +714,17 @@ class ChatPanel(QWidget):
         self.set_sessions([], "")
         self.set_status("")
 
+    def show_rating(self, bar: QWidget) -> None:
+        """Put ``bar`` directly under the text of the newest answer. There is one bar: it moves from answer to answer."""
+        self._rating = bar
+        answers = [m for m in self.messages() if m.role != "user"]
+        (answers[-1].rating if answers else self.thread).addWidget(bar)
+        self._scroll_down()
+
     def _clear_thread(self) -> None:
+        if self._rating is not None:
+            self._rating.setParent(self)              # or it would be deleted with its answer
+            self._rating.hide()
         clear_layout(self.thread)
         self.empty_label = self._invitation()
         self.thread.addWidget(self.empty_label)
