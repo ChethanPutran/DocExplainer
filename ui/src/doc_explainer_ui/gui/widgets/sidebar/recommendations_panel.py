@@ -13,6 +13,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from ...utils.layouts import clear_layout
+from ..common.buttons import plain
 
 DOC_SCHEME = "doc://"
 
@@ -45,6 +46,7 @@ class RecommendationsPanel(QWidget):
         title = QLabel("Suggested resources")
         title.setStyleSheet("font-weight: bold; font-size: 12pt;")
         self.refresh_button = QPushButton("Refresh")
+        plain(self.refresh_button)
         self.refresh_button.clicked.connect(self.refresh_requested.emit)
         head.addWidget(title)
         head.addStretch()
@@ -139,10 +141,12 @@ class RecommendationsPanel(QWidget):
         section = parse_doc_url(url)
         if section:
             button = QPushButton("Go to section")
+            plain(button)
             button.clicked.connect(lambda _=False, s=section: self.section_requested.emit(s))
             widgets.append(button)
         elif url:
             button = QPushButton("Open resource")
+            plain(button)
             button.clicked.connect(lambda _=False, u=url: QDesktopServices.openUrl(QUrl(u)))
             widgets.append(button)
         return _card(*widgets)
@@ -151,6 +155,7 @@ class RecommendationsPanel(QWidget):
         name = QLabel(f"{b['name']}  ({int(b['p_known'] * 100)}% known)")
         name.setWordWrap(True)
         button = QPushButton("Explain this")
+        plain(button)
         button.clicked.connect(lambda _=False, n=b["name"]: self._explain(n))
         return _card(name, button)
 

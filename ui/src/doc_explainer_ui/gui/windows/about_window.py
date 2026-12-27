@@ -2,6 +2,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
                                QPushButton, QTabWidget, QTextEdit)
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QPixmap, QFont, QDesktopServices
+from ..widgets.common.buttons import plain
 
 
 class AboutWindow(QDialog):
@@ -145,6 +146,7 @@ SOFTWARE.
         button_layout.addStretch()
         
         close_btn = QPushButton("Close")
+        plain(github_btn, close_btn)
         close_btn.clicked.connect(self.accept)
         button_layout.addWidget(close_btn)
         

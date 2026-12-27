@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLab
 
 from ...styles.icons import icon
 from ...utils.layouts import clear_layout
+from ..common.buttons import plain
 
 _PARTS = (("inputs", "Inputs"), ("outputs", "Outputs"), ("blocks", "Architecture"), ("training", "Training"),
           ("datasets", "Data"), ("results", "Reported results"))
@@ -145,6 +146,7 @@ class LabPanel(QWidget):
         title = QLabel("Paper to model")
         title.setStyleSheet("font-weight: bold; font-size: 12pt;")
         self.refresh_button = QPushButton("Refresh")
+        plain(self.refresh_button)
         self.refresh_button.setToolTip("Ask Modelwright again and reload")
         self.refresh_button.clicked.connect(self.refresh_requested.emit)
         head.addWidget(title)
@@ -176,6 +178,7 @@ class LabPanel(QWidget):
                                     "is checked against the paper's text.")
         self.read_button.clicked.connect(self.read_requested.emit)
         self.save_button = QPushButton(icon("check"), "Save my changes")
+        plain(self.save_button)
         self.save_button.clicked.connect(self._save)
         self.build_button = QPushButton(icon("add"), "Create the paper's model in Modelwright")
         self.build_button.clicked.connect(lambda: self.build_requested.emit("baseline", "", ""))
@@ -183,6 +186,7 @@ class LabPanel(QWidget):
         self.idea_edit.setPlaceholderText("My idea, e.g. use GELU instead of ReLU and halve the hidden size")
         self.idea_edit.textChanged.connect(lambda _t: self._enable())
         self.idea_button = QPushButton(icon("add"), "Add my idea")
+        plain(self.idea_button)
         self.idea_button.setToolTip("A copy of the paper's model, changed by your idea, to compare with it")
         self.idea_button.clicked.connect(self._idea)
         self.dataset_edit = QLineEdit()

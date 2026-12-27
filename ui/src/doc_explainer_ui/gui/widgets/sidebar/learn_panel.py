@@ -9,6 +9,7 @@ from typing import List
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QProgressBar,
                                QPushButton, QRadioButton, QStackedWidget, QVBoxLayout, QWidget)
+from ..common.buttons import plain
 
 OVERVIEW, SETUP, QUIZ = 0, 1, 2
 _NEEDS_GRAPH = "Quizzes need the knowledge graph."
@@ -98,10 +99,12 @@ class LearnPanel(QWidget):
         self.diagnostic_button.setToolTip("A few questions so explanations start at the right level")
         self.practice_button = QPushButton("Practice quiz")
         self.refresh_button = QPushButton("Refresh")
+        plain(self.diagnostic_button, self.refresh_button)
         for b in (self.diagnostic_button, self.practice_button, self.refresh_button):
             row.addWidget(b)
         box.addLayout(row)
         self.finished_button = QPushButton("I finished this section")
+        plain(self.finished_button)
         self.finished_button.setToolTip("Tells the tutor you have read the section you were last asking about")
         box.addWidget(self.finished_button)
         self.finished_button.clicked.connect(self.finished_section.emit)
@@ -123,6 +126,7 @@ class LearnPanel(QWidget):
         self.topics_edit.setPlaceholderText("Topics you already know, separated by commas (optional)")
         row = QHBoxLayout()
         start, back = QPushButton("Start"), QPushButton("Back")
+        plain(back)
         row.addWidget(start)
         row.addWidget(back)
         for w in (QLabel("Your level"), self.level_combo, QLabel("Already know"), self.topics_edit):
@@ -145,6 +149,7 @@ class LearnPanel(QWidget):
         self.result_label.setTextFormat(Qt.TextFormat.RichText)
         row = QHBoxLayout()
         self.submit_button, self.next_button, self.leave_button = QPushButton("Submit"), QPushButton("Next"), QPushButton("Leave quiz")
+        plain(self.leave_button)
         for b in (self.submit_button, self.next_button, self.leave_button):
             row.addWidget(b)
         for w in (self.quiz_title, self.concept_label, self.question_label):

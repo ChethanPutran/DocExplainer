@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderV
                                QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from ..utils import clock
+from ..widgets.common.buttons import plain
 
 COLUMNS = ("Title", "Type", "Size", "Added", "Sections", "Concepts", "AI tutor")
 KNOWLEDGE_TEXT = {"ready": "Ready", "partial": "Partly ready", "failed": "Unavailable", "none": "Not built"}
@@ -69,11 +70,13 @@ class LibraryWindow(QDialog):
         self.graph_button = QPushButton("Build knowledge graph")
         self.graph_button.clicked.connect(lambda: self._selected_id() and self.build_graph_requested.emit(self._selected_id()))
         refresh, close = QPushButton("Refresh"), QPushButton("Close")
+        plain(self.delete_button, self.drop_graph_button, self.graph_button, refresh, close)
         self.open_button.clicked.connect(self._open)
         self.delete_button.clicked.connect(self._delete)
         refresh.clicked.connect(self.refresh_requested.emit)
         close.clicked.connect(self.close)
         self.ask_button = QPushButton("Ask my library")
+        plain(self.ask_button)
         self.ask_button.setToolTip("One question to all documents, or to a collection (Ctrl+Shift+K)")
         self.ask_button.clicked.connect(self.ask_requested.emit)
         row = QHBoxLayout()

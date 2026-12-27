@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, 
                                QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout)
 
 from ..utils import clock
+from ..widgets.common.buttons import plain
 
 COLUMNS = ("Document", "State", "Progress", "What it is doing")
 STATE_TEXT = {"queued": "Waiting", "running": "Processing", "paused": "Paused", "succeeded": "Done", "failed": "Failed",
@@ -87,6 +88,7 @@ class JobStatusWindow(QDialog):
         split.addWidget(self.details)
         refresh, close = QPushButton("Refresh now"), QPushButton("Close")
         self.pause_button, self.resume_button, self.cancel_button = QPushButton("Pause"), QPushButton("Resume"), QPushButton("Cancel job")
+        plain(refresh, close, self.pause_button, self.resume_button, self.cancel_button)
         self.pause_button.setToolTip("Stop at the next step and keep the work")
         self.resume_button.setToolTip("Continue where it stopped")
         self.cancel_button.setToolTip("Stop and throw the work away")

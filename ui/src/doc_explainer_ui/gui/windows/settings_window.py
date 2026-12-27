@@ -17,6 +17,7 @@ from ..widgets.common.language_box import LanguageBox
 from ..widgets.voice.piper_engine import installed_voices
 from .usage_page import UsagePage
 from doc_explainer_ui.config import UIConfig
+from ..widgets.common.buttons import plain
 
 LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
@@ -60,6 +61,7 @@ class ModelPage(QWidget):
         self.status.setWordWrap(True)
         self.load_button = QPushButton("Reload model list")
         self.apply_button = QPushButton("Test and apply")
+        plain(self.load_button)
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         row.addWidget(self.load_button)
@@ -342,6 +344,8 @@ class SettingsWindow(QDialog):
         buttons.addStretch()
         for text, slot in (("Reset to defaults", self._reset), ("Cancel", self.reject), ("Save", self._save)):
             b = QPushButton(text)
+            if slot != self._save:
+                plain(b)
             b.clicked.connect(slot)
             buttons.addWidget(b)
         root = QVBoxLayout(self)

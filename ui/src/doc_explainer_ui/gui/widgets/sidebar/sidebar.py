@@ -7,6 +7,7 @@ from .feedback_bar import FeedbackBar
 from .lab_panel import LabPanel
 from .learn_panel import LearnPanel
 from .recommendations_panel import RecommendationsPanel
+from ..common.buttons import plain
 
 
 class Sidebar(BaseWidget):
@@ -47,6 +48,7 @@ class Sidebar(BaseWidget):
         self.unavailable_label.setStyleSheet("padding: 24px;")
         layout.addWidget(self.unavailable_label)
         self.details_button = QPushButton("View job status and details")
+        plain(self.details_button)
         self.details_button.clicked.connect(self.details_requested.emit)
         layout.addWidget(self.details_button)
         self.setLayout(layout)
