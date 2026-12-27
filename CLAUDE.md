@@ -147,6 +147,8 @@ Key ideas
   knowledge graph. `AA_ShareOpenGLContexts` must be set before `QApplication`; a page must be deleted before the shared profile.
 - Times: `time.zone` (Settings > General; `auto` = the computer's). Every time shown goes through `gui/utils/clock.py`; the service gets `time_zone` for
   what it writes itself (exported chats, reading weeks). Stored times are UTC. A document has one tab: `MainWindow._go_to_open`.
+- Tour (D24): `widgets/common/tour.py` (a layer over the window and over windows a step opens; knows nothing of the app) + `windows/tour_steps.py` (texts, targets, what is pressed: it must cost nothing). First start, or Help > Take the tour;
+  `startup.tour_seen` is set when it is finished or skipped. A new toolbar button needs a step (a test checks).
 - Every chat message shows its time (`created_at` for stored ones) and has a copy button (the text as written, no diagram data).
 - Qt gotcha: `deleteLater`'d widgets must not be reused (create placeholders fresh). Workers touch only the hub QObject.
 
