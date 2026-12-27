@@ -149,7 +149,7 @@ def window(qapp):
     config.voice.output_enabled, config.indexing.mode = False, "all"
 
     def make():
-        w = MainWindow(MagicMock(), MagicMock(), ShortcutManager(), MagicMock(), UISignals(), config)
+        w = MainWindow(MagicMock(read_to=lambda path: 0), MagicMock(), ShortcutManager(), MagicMock(), UISignals(), config)
         w.show()
         made.append(w)
         return w

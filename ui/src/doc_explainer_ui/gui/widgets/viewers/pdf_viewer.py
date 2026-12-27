@@ -4,12 +4,13 @@ import time
 from typing import Optional
 
 import pymupdf as fitz
-from PySide6.QtWidgets import QApplication, QVBoxLayout, QScrollArea, QLabel, QPushButton, QToolTip, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QVBoxLayout, QScrollArea, QLabel, QPushButton, QToolTip, QWidget
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QRect, QRectF, QSize, QSizeF, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QPixmap, QImage, QPainter, QPen, QColor, QShortcut
 
 from .document_viewer import DocumentViewer
 from ..base.base_viewer import OutlineItem
+from ..common.ribbon import RibbonRail
 from .highlights import COLOURS, Highlights, cited_colour, qcolour
 from .passage import find_passage
 from ...base.exceptions import ViewerError
@@ -72,7 +73,13 @@ class PDFViewer(Highlights, DocumentViewer):
         self.scroll_area.setWidget(self.pages_container)
         self.scroll_area.verticalScrollBar().valueChanged.connect(self._on_scrolled)
         self.scroll_area.verticalScrollBar().rangeChanged.connect(self._on_range)          # the pages got their size
-        layout.addWidget(self.scroll_area)
+        self.rail = RibbonRail()
+        self.rail.page_chosen.connect(self.go_to_page)
+        beside = QHBoxLayout()
+        beside.setSpacing(0)
+        beside.addWidget(self.rail)
+        beside.addWidget(self.scroll_area, 1)
+        layout.addLayout(beside)
         
         self.setLayout(layout)
         self._attach_context_menu(self.scroll_area)
@@ -90,6 +97,7 @@ class PDFViewer(Highlights, DocumentViewer):
             else:
                 break
         self._draw_timer.start()
+        self.show_ribbon(self.rail.mark)
         self.moved.emit()
 
     def _on_range(self, *_) -> None:
@@ -408,6 +416,10 @@ class PDFViewer(Highlights, DocumentViewer):
     # ------------------------------------------------------------------ pages and contents (the panel on the left)
     def page_count(self) -> int:
         return len(self.doc) if self.doc else 0
+
+    def show_ribbon(self, mark: int) -> None:
+        """``mark`` = the page up to which the reader has read (0 = not known)."""
+        self.rail.show_place(self.page_count(), mark, self.current_page)
 
     def is_open_page(self, page: int) -> bool:
         return page <= self._shown_pages()

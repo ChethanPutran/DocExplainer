@@ -11,6 +11,7 @@ from doc_explainer_sdk import DocExplainerClient
 from doc_explainer_ui.config import UIConfig
 from doc_explainer_ui.gui.managers.window_manager import WindowManager
 from doc_explainer_ui.gui.utils.background import Background
+from doc_explainer_ui.gui.utils.recent_files import RecentFiles
 from doc_explainer_ui.gui.widgets import Sidebar
 
 DOC = {"doc_id": "d1", "title": "T", "filename": "f.pdf", "size_bytes": 3, "uploaded_at": "now"}
@@ -52,7 +53,7 @@ def make_wm(handler, tmp_path):
     wm.client = DocExplainerClient("http://srv", http_client=httpx.Client(transport=httpx.MockTransport(handler)))
     wm._bg, wm._registered, wm._structures, wm.main_window = Background(), set(), {}, FakeMainWindow()
     wm._sessions, wm._chatting, wm._chat_stop = {}, False, None
-    wm._pages = {}
+    wm._pages, wm.recents = {}, RecentFiles(tmp_path / "recent.json")
     wm._terms, wm._terms_upto, wm._fetching_terms, wm.config = {}, {}, set(), UIConfig()
     f = tmp_path / "f.pdf"
     f.write_bytes(b"%PDF-1.4 x")

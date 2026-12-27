@@ -56,7 +56,7 @@ def test_the_queue_shows_the_order_the_state_and_the_time(qapp):
     window = shown()
     assert texts(window.queue_table, 0) == ["Hybrid models", "Mamba"]
     assert texts(window.queue_table, 1) == ["Further down: Mamba", "Ready"]
-    assert texts(window.queue_table, 2) == ["1 h", "about 1 h 30 min"]
+    assert texts(window.queue_table, 3) == ["1 h", "about 1 h 30 min"]
     assert "2 papers, 2 h 30 min" in window.queue_summary.text() and "1 stands before" in window.queue_summary.text()
     assert texts(window.papers_table, 1) == ["Read", "Ready", "Read first: Mamba"] and time_of(A) == "took 1 h" and duration(59.6) == "1 h"
 
@@ -336,7 +336,7 @@ def research(tmp_path):
     service = Service()
     wm, file = make_wm(service, tmp_path)
     wm._reading_clock, wm._paper_files, wm.open_documents = ReadingClock(), {}, {}
-    wm.recents = SimpleNamespace(add=lambda p: None, link=lambda d, p: None)
+    wm.recents = SimpleNamespace(add=lambda p: None, link=lambda d, p: None, links=dict, read_to=lambda p: (0, 0))
     wm.show_research()
     return wm, service, file
 

@@ -200,7 +200,7 @@ def test_other_formats_get_numbered_notes_at_the_end_of_the_pdf(opened, tmp_path
 def test_asking_about_a_note_fills_the_question_box_and_sends_nothing(qapp, paper):
     config = UIConfig()
     config.voice.output_enabled, config.indexing.mode = False, "all"
-    w = MainWindow(MagicMock(), MagicMock(), ShortcutManager(), MagicMock(), UISignals(), config)
+    w = MainWindow(MagicMock(read_to=lambda path: 0), MagicMock(), ShortcutManager(), MagicMock(), UISignals(), config)
     w.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
     w.show()
     w.open_document(str(paper))
