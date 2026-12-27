@@ -102,8 +102,11 @@ class StyleSheet:
         QLabel#reviewSource {{ color: {t.text_secondary}; font-size: 9pt; }}
         QLabel#lockedPage {{ background: {t.background_tertiary}; color: {t.text_secondary}; }}
         QLabel#aboutMark {{ background: {t.accent_primary}; border-radius: 6px; }}
-        QLabel#reviewQuestion {{ font-size: 12pt; padding: 6px 0; }}
-        QRadioButton[right="true"] {{ color: {t.success}; font-weight: bold; }}
+        QLabel#reviewQuestion {{ font-size: {t.font_size + 7}pt; font-weight: 700; }}
+        QPushButton#option {{ background: {t.background_secondary}; border: 2px solid {t.border_color}; border-radius: {r}px; padding: 0; font-weight: 400; }}
+        QPushButton#option:hover:enabled {{ background: {t.hover}; }}
+        QPushButton#option:checked, QPushButton#option[right="true"] {{ background: {t.accent_soft}; border-color: {t.accent_primary}; }}
+        QPushButton#option[wrong="true"] {{ background: {t.warning_soft}; border-color: {t.warning}; }}
         QFrame#regionCard {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 8px; }}
         QToolButton#saveReply {{ border: none; color: {t.text_secondary}; font-size: 8pt; }}
         QToolButton#copyMessage {{ border: none; background: transparent; padding: 1px; }}
