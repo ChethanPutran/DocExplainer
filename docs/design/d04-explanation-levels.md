@@ -35,6 +35,7 @@ model as `ChatBody.background`. Not stored by the server.
    the answer, as before. "Check what I know" starts a short quiz, whose graded answers are strong evidence. Offered when the answer was
    about concepts of the knowledge graph (a quiz needs them).
 
+The buttons stand in the newest answer, directly under its text.
 The level of an answer is stored with it, so feedback also works on a conversation opened later.
 
 ## Alternatives not chosen

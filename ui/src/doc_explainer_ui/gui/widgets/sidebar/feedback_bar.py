@@ -15,7 +15,7 @@ class FeedbackBar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         box = QVBoxLayout(self)
-        box.setContentsMargins(6, 2, 6, 2)
+        box.setContentsMargins(0, 6, 0, 6)
         self.label = QLabel()
         self.label.setWordWrap(True)
         box.addWidget(self.label)
@@ -53,7 +53,6 @@ class FeedbackBar(QWidget):
 
     def show_result(self, message: str, again: bool, check: bool) -> None:
         """What the verdict changed, and what can be done about it now."""
-        self.wanted = True
         self.show()
         self.label.setText(message)
         for b in self.buttons.values():
@@ -62,8 +61,7 @@ class FeedbackBar(QWidget):
         self.check_button.setVisible(check)
 
     def reset(self, on: bool) -> None:
-        self.wanted = on                                # nothing to rate, nothing to see
-        self.setVisible(on)
+        self.setVisible(on)                             # nothing to rate, nothing to see
         self.label.setText("This explanation was:")
         for b in self.buttons.values():
             b.show()
