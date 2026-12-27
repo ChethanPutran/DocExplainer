@@ -7,13 +7,17 @@ import re
 from html import escape
 from typing import Dict, Iterable, List, Optional, Sequence
 
-from PySide6.QtCore import Qt, QUrl, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-                               QPlainTextEdit, QPushButton, QSizePolicy, QSpinBox, QSplitter, QStackedWidget, QTextBrowser, QVBoxLayout)
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFrame, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem, QMessageBox,
+                               QPlainTextEdit, QScrollArea, QSpinBox, QSplitter, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget)
 
 from ..styles.icons import icon
+from ..styles.theme import now
+from ..widgets.common.page import Note, button, fill, heading, line, page, rule
+from ..widgets.common.rows import PARTS, SMALL, TITLE, X, Y, WrapCell
 from .compare_window import _count
-from .research_window import PaperPicker, _flat, _Form, _page, _row
+from .research_window import PaperPicker, _Form, _page
 from .usage_page import money
 
 _MARK = re.compile(r"\[\[\s*(\d+)\s*\]\]")
@@ -43,7 +47,9 @@ def section_html(text: str, sources: Sequence[dict], marks: Sequence[dict] = (),
     out, last = [], 0
     for m in marks:
         if not m["seen"]:
-            out += [linked(text[last:m["end"]]), f" <b>[{escape(mark_text(m))}]</b>"]
+            start = max(last, m["start"])
+            start += len(text[start:m["end"]]) - len(text[start:m["end"]].lstrip())
+            out += [linked(text[last:start]), f'<span class="look">{linked(text[start:m["end"]])}</span>', f" <b>[{escape(mark_text(m))}]</b>"]
             last = m["end"]
     html = "".join(out) + linked(text[last:])
     return "".join(f"<p>{p.strip()}</p>" for p in re.split(r"\n\s*\n", html) if p.strip())
@@ -123,6 +129,22 @@ class SectionForm(_Form):
         return {"title": self.title.text().strip(), "point": self.point.text().strip(), "papers": self.picker.ticked()}
 
 
+class _Outline(WrapCell):
+    """A section: its number, its title and what is to be done with it."""
+    lead = 26
+
+    def paint(self, p, option, index) -> None:
+        super().paint(p, option, index)
+        p.save()
+        p.setPen(QColor(now().text_primary))
+        p.drawText(option.rect.adjusted(X, Y, 0, 0), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, str(index.row() + 1))
+        p.restore()
+
+    def sizeHint(self, option, index) -> QSize:
+        option.rect.setWidth(self.parent().viewport().width())          # (a list does not say how wide its rows are)
+        return super().sizeHint(option, index)
+
+
 class ReviewDraftWindow(QDialog):
     selected = Signal(str)                      # a review
     new_requested = Signal()
@@ -143,106 +165,114 @@ class ReviewDraftWindow(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Literature review")
         self.setModal(False)
-        self.resize(1120, 740)
+        self.resize(1280, 800)
         self.review: Optional[dict] = None
         self._busy, self._at = False, ""            # the section shown
+        self._recolour = QTimer(self, singleShot=True, interval=0)
+        self._recolour.timeout.connect(self._write_texts)
 
         self.box = QComboBox()
         self.box.setMinimumWidth(260)
         self.box.activated.connect(lambda _: self._select())
-        self.new_button, self.change_button, self.delete_button = _flat("New...", sign="add"), _flat("Question and papers...", sign="edit"), _flat("Delete...")
+        self.new_button = button("New", "add", "Start a review from your papers")
+        self.change_button, self.delete_button = button("Question and papers", "edit", quiet=True), button("Delete", "delete", "Delete this review", quiet=True)
         self.new_button.clicked.connect(lambda: self.leave() and self.new_requested.emit())
         self.change_button.clicked.connect(lambda: self.leave() and self.change_requested.emit())
         self.delete_button.clicked.connect(self.delete_requested.emit)
 
-        self.question = QLabel("")
-        self.question.setWordWrap(True)
+        self.question = heading()
         self.outline = QListWidget()
-        self.outline.setWordWrap(True)
+        self.outline.setObjectName("plainList")
+        self.outline.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.outline.setResizeMode(QListView.ResizeMode.Adjust)
+        self.outline.setItemDelegate(_Outline(self.outline))
         self.outline.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.outline.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.outline.setToolTip("Drag a section to move it")
         self.outline.currentItemChanged.connect(lambda item, _: self._go(item))
         self.outline.model().rowsMoved.connect(lambda *_: self._moved())
         self.outline.itemDoubleClicked.connect(lambda _: self._edit_section(self.section()))
-        self.outline_button = _flat("Make an outline", sign="outline")
+        self.outline_button = button("Make an outline", "outline", "One request to the model. You can change it before anything is written")
         self.outline_button.clicked.connect(self._ask_outline)
-        self.add_section, self.edit_section, self.remove_section = _flat("Add...", sign="add"), _flat("Edit..."), _flat("Delete")
+        self.add_section, self.edit_section, self.remove_section = button("Add", "add", "Add a section"), button("Edit", "", "Its title, its point and its papers"), button("Delete", "", "Delete the section")
         self.add_section.clicked.connect(lambda: self._edit_section(None))
         self.edit_section.clicked.connect(lambda: self._edit_section(self.section()))
         self.remove_section.clicked.connect(self._remove_section)
-        self.unused = QLabel("")
-        self.unused.setWordWrap(True)
+        for b in (self.add_section, self.edit_section, self.remove_section):
+            b.setProperty("quiet", True)
+        self.unused = Note()
         self.unused.setProperty("muted", True)
-        left = _page(self.question, _row(self.outline_button, None), self.outline, _row(self.add_section, self.edit_section, self.remove_section, None), self.unused)
+        left = _page(heading("Outline"), self.outline, line(self.add_section, self.edit_section, self.remove_section, None, spacing=0), line(self.outline_button, None), self.unused)
+        left.layout().setContentsMargins(0, 0, 0, 0)
+        left.setFixedWidth(270)
 
-        self.title = QLabel("")
-        self.title.setObjectName("reviewHeadline")
-        self.title.setWordWrap(True)
-        self.point = QLabel("")
-        self.point.setWordWrap(True)
+        self.title = heading("", "bigTitle")
+        self.point = Note()
         self.point.setProperty("muted", True)
         self.text, self.new_text = self._reader(), self._reader()
-        self.keep_button, self.take_button = _flat("Keep this one", sign="check"), _flat("Take this one", sign="check")
+        self.keep_button, self.take_button = button("Keep this one", "check"), button("Take this one", "check")
         self.keep_button.clicked.connect(lambda: self.chosen.emit(self._at, False))
         self.take_button.clicked.connect(lambda: self.chosen.emit(self._at, True))
-        self.new_part = _page(QLabel("Written again"), self.new_text, _row(self.take_button, None))
+        self.new_part = _page(heading("Written again", "fieldTitle"), self.new_text, line(self.take_button, None))
         both = QSplitter()
-        both.addWidget(_page(self.text, _row(self.keep_button, None)))
-        both.addWidget(self.new_part)
+        old = _page(self.text, line(self.keep_button, None))
+        for part in (old, self.new_part):
+            part.layout().setContentsMargins(0, 0, 0, 0)
+            both.addWidget(part)
         both.setChildrenCollapsible(False)
         self.editor = QPlainTextEdit()
         self.editor_hint = QLabel("[[1]] is the first source of this section. Leave it behind the statement it belongs to.")
         self.editor_hint.setProperty("muted", True)
         self.pages = QStackedWidget()
         self.pages.addWidget(both)
-        self.pages.addWidget(_page(self.editor, self.editor_hint))
+        writing = _page(self.editor, self.editor_hint)
+        writing.layout().setContentsMargins(0, 0, 0, 0)
+        self.pages.addWidget(writing)
         self.marks = QListWidget()
-        self.marks.setMaximumHeight(110)
+        self.marks.setObjectName("plainList")
+        self.marks.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.marks.setWordWrap(True)
-        self.marks_text = QLabel("Look at these sentences again. This is advice, found by comparing words and numbers:")
+        self.marks_text = QLabel("Advice, found by comparing words and numbers.")
         self.marks_text.setProperty("muted", True)
-        self.seen_button = _flat("I have looked at it", sign="check")
+        self.marks_text.setWordWrap(True)
+        self.seen_button = button("I have looked at it", "check")
         self.seen_button.clicked.connect(self._seen)
-        self.marks_part = _page(self.marks_text, _row(self.marks, self.seen_button))
+        self.marks_part = _page(heading("Look at these sentences again"), self.marks_text, self.marks, line(self.seen_button, None))
         self.marks_part.layout().setContentsMargins(0, 0, 0, 0)
-        self.edit_button, self.save_button, self.cancel_button = _flat("Edit the text", sign="edit"), QPushButton("Save"), _flat("Cancel")
-        self.write_button = _flat("Write", sign="summary")
+        self.edit_button, self.save_button, self.cancel_button = button("Edit the text", "edit"), button("Save", main=True), button("Cancel")
+        self.write_button = button("Write", "summary", "One request to the model, for this section")
         self.edit_button.clicked.connect(self.edit)
         self.save_button.clicked.connect(self._save)
         self.cancel_button.clicked.connect(self._end_edit)
         self.write_button.clicked.connect(lambda: self.leave() and self.write_requested.emit([self._at]))
-        right = _page(self.title, self.point, self.pages, self.marks_part, _row(self.write_button, self.edit_button, self.save_button, self.cancel_button, None))
-        right.layout().setStretchFactor(self.pages, 1)
-        self.marks_part.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        split = QSplitter()
-        split.addWidget(left)
-        split.addWidget(right)
-        split.setSizes([330, 790])
-        split.setChildrenCollapsible(False)
+        sheet, inside = QFrame(), QVBoxLayout()
+        sheet.setObjectName("sheet")
+        sheet.setLayout(inside)
+        inside.setContentsMargins(36, 28, 36, 24)
+        inside.setSpacing(10)
+        fill(inside, (self.title, self.point, (self.pages, 1), line(self.edit_button, self.write_button, self.save_button, self.cancel_button, None)))
 
+        self.sources = QScrollArea()
+        self.sources.setFrameShape(QFrame.Shape.NoFrame)
+        self.sources.setWidgetResizable(True)
         self.use_own = QCheckBox("Use my notes and highlights")
         self.use_own.setToolTip("They then go to the model with the request. They are not stored on the server.")
-        self.status, self.cost = QLabel(""), QLabel("")
-        self.status.setWordWrap(True)
-        self.write_all, self.stop_button = QPushButton("Write what is missing"), _flat("Stop", "After the request that is running", "stop")
+        self.status, self.cost = Note(), Note()
+        self.cost.setProperty("muted", True)
+        self.write_all, self.stop_button = button("Write what is missing", main=True), button("Stop", "stop", "After the request that is running")
         self.write_all.clicked.connect(lambda: self.leave() and self.write_requested.emit([s["id"] for s in self.review["sections"] if not s["text"]]))
         self.stop_button.clicked.connect(self.stop_requested.emit)
-        self.export_button, refresh, close = _flat("Export...", sign="export"), _flat("Refresh"), _flat("Close")
+        self.export_button = button("Export", "export", "As Markdown or LaTeX, with its references as a .bib file")
         self.export_button.clicked.connect(lambda: self.leave() and self.export_requested.emit())
-        refresh.clicked.connect(lambda: self.leave() and self.refresh_requested.emit())
-        close.clicked.connect(self.close)
-        for b in self.findChildren(QPushButton) + [self.new_button, self.change_button, self.delete_button, self.write_all, self.stop_button, self.export_button, refresh, close]:
-            b.setAutoDefault(False)
-        doing = QHBoxLayout()
-        doing.addWidget(self.status, 1)
-        for w in (self.cost, self.write_all, self.stop_button):
-            doing.addWidget(w)
-        root = QVBoxLayout(self)
-        root.addLayout(_row(self.box, self.new_button, self.change_button, self.delete_button, None, self.use_own))
-        root.addWidget(split, 1)
-        root.addLayout(doing)
-        root.addLayout(_row(self.export_button, None, refresh, close))
+        right = _page(self.sources, self.marks_part, self.use_own, self.status, self.cost, self.write_all, self.stop_button)
+        right.layout().setStretch(0, 1)
+        right.layout().setContentsMargins(0, 0, 0, 0)
+        right.setFixedWidth(280)
+        top = line(self.question, self.change_button, self.delete_button)
+        top.setStretch(0, 1)
+        parts = line(left, sheet, right, spacing=24)
+        parts.setStretch(1, 1)
+        page(self, "Literature review", [top, (parts, 1)], (self.box, self.new_button, self.export_button), lambda: self.leave() and self.refresh_requested.emit())
         self.set_review(None)
 
     def _reader(self) -> QTextBrowser:
@@ -274,7 +304,6 @@ class ReviewDraftWindow(QDialog):
         sections = review["sections"] if review else []
         self._at = self._at if any(s["id"] == self._at for s in sections) else sections[0]["id"] if sections else ""
         self.question.setText((review or {}).get("question", ""))
-        self.question.setVisible(bool(self.question.text()))
         self.outline.blockSignals(True)
         self.outline.clear()
         for s in sections:
@@ -282,6 +311,7 @@ class ReviewDraftWindow(QDialog):
             state = "a new text to look at" if s["new_text"] else "not written yet" if not s["text"] else f"{open_} to look at" if open_ else ""
             item = QListWidgetItem("\n".join(x for x in (s["title"], ", ".join(x for x in (_count(len(s["papers"]), "paper"), state) if x)) if x), self.outline)
             item.setData(_KEY, s["id"])
+            item.setData(PARTS, [(s["title"], TITLE), (item.text().partition("\n")[2], SMALL)])
             item.setToolTip(s["point"])
             if s["id"] == self._at:
                 self.outline.setCurrentItem(item)
@@ -311,9 +341,9 @@ class ReviewDraftWindow(QDialog):
         s = self.section()
         self.title.setText(s["title"] if s else "")
         self.point.setText(s["point"] if s else "Choose the papers and make an outline. You can change it before anything is written." if self.review else
-                           "“New...” starts a review from your papers.")
-        self.text.setHtml(section_html(s["text"], s["sources"], s["marks"]) if s else "")
-        self.new_text.setHtml(section_html(s["new_text"], s["new_sources"], side="new") if s else "")
+                           "“New” starts a review from your papers.")
+        self._show_sources(s["sources"] if s else ())
+        self._write_texts()
         self.new_part.setVisible(bool(s and s["new_text"]))
         self.keep_button.setVisible(bool(s and s["new_text"]))
         self.marks.clear()
@@ -325,7 +355,49 @@ class ReviewDraftWindow(QDialog):
         self.marks_part.setVisible(self.marks.count() > 0 and not self.editing)
         if self.marks.count():
             self.marks.setCurrentRow(0)
+            self.marks.setFixedHeight(min(170, sum(self.marks.sizeHintForRow(i) for i in range(self.marks.count())) + 4))
         self._buttons()
+
+    def _show_sources(self, sources: Sequence[dict]) -> None:
+        """Each paper or note once, with the places the text names."""
+        ground = QWidget()
+        box = QVBoxLayout(ground)
+        box.setContentsMargins(0, 0, 8, 0)
+        box.setSpacing(8)
+        if sources:
+            fill(box, (heading("Sources of this section"), rule()))
+        groups: Dict[str, List[dict]] = {}
+        for x in sources:
+            groups.setdefault(source_label({**x, "page": 0}), []).append(x)
+        for name, places in groups.items():
+            links, seen = [], set()
+            for x in places:
+                if (x["page"], x["quote"]) not in seen:
+                    seen.add((x["page"], x["quote"]))
+                    link = button(f"page {x['page']}" if x["page"] else "Show", "", x["quote"])
+                    link.setProperty("passage", True)
+                    link.clicked.connect(lambda _=False, x=x: self.source_requested.emit(x))
+                    links.append(link)
+            box.addWidget(heading(name, "fieldTitle"))
+            for i in range(0, len(links), 3):
+                box.addLayout(line(*links[i:i + 3], None))
+            box.addWidget(rule())
+        box.addStretch()
+        self.sources.setWidget(ground)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.StyleChange and getattr(self, "review", None):
+            self._recolour.start()                              # later: Qt is still going through the widgets
+
+    def _write_texts(self) -> None:
+        """Their colours are written into them, so a new theme needs this again."""
+        s, t = self.section(), now()
+        for view in (self.text, self.new_text):
+            view.document().setDefaultStyleSheet(f"p {{ line-height: 150%; margin-bottom: 14px; }} a {{ color: {t.ribbon}; background-color: {t.ribbon_soft}; "
+                                                 f"text-decoration: none; }} .look {{ background-color: {t.warning_soft}; }} b {{ color: {t.warning}; }}")
+        self.text.setHtml(section_html(s["text"], s["sources"], s["marks"]) if s else "")
+        self.new_text.setHtml(section_html(s["new_text"], s["new_sources"], side="new") if s else "")
 
     def _buttons(self) -> None:
         there, s, free = self.review is not None, self.section(), not self._busy
@@ -345,7 +417,7 @@ class ReviewDraftWindow(QDialog):
         self.save_button.setVisible(self.editing)
         self.cancel_button.setVisible(self.editing)
         self.cost.setText(calls_text(self.review) if there and free else "")
-        self.write_all.setVisible(free)
+        self.write_all.setVisible(free and not self.editing)
         self.write_all.setEnabled(there and any(not x["text"] for x in self.review["sections"]))
         self.stop_button.setVisible(self._busy)
 
