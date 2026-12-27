@@ -33,10 +33,10 @@ class Sidebar(BaseWidget):
         self.learn_panel = LearnPanel()
         self.lab_panel = LabPanel()
         self.feedback_bar = FeedbackBar()
-        self.tab_widget.addTab(self.chat_panel, "Explanation")
+        self.tab_widget.addTab(self.chat_panel, "Ask")
         self.tab_widget.addTab(self.recommendations_panel, "Resources")
-        self.tab_widget.addTab(self.learn_panel, "Learn && Quiz")
-        self.tab_widget.addTab(self.lab_panel, "Paper to model")
+        self.tab_widget.addTab(self.learn_panel, "Learn")
+        self.tab_widget.addTab(self.lab_panel, "Model")
         layout.addWidget(self.tab_widget)
         layout.addWidget(self.feedback_bar)
 

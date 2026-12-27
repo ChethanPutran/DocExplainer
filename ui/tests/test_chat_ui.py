@@ -98,7 +98,7 @@ def test_follow_up_questions_come_at_the_end_of_the_answer_and_clicking_one_asks
 def test_there_is_no_separate_follow_up_tab(qapp):
     sb = Sidebar()
     names = [sb.tab_widget.tabText(i) for i in range(sb.tab_widget.count())]
-    assert names == ["Explanation", "Resources", "Learn && Quiz", "Paper to model"]          # follow-ups stay in the chat
+    assert names == ["Ask", "Resources", "Learn", "Model"]          # follow-ups stay in the chat
 
 
 def test_a_failure_replaces_the_pending_answer_and_frees_the_input(panel):

@@ -482,7 +482,7 @@ def test_the_quiz_tab_is_named_and_the_toolbar_opens_it(qapp):
     cfg.voice.enabled = False
     w = MainWindow(wm, NS(toggle_theme=lambda: None), NS(register_action=lambda *a, **k: None), None, UISignals(), cfg)
     names = [w.sidebar.tab_widget.tabText(i) for i in range(w.sidebar.tab_widget.count())]
-    assert "Learn && Quiz" in names                               # "&&" is Qt's escape: it displays "Learn & Quiz"
+    assert "Learn" in names
     w.toolbar.quiz_action.trigger()                                  # nothing open: explained, not silent
     assert "once the document has been processed" in w.statusBar().currentMessage()
     import os, tempfile

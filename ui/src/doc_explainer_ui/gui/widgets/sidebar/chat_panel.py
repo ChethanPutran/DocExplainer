@@ -18,7 +18,7 @@ from typing import Callable, Dict, List, Optional, Sequence
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QKeyEvent, QPixmap
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPlainTextEdit,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPlainTextEdit,
                                QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from .math_render import mark_links, rich_text
@@ -31,11 +31,11 @@ from ..common.buttons import plain
 
 _SENTENCE_END = re.compile(r"(?<=[.!?।۔؟])\s+|(?<=[。！？])\s*|\n{1,}")         # also of Hindi, Urdu and Arabic; Chinese has no spaces
 LEVEL_NAMES = {"beginner": "Beginner", "intermediate": "Intermediate", "advanced": "Advanced", "expert": "Expert"}
-LEVELS = (("auto", "Match what I know", "The tutor judges from your quizzes, questions and feedback"),
-          ("beginner", "Beginner: new to this topic", "Everyday words, an analogy, and every term explained"),
-          ("intermediate", "Intermediate: I know the basics", "Clear and direct; new terms are explained"),
-          ("advanced", "Advanced: I study or work in this field", "Technical terms; reasoning instead of basics"),
-          ("expert", "Expert: I do research in this field", "Short and rigorous; subtleties and edge cases"))
+LEVELS = (("auto", "My level", "Match what I know: the tutor judges from your quizzes, questions and feedback"),
+          ("beginner", "Beginner", "New to this topic: everyday words, an analogy, and every term explained"),
+          ("intermediate", "Intermediate", "I know the basics: clear and direct; new terms are explained"),
+          ("advanced", "Advanced", "I study or work in this field: technical terms; reasoning instead of basics"),
+          ("expert", "Expert", "I do research in this field: short and rigorous; subtleties and edge cases"))
 BACKGROUND_CHARS = 500              # what the server accepts
 SHORT_TITLE = 32                    # letters of a document's title in a link
 DIAGRAM_WIDTH = 330                 # the sidebar is narrow
@@ -449,7 +449,7 @@ class ChatPanel(QWidget):
         self.level_combo = QComboBox()
         self.level_combo.setAccessibleName("Level of explanation")
         self.level_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.level_combo.setMinimumContentsLength(12)
+        self.level_combo.setMinimumContentsLength(7)
         for value, name, meaning in LEVELS:
             self.level_combo.addItem(name, value)
             self.level_combo.setItemData(self.level_combo.count() - 1, meaning, Qt.ItemDataRole.ToolTipRole)
@@ -459,25 +459,21 @@ class ChatPanel(QWidget):
         self.background_button.setText("My background")
         self.background_button.clicked.connect(self._edit_background)
         self.set_background("")
-        pitch = QHBoxLayout()
-        pitch.addWidget(self.level_combo, 1)
-        pitch.addWidget(self.background_button)
-        root.addLayout(pitch)
 
         self.context_combo = QComboBox()
-        self.context_combo.addItem("Use what I have read so far", "earlier")
-        self.context_combo.addItem("Only my selection (fewer tokens)", "selection")
-        self.context_combo.setToolTip("What the tutor gets besides your question")
-        root.addWidget(self.context_combo)
-        self.visualize_check = QCheckBox("Visualize answers")
+        self.context_combo.addItem("Read so far", "earlier")
+        self.context_combo.addItem("My selection", "selection")
+        self.context_combo.setToolTip("What the tutor gets besides your question. Only your selection uses fewer tokens")
+        self.context_combo.setAccessibleName("What the tutor gets besides your question")
+        self.context_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.context_combo.setMinimumContentsLength(7)
+        self.visualize_check = QToolButton()
+        self.visualize_check.setCheckable(True)
+        self.visualize_check.setAccessibleName("Visualize answers")
         self.visualize_check.setIcon(icon("chart"))
         self.visualize_check.setToolTip("Ask for a diagram or chart with each answer (uses a few more tokens)")
         self.language_box = LanguageBox()
         self.language_box.chosen.connect(self.language_chosen.emit)
-        form = QHBoxLayout()
-        form.addWidget(self.visualize_check)
-        form.addWidget(self.language_box, 1)
-        root.addLayout(form)
 
         self.pages = QStackedWidget()
         root.addWidget(self.pages, 1)
@@ -501,24 +497,47 @@ class ChatPanel(QWidget):
         self.picture_box.hide()
         root.addWidget(self.picture_box)
 
-        row = QHBoxLayout()
         self.input = _InputBox()
         self.input.setPlaceholderText("Ask anything about this document...  (Enter to send, Shift+Enter for a new line)")
         self.input.setFixedHeight(64)
-        side = QVBoxLayout()
         self.mic_button = QToolButton(); self.mic_button.setIcon(icon("mic")); self.mic_button.setCheckable(True)
         self.mic_button.setToolTip("Speak your question: the words appear here so you can edit them, then send")
         self.speaker_button = QToolButton(); self.speaker_button.setIcon(icon("speaker")); self.speaker_button.setCheckable(True)
         self.speaker_button.setToolTip("Read the answer aloud (the text appears as it is spoken)")
         self.send_button = QPushButton("Send")
-        side.addWidget(self.mic_button); side.addWidget(self.speaker_button)
-        row.addWidget(self.input, 1)
-        row.addLayout(side)
-        row.addWidget(self.send_button)
-        root.addLayout(row)
         self.autosend = QCheckBox("Auto-send when I pause speaking")
         self.autosend.setToolTip("After you stop talking for a moment, the question is sent without clicking Send")
-        root.addWidget(self.autosend)
+        self.more_button = QToolButton(); self.more_button.setIcon(icon("more")); self.more_button.setCheckable(True)
+        self.more_button.setToolTip("Language of the answers, your background, and sending what you speak")
+        self.more_button.setAccessibleName("More choices for the answers")
+        self.more = QWidget()                                   # seldom changed: out of the way until asked for
+        extra = QGridLayout(self.more)
+        extra.setContentsMargins(6, 0, 2, 4)
+        extra.addWidget(QLabel("Answer in"), 0, 0)
+        extra.addWidget(self.language_box, 0, 1)
+        extra.addWidget(self.background_button, 0, 2)
+        extra.addWidget(self.autosend, 1, 0, 1, 3)
+        extra.setColumnStretch(1, 1)
+        self.more.hide()
+        self.more_button.toggled.connect(self.more.setVisible)
+
+        composer = QFrame()
+        composer.setObjectName("composer")
+        inside = QVBoxLayout(composer)
+        inside.setContentsMargins(6, 6, 6, 4)
+        inside.setSpacing(2)
+        row, line = QHBoxLayout(), QHBoxLayout()
+        row.addWidget(self.input, 1)
+        row.addWidget(self.send_button, alignment=Qt.AlignmentFlag.AlignBottom)
+        line.setSpacing(0)
+        line.addWidget(self.level_combo, 1)
+        line.addWidget(self.context_combo, 1)
+        for button in (self.visualize_check, self.mic_button, self.speaker_button, self.more_button):
+            line.addWidget(button)
+        inside.addLayout(row)
+        inside.addLayout(line)
+        inside.addWidget(self.more)
+        root.addWidget(composer)
 
         self.session_combo.activated.connect(lambda i: self._select(i))
         self.new_button.clicked.connect(self.new_session_requested.emit)

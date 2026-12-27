@@ -1,5 +1,9 @@
+from pathlib import Path
 from typing import Dict
 from .theme import Theme
+
+
+ICONS = (Path(__file__).parents[2] / "assets" / "icons").as_posix()
 
 
 class StyleSheet:
@@ -13,6 +17,7 @@ class StyleSheet:
         if key in self.cache:
             return self.cache[key]
         t, r = theme, theme.radius
+        line, tick = ("pale", "ink") if theme.dark else ("ink", "pale")          # drawings for the pieces that Qt paints itself
         css = f"""
         * {{ font-family: {t.font_family}; font-size: {t.font_size}pt; }}
         QWidget {{ color: {t.text_primary}; }}
@@ -93,6 +98,13 @@ class StyleSheet:
         QFrame#noteCard[found="true"], QFrame[speaker][found="true"] {{ border: 2px solid {t.accent_primary}; }}
         QFrame#noteCard {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: 4px; }}
 
+        /* The question and what goes with it */
+        QFrame#composer {{ background: {t.background_secondary}; border: 1px solid {t.text_secondary}; border-radius: 8px; }}
+        QFrame#composer QPlainTextEdit {{ background: transparent; padding: 2px; }}
+        QFrame#composer QComboBox {{ background: transparent; border: 1px solid transparent; padding: 4px 4px 4px 6px; font-weight: 600; }}
+        QFrame#composer QComboBox:hover {{ background: {t.hover}; }}
+        QFrame#composer QComboBox:focus {{ border-color: {t.accent_primary}; }}
+
         /* What was just deleted, with Undo */
         QFrame#undoBar {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: {r}px; }}
 
@@ -111,6 +123,7 @@ class StyleSheet:
         QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {{ border: 1px solid {t.accent_primary}; }}
         QLineEdit:disabled, QSpinBox:disabled, QComboBox:disabled {{ color: {t.text_disabled}; background: {t.background_tertiary}; }}
         QComboBox::drop-down {{ border: none; width: 22px; }}
+        QComboBox::down-arrow {{ image: url("{ICONS}/chevron_{line}.svg"); width: 11px; height: 11px; }}
         QComboBox QAbstractItemView {{ background: {t.background_secondary}; border: 1px solid {t.border_color};
                                       selection-background-color: {t.accent_soft}; selection-color: {t.text_primary};
                                       outline: none; padding: 4px; }}
@@ -125,6 +138,7 @@ class StyleSheet:
         QCheckBox::indicator:checked, QRadioButton::indicator:checked, QAbstractItemView::indicator:checked {{ background: {t.accent_primary}; border-color: {t.accent_primary}; }}
         QAbstractItemView::indicator:indeterminate {{ border-color: {t.accent_primary}; background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
             stop:0.34 {t.background_secondary}, stop:0.35 {t.accent_primary}, stop:0.65 {t.accent_primary}, stop:0.66 {t.background_secondary}); }}
+        QCheckBox::indicator:checked, QAbstractItemView::indicator:checked {{ image: url("{ICONS}/tick_{tick}.svg"); }}
         QCheckBox::indicator:hover, QRadioButton::indicator:hover {{ border-color: {t.accent_primary}; }}
 
         QGroupBox {{ border: 1px solid {t.border_color}; border-radius: {r}px; margin-top: 12px; padding: 12px 8px 8px 8px; }}

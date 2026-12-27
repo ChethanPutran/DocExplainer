@@ -1,0 +1,53 @@
+"""The choices for an answer are in one line under the question (docs/design/d25-new-look.md, section 5)."""
+import re
+
+import pytest
+
+from doc_explainer_ui.gui.managers.theme_manager import ThemeManager
+from doc_explainer_ui.gui.styles.style_sheet import StyleSheet
+from doc_explainer_ui.gui.styles.theme import THEMES
+from doc_explainer_ui.gui.widgets.sidebar.chat_panel import ChatPanel
+
+
+@pytest.fixture
+def panel(qapp, pump):
+    ThemeManager(qapp).set_theme("light")
+    panel = ChatPanel()
+    panel.resize(380, 700)
+    panel.show()
+    pump(lambda: panel.input.width() > 100)
+    return panel
+
+
+def top(panel, widget):
+    return widget.mapTo(panel, widget.rect().topLeft()).y()
+
+
+def test_every_choice_is_under_the_question_and_the_conversation_starts_at_the_top(panel):
+    line = (panel.level_combo, panel.context_combo, panel.visualize_check, panel.mic_button, panel.more_button)       # (no speaker here)
+    assert all(w.isVisible() and top(panel, w) > top(panel, panel.input) for w in line)
+    assert len({w.geometry().center().y() // 6 for w in line}) <= 2                     # one line
+    assert max(w.mapTo(panel, w.rect().topRight()).x() for w in line) < panel.width()    # and it fits
+    assert top(panel, panel.scroll) < 60
+
+
+def test_what_is_seldom_changed_opens_with_one_click(panel):
+    seldom = (panel.language_box, panel.background_button, panel.autosend)
+    assert not any(w.isVisible() for w in seldom)
+    panel.more_button.click()
+    assert all(w.isVisible() for w in seldom)
+    panel.more_button.click()
+    assert not any(w.isVisible() for w in seldom)
+
+
+def test_diagrams_are_asked_for_with_the_button(panel):
+    assert not panel.visualize_enabled()
+    panel.visualize_check.click()
+    assert panel.visualize_enabled()
+
+
+@pytest.mark.parametrize("theme", [t() for t in THEMES], ids=lambda t: t.name)
+def test_the_drawings_of_the_style_sheet_come_with_the_app(theme):
+    from pathlib import Path
+    files = re.findall(r'url\("([^"]+)"\)', StyleSheet().generate(theme))
+    assert len(files) >= 2 and all(Path(f).is_file() for f in files)

@@ -351,7 +351,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("Open a document and wait until it is ready first.", 5000)
 
     def _show_quiz(self):
-        """Toolbar \"Quiz me\": open the Learn & Quiz tab (only once the server has the document)."""
+        """Toolbar \"Quiz me\": open the Learn tab (only once the server has the document)."""
         if not self._current_doc_id():
             self.statusBar().showMessage("Quizzes are available once the document has been processed. See the sidebar for progress.", 6000)
             return
