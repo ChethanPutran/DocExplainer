@@ -215,7 +215,8 @@ class VoiceInput(BaseWidget):
         layout = QVBoxLayout()
         self.status_label = QLabel("Click to start voice input")
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.status_label.setStyleSheet("color: #666; font-size: 9pt;")
+        self.status_label.setStyleSheet("font-size: 9pt;")
+        self.status_label.setProperty("muted", True)
         layout.addWidget(self.status_label)
 
         self.record_button = QPushButton(icon("mic"), "Start Listening")
@@ -237,9 +238,12 @@ class VoiceInput(BaseWidget):
             self.stop_listening()
 
     # ------------------------------------------------------------------ status
-    def _set_status(self, text: str, colour: str) -> None:
+    def _set_status(self, text: str, tone: str = "") -> None:
         self.status_label.setText(text)
-        self.status_label.setStyleSheet(f"color: {colour}; font-size: 9pt;")
+        self.status_label.setProperty("muted", not tone)
+        self.status_label.setProperty("tone", tone)
+        self.status_label.style().unpolish(self.status_label)       # (a changed property is not looked at by itself)
+        self.status_label.style().polish(self.status_label)
         self.status_changed.emit(text)
 
     def _refresh_status(self) -> None:
@@ -247,11 +251,11 @@ class VoiceInput(BaseWidget):
         if not self.is_recording:
             return
         if not self._mic_ready:
-            self._set_status("Starting microphone...", "#b8860b")
+            self._set_status("Starting microphone...", "warn")
         elif not self._model_ready:
-            self._set_status(f"{self._listening()} (loading the speech model; what you say is kept)", "#28a745")
+            self._set_status(f"{self._listening()} (loading the speech model; what you say is kept)", "good")
         else:
-            self._set_status(self._listening(), "#28a745")
+            self._set_status(self._listening(), "good")
 
     def _listening(self) -> str:
         return f"Listening with {self._microphone.name}..." if self._microphone else "Listening..."
@@ -259,7 +263,7 @@ class VoiceInput(BaseWidget):
     def _on_no_words(self):
         """Say so instead of staying silent: usually it is the wrong microphone."""
         if self.is_recording:
-            self._set_status(f"I hear sound but no words. {self._listening()} Another microphone: Settings > Voice", "#b8860b")
+            self._set_status(f"I hear sound but no words. {self._listening()} Another microphone: Settings > Voice", "warn")
 
     def _on_listening_started(self):
         self._mic_ready = True
@@ -285,7 +289,7 @@ class VoiceInput(BaseWidget):
             thread.error_occurred.connect(self._on_error)
             thread.listening_started.connect(self._on_listening_started)
             thread.model_state.connect(self._on_model_state)
-            thread.notice.connect(lambda text: self._set_status(text, "#b8860b"))
+            thread.notice.connect(lambda text: self._set_status(text, "warn"))
             thread.finished.connect(self._prune_finished)
 
             self.listening_thread = thread
@@ -316,7 +320,7 @@ class VoiceInput(BaseWidget):
         self._mic_ready = False
         self.record_button.setText("Start Listening")
         self.record_button.setIcon(icon("mic"))
-        self._set_status("Click to start voice input", "#666")
+        self._set_status("Click to start voice input")
         self.recording_changed.emit(False)
 
     def _prune_finished(self):
@@ -334,10 +338,10 @@ class VoiceInput(BaseWidget):
         logger.error("Voice input error: %s", error)
         if self.is_recording:
             self.stop_listening()          # a broken microphone: switch it off so the button shows the truth
-        self._set_status(f"Error: {error}", "#dc3545")
+        self._set_status(f"Error: {error}", "bad")
         QTimer.singleShot(3000, self._reset_status)
 
     def _reset_status(self):
         """Reset status label."""
         if not self.is_recording:
-            self._set_status("Click to start voice input", "#666")
+            self._set_status("Click to start voice input")

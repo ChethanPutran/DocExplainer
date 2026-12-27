@@ -24,7 +24,6 @@ from doc_explainer_sdk import DocExplainerClient, DocExplainerError, ServerUnava
 from ..utils.http_log import logging_http_client
 from ..utils.local_server import LocalServer, can_start, show_logs
 from doc_explainer_ui.config import UIConfig
-from ..styles.theme import LightTheme, DarkTheme, HighContrastTheme, SepiaTheme
 from ..utils.file_utils import FileUtils
 from ..utils.signal_utils import SignalInspector
 from ..factories.widget_factory import WidgetFactory
@@ -140,14 +139,8 @@ class DocExplainerApp:
     
     def _init_themes(self):
         """Initialize theme manager"""
-        self.theme_manager = ThemeManager(self.app)
-        
-        # Register built-in themes
-        self.theme_manager.add_theme("light", LightTheme())
-        self.theme_manager.add_theme("dark", DarkTheme())
-        self.theme_manager.add_theme("high_contrast", HighContrastTheme())
-        self.theme_manager.add_theme("sepia", SepiaTheme())
-        
+        self.theme_manager = ThemeManager(self.app, self.ui_config.theme.font_size)
+
         # Load custom themes from directory
         themes_dir = Path.home() / '.doc_explainer' / 'themes'
         if themes_dir.exists():

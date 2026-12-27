@@ -361,7 +361,7 @@ class PDFViewer(Highlights, DocumentViewer):
             page_label.setMinimumWidth(math.ceil(self._size(page_num).width()))
             if locked:                       # same size as the page, so nothing jumps when it unlocks
                 page_label.setText(inline("lock", 20) + "&nbsp; Locked. Finish the page before to open this one.")
-                page_label.setStyleSheet("background: #d9d9d9; color: #555;")
+                page_label.setObjectName("lockedPage")
             else:
                 page_label.installEventFilter(self)
                 page_label.setCursor(Qt.CursorShape.IBeamCursor)
@@ -370,7 +370,7 @@ class PDFViewer(Highlights, DocumentViewer):
             # Add page number label
             page_number = QLabel(f"Page {page_num + 1}" + of_copy)
             page_number.setAlignment(Qt.AlignCenter)
-            page_number.setStyleSheet("color: #666; font-size: 10pt;")
+            page_number.setProperty("muted", True)
 
             # Container for page with number
             page_container = QWidget()

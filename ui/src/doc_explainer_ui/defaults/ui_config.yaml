@@ -10,10 +10,10 @@ window:
 
 # Theme settings
 theme:
-  name: "light"  # the theme applied at start-up: light, dark, high_contrast, sepia
+  name: "light"  # the theme applied at start-up: light (Cloth), harbour, sepia (Parchment), dark (Night), high_contrast
   mode: "light"  # not used; kept so that older files still load
   font_size: 10
-  font_family: "Segoe UI"
+  font_family: "Segoe UI"  # not used; the app brings its own typeface
 
 # Sidebar settings
 sidebar:

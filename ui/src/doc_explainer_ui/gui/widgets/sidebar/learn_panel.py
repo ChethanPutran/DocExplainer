@@ -33,11 +33,13 @@ def _rule() -> QFrame:
     return line
 
 
-def _wrapped(text: str = "", style: str = "") -> QLabel:
+def _wrapped(text: str = "", style: str = "", muted: bool = False, tone: str = "") -> QLabel:
     label = QLabel(text)
     label.setWordWrap(True)
     if style:
         label.setStyleSheet(style)
+    label.setProperty("muted", muted)
+    label.setProperty("tone", tone)
     return label
 
 
@@ -82,12 +84,12 @@ class LearnPanel(QWidget):
         self.status_label = _wrapped()
         self.build_bar = QProgressBar()
         self.build_bar.setRange(0, 100)
-        self.stage_label = _wrapped(style="color: #666; font-size: 9pt;")
+        self.stage_label = _wrapped(style="font-size: 9pt;", muted=True)
         self.level_label = _wrapped(style="font-weight: bold;")
         self.brought_label = _wrapped()
-        self.strong_label = _wrapped(style="color: #28a745;")
-        self.weak_label = _wrapped(style="color: #dc3545;")
-        self.message = _wrapped(style="color: #b35c00;")
+        self.strong_label = _wrapped(tone="good")
+        self.weak_label = _wrapped(tone="bad")
+        self.message = _wrapped(tone="warn")
         for w in (self.status_label, self.build_bar, self.stage_label, _rule(), self.level_label,
                   self.brought_label, self.strong_label, self.weak_label):
             box.addWidget(w)
@@ -134,7 +136,7 @@ class LearnPanel(QWidget):
     def _quiz_page(self) -> QWidget:
         page, box = QWidget(), QVBoxLayout()
         page.setLayout(box)
-        self.quiz_title = _wrapped(style="color: #666; font-size: 9pt;")
+        self.quiz_title = _wrapped(style="font-size: 9pt;", muted=True)
         self.concept_label = _wrapped(style="font-weight: bold;")
         self.question_label = _wrapped()
         self.options_box = QVBoxLayout()
@@ -263,9 +265,10 @@ class LearnPanel(QWidget):
         for b in self.group.buttons():
             b.setEnabled(False)
             if self.group.id(b) == right:
-                b.setStyleSheet("QRadioButton { color: #28a745; font-weight: bold; }")
-        verdict = ("<b style='color:#28a745'>Correct.</b>" if result.get("correct")
-                   else "<b style='color:#dc3545'>Not quite.</b>")
+                b.setProperty("right", True)
+                b.style().unpolish(b)
+                b.style().polish(b)
+        verdict = "<b>Correct.</b>" if result.get("correct") else "<b>Not quite.</b>"
         self.result_label.setText(f"{verdict} {result.get('explanation', '')}")
         last = self._index + 1 >= len(self._questions)
         self.next_button.setText("Finish" if last else "Next")

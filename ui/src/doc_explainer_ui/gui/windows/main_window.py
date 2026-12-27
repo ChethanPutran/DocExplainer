@@ -18,7 +18,8 @@ from PySide6.QtCore import QUrl
 from .mode_dialog import ask_mode
 from ..utils.epub_book import about, damaged, is_epub, shown_name
 from ..managers.viewer_lifecycle import ViewerLifecycle
-from ..styles.icons import ALERT, COLOUR, icon
+from ..styles.icons import ALERT, icon
+from ..styles.theme import LABELS
 from ..widgets.base.base_viewer import ViewerState
 from ..widgets.sidebar.region_card import RegionCard
 from ..widgets.viewers.notes_text import question
@@ -233,6 +234,7 @@ class MainWindow(QMainWindow):
         self.toolbar.library_action.triggered.connect(lambda: self.window_manager.show_library())
         self.toolbar.research_action.triggered.connect(lambda: self.window_manager.show_research())
         self.toolbar.theme_action.triggered.connect(self._toggle_theme)
+        self.toolbar.theme_menu.aboutToShow.connect(self._fill_theme_menu)
         self.toolbar.mode_action.triggered.connect(lambda: self._change_mode())
         self.toolbar.settings_action.triggered.connect(lambda: self.window_manager.show_settings())
         self.toolbar.quiz_action.triggered.connect(self._show_quiz)
@@ -925,7 +927,7 @@ class MainWindow(QMainWindow):
                 return False
             self.tabs.setTabText(index, text)
             viewer.tab_state = state
-            self.tabs.setTabIcon(index, icon(state, ALERT if state == "warning" else COLOUR) if state else QIcon())
+            self.tabs.setTabIcon(index, icon(state, ALERT if state == "warning" else "") if state else QIcon())
             return True
 
         def unlock_all():
@@ -1005,8 +1007,23 @@ class MainWindow(QMainWindow):
         self.signals.sidebar_toggled.emit(shown)
 
     def _toggle_theme(self):
-        """Toggle the theme, and keep the choice for the next start. (Not saved on every change: Settings previews themes.)"""
         self.theme_manager.toggle_theme()
+        self._keep_theme()
+
+    def _fill_theme_menu(self):
+        menu = self.toolbar.theme_menu
+        menu.clear()
+        for name in self.theme_manager.get_theme_names():
+            action = menu.addAction(LABELS.get(name, name), lambda n=name: self._choose_theme(n))
+            action.setCheckable(True)
+            action.setChecked(name == self.theme_manager.current_theme)
+
+    def _choose_theme(self, name: str):
+        self.theme_manager.set_theme(name)
+        self._keep_theme()
+
+    def _keep_theme(self):
+        """Keep the choice for the next start. (Not saved on every change: Settings previews themes.)"""
         self.config.theme.name = self.theme_manager.current_theme
         try:
             self.config.save()

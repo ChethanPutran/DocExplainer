@@ -95,7 +95,7 @@ class RecommendationsPanel(QWidget):
 
     def _section_title(self, text: str) -> QLabel:
         label = QLabel(text)
-        label.setStyleSheet("font-weight: bold; color: #555; margin-top: 6px;")
+        label.setStyleSheet("font-weight: bold; margin-top: 6px;")
         return label
 
     def _render(self) -> None:
@@ -105,7 +105,8 @@ class RecommendationsPanel(QWidget):
         if not self._resources and not self._review:
             empty = QLabel("Ask for an explanation or take a quiz and suggestions appear here.")
             empty.setWordWrap(True)
-            empty.setStyleSheet("color: #999; padding: 20px;")
+            empty.setProperty("muted", True)
+            empty.setStyleSheet("padding: 20px;")
             self.body.addWidget(empty)
             return
         if document:
@@ -127,11 +128,12 @@ class RecommendationsPanel(QWidget):
         title.setWordWrap(True)
         desc = QLabel(r.get("description", ""))
         desc.setWordWrap(True)
-        desc.setStyleSheet("color: #666; font-size: 10pt;")
+        desc.setProperty("muted", True)
         difficulty = getattr(r.get("difficulty"), "value", r.get("difficulty")) or "intermediate"
         source = r.get("source") or ""
         meta = QLabel(" | ".join(p for p in (source, str(r.get("type", "resource")), str(difficulty)) if p))
-        meta.setStyleSheet("color: #999; font-size: 9pt;")
+        meta.setProperty("muted", True)
+        meta.setStyleSheet("font-size: 9pt;")
         widgets = [title, desc, meta]
         url = r.get("url") or ""
         section = parse_doc_url(url)

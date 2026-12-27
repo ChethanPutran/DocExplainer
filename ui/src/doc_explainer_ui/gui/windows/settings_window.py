@@ -8,6 +8,7 @@ from typing import Optional
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 from PySide6.QtCore import Qt
 
+from ..styles.theme import LABELS
 from ..utils import clock
 from ..utils.background import Background
 from ..widgets.common.model_table import ModelTable, price
@@ -215,8 +216,11 @@ class SettingsWindow(QDialog):
         c = config
 
         self.theme = QComboBox()
-        self.theme.addItems(sorted(set(theme_manager.get_theme_names()) | {c.theme.name}))
-        self.theme.setCurrentText(c.theme.name)
+        names = theme_manager.get_theme_names()
+        for name in [*names, *({c.theme.name} - set(names))]:
+            self.theme.addItem(LABELS.get(name, name), name)
+        self.theme.setCurrentIndex(self.theme.findData(c.theme.name))
+        self._look_before = c.theme.name, c.theme.font_size
         self.font_size = _spin(6, 32, c.theme.font_size)
         self.sidebar_visible = QCheckBox("Show the tutor sidebar at start-up")
         self.sidebar_visible.setChecked(c.sidebar.visible)
@@ -343,11 +347,25 @@ class SettingsWindow(QDialog):
         root = QVBoxLayout(self)
         root.addWidget(tabs)
         root.addLayout(buttons)
-        self.theme.currentTextChanged.connect(self.theme_manager.set_theme)       # live preview
+        self.theme.currentIndexChanged.connect(lambda _: self.theme_manager.set_theme(self.theme.currentData()))       # live preview
+        self.font_size.editingFinished.connect(lambda: self._show_font_size(self.font_size.value()))
+        self.accepted.connect(lambda: self._show_font_size(self.config.theme.font_size))
+        self.rejected.connect(self._look_as_before)
+
+    def _show_font_size(self, points: int) -> None:
+        change = getattr(self.theme_manager, "set_font_size", None)
+        if change:
+            change(points)
+
+    def _look_as_before(self) -> None:
+        """Cancel: the theme and the font size were only tried."""
+        name, points = self._look_before
+        self.theme_manager.set_theme(name)
+        self._show_font_size(points)
 
     def _collect(self) -> None:
         c = self.config
-        c.theme.name, c.theme.font_size = self.theme.currentText(), self.font_size.value()
+        c.theme.name, c.theme.font_size = self.theme.currentData(), self.font_size.value()
         c.sidebar.visible = self.sidebar_visible.isChecked()
         c.documents.default_zoom, c.documents.max_recent_files = self.default_zoom.value(), self.max_recent.value()
         c.documents.live_viewers = self.live_viewers.value()

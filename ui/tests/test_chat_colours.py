@@ -4,7 +4,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QListWidget, QListWidgetItem, QWidget
 
 from doc_explainer_ui.gui.managers import ThemeManager
-from doc_explainer_ui.gui.styles.theme import SepiaTheme
+from doc_explainer_ui.gui.styles.theme import LABELS
 from doc_explainer_ui.gui.widgets.common.undo_bar import UndoBar
 from doc_explainer_ui.gui.widgets.sidebar.chat_panel import ChatPanel, MessageBubble
 
@@ -30,13 +30,12 @@ def contrast(widget) -> float:
 def themes(qapp):
     before = qapp.palette(), qapp.styleSheet()
     manager = ThemeManager(qapp)
-    manager.add_theme("sepia", SepiaTheme())
     yield manager
     qapp.setPalette(before[0])
     qapp.setStyleSheet(before[1])
 
 
-@pytest.mark.parametrize("theme", ["light", "dark", "high_contrast", "sepia"])
+@pytest.mark.parametrize("theme", list(LABELS))
 def test_replies_follow_ups_and_notes_can_be_read_in_every_theme(themes, theme):
     themes.set_theme(theme)
     panel = ChatPanel()
@@ -52,7 +51,7 @@ def test_replies_follow_ups_and_notes_can_be_read_in_every_theme(themes, theme):
     assert all(contrast(card) >= 4.5 for card in cards)
 
 
-@pytest.mark.parametrize("theme", ["light", "dark", "high_contrast", "sepia"])
+@pytest.mark.parametrize("theme", list(LABELS))
 def test_what_was_deleted_can_be_read_in_every_theme(themes, theme):
     themes.set_theme(theme)
     page = QWidget()
@@ -90,7 +89,7 @@ def test_a_long_follow_up_question_is_broken_into_lines(themes):
     assert asked == [question]
 
 
-@pytest.mark.parametrize("theme", ["light", "dark", "high_contrast", "sepia"])
+@pytest.mark.parametrize("theme", list(LABELS))
 def test_an_empty_tick_box_in_a_list_can_be_seen_in_every_theme(themes, theme):
     themes.set_theme(theme)
     shown = QListWidget()

@@ -1,10 +1,15 @@
+from dataclasses import replace
+from pathlib import Path
 from typing import Dict, Optional, Callable
 from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import QPalette, QColor
+from PySide6.QtGui import QColor, QFontDatabase, QPalette
 from PySide6.QtCore import QObject, Signal
 
-from ..styles.theme import Theme, LightTheme, DarkTheme, HighContrastTheme
+from ..styles.theme import THEMES, Theme
 from ..styles.style_sheet import StyleSheet
+
+
+FONTS = Path(__file__).parents[2] / "assets" / "fonts"
 
 
 class ThemeManager(QObject):
@@ -12,17 +17,17 @@ class ThemeManager(QObject):
     
     theme_changed = Signal(str)  # theme_name
     
-    def __init__(self, app: QApplication):
+    def __init__(self, app: QApplication, font_size: Optional[int] = None):
         super().__init__()
         self.app = app
-        self.themes: Dict[str, Theme] = {
-            'light': LightTheme(),
-            'dark': DarkTheme(),
-            'high_contrast': HighContrastTheme()
-        }
+        self.font_size = font_size       # None = each theme's own
+        for font in sorted(FONTS.glob("*.ttf")):
+            QFontDatabase.addApplicationFont(str(font))         # (the same file twice is one font)
+        self.themes: Dict[str, Theme] = {t.name: t() for t in THEMES}
         self.current_theme: str = 'light'
         self.style_sheet = StyleSheet()
         self.theme_observers: Dict[str, list] = {}
+        self._by_day = 'light'           # what the Theme button returns to from a dark theme
         self._applied = False            # nothing is styled until the first set_theme, even if it names the initial theme
     
     def set_theme(self, theme_name: str) -> bool:
@@ -35,7 +40,9 @@ class ThemeManager(QObject):
         
         self.current_theme = theme_name
         self._applied = True
-        theme = self.themes[theme_name]
+        theme = self.get_current_theme()
+        if not theme.dark:
+            self._by_day = theme_name
         
         # Apply theme
         self._apply_palette(theme)
@@ -90,8 +97,15 @@ class ThemeManager(QObject):
     
     def get_current_theme(self) -> Theme:
         """Get current theme object"""
-        return self.themes[self.current_theme]
-    
+        theme = self.themes[self.current_theme]
+        return replace(theme, font_size=self.font_size) if self.font_size else theme
+
+    def set_font_size(self, points: int) -> None:
+        """Every text of the app, now and with each theme chosen later."""
+        if points != self.font_size:
+            self.font_size, self._applied = points, False
+            self.set_theme(self.current_theme)
+
     def get_theme_names(self) -> list:
         """Get list of available theme names"""
         return list(self.themes.keys())
@@ -102,11 +116,8 @@ class ThemeManager(QObject):
     
 
     def toggle_theme(self):
-        """Toggle between light and dark themes"""
-        if self.current_theme == 'light':
-            self.set_theme('dark')
-        else:
-            self.set_theme('light')
+        """Between the night and the light theme used last"""
+        self.set_theme(self._by_day if self.get_current_theme().dark else 'dark')
 
     def remove_theme(self, name: str) -> bool:
         """Remove a theme"""

@@ -145,6 +145,9 @@ class MainToolbar(QToolBar):
 
         # Theme toggle
         self.theme_action = QAction(icon("theme"), "Theme", self)
+        self.theme_menu = QMenu(self)                 # filled by the window each time it opens
+        self.theme_action.setMenu(self.theme_menu)
+        self.theme_action.setStatusTip("Change between day and night, or choose a theme from the menu")
         self.addAction(self.theme_action)
 
         # The AI tutor, at the right end: above the panel it opens and closes

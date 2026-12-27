@@ -112,7 +112,7 @@ def test_the_settings_window_edits_the_config_and_saves_only_the_difference(qapp
     assert w.whisper.currentText() == "base" and w.protocol.currentText() == "rest"
     w.whisper.setCurrentText("small")
     w.server_url.setText("http://srv:9")
-    w.theme.setCurrentText("dark")
+    w.theme.setCurrentText("Night")                                       # its name for the reader; the file keeps "dark"
     assert themes[-1] == "dark"                                            # live preview
     w._save()
     assert (config.voice.whisper_model, config.server.url) == ("small", "http://srv:9")
