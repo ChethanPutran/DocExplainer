@@ -1,6 +1,8 @@
 """Start the backend service together with the app (``doc-explainer --with-server``).
 
 The service stays a program of its own: this only runs ``doc-explainer-server`` when nothing answers at the app's address.
+The app holds the other end of the service's standard input. The system closes it however the app ends, also when it is
+killed, and the service then stops as soon as nobody needs it (``--stop-with-parent``).
 """
 from __future__ import annotations
 
@@ -47,7 +49,8 @@ class LocalServer:
     def __init__(self, url: str, log_file: Path, api_key: Optional[str] = None, command: Optional[List[str]] = None):
         parts = urlsplit(url)
         self.log_file, self.api_key = Path(log_file), api_key
-        self.command = [*(command or [str(Path(sys.executable).parent / COMMAND)]), "--host", parts.hostname, "--port", str(parts.port or 80)]
+        self.command = [*(command or [str(Path(sys.executable).parent / COMMAND)]), "--host", parts.hostname, "--port", str(parts.port or 80),
+                        "--stop-with-parent"]
         self.process: Optional[subprocess.Popen] = None
 
     def start(self, answers: Callable[[], bool], waiting: Callable[[], None] = lambda: None, timeout: float = START_TIMEOUT_S) -> bool:
@@ -56,7 +59,7 @@ class LocalServer:
         env = dict(OWN_ENVIRONMENT, **({"DOC_EXPLAINER_API_KEY": self.api_key} if self.api_key else {}))   # not on the command line
         try:
             with open(self.log_file, "wb") as output:          # one run; app.log keeps the history
-                self.process = subprocess.Popen(self.command, stdin=subprocess.DEVNULL, stdout=output, stderr=output, env=env,
+                self.process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=output, stderr=output, env=env,
                                                 start_new_session=True)     # Ctrl+C in the app's terminal is not for it
         except OSError as e:
             logger.error("Could not start the service: %s", e)
@@ -81,7 +84,7 @@ class LocalServer:
         if self.process is None or self.process.poll() is not None:
             return
         if busy():
-            logger.info("The service is still processing documents, so it keeps running")
+            logger.info("The service is still processing documents, so it stops by itself when it has finished")
             return
         self.process.terminate()
         try:

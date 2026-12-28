@@ -1,6 +1,10 @@
 """``doc-explainer --with-server``: the service is started when none answers, and stopped with the app when it is idle."""
 import logging
+import os
+import signal
+import subprocess
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -9,6 +13,7 @@ from doc_explainer_sdk import DocExplainerError, ServerUnavailableError
 from doc_explainer_ui.config import UIConfig
 from doc_explainer_ui.gui.app import app as app_module
 from doc_explainer_ui.gui.utils import local_server as ls
+from doc_explainer_ui.gui.utils.background import Background
 
 SERVER = "import os,sys,time; print('up', *sys.argv[1:], os.environ.get('DOC_EXPLAINER_API_KEY'), flush=True); time.sleep(60)"
 
@@ -21,13 +26,38 @@ def test_it_waits_until_the_service_answers_and_keeps_its_output(tmp_path):
     server, painted = _server(tmp_path, api_key="k"), []
     try:
         assert server.start(lambda: "up" in server.log_file.read_text(), waiting=lambda: painted.append(1), timeout=20)
-        assert painted and server.log_file.read_text().split() == ["up", "--host", "127.0.0.1", "--port", "8123", "k"]
+        assert painted and server.log_file.read_text().split() == ["up", "--host", "127.0.0.1", "--port", "8123", "--stop-with-parent", "k"]
         server.stop(busy=lambda: True)
         assert server.process.poll() is None                    # documents are being processed: left alone
         server.stop(busy=lambda: False)
         assert server.process.poll() is not None
     finally:
         server.process.kill()
+
+
+def test_the_service_notices_that_the_app_was_killed(tmp_path):
+    """ISS-0080: it stayed for good, and the next app took it for somebody else's."""
+    service = ("import sys, pathlib; note = lambda s: pathlib.Path(sys.argv[-1] + s).touch(); "
+               "note('.up'); sys.stdin.read(); note('.gone')")
+    app = ("import os, signal, sys, time; from doc_explainer_ui.gui.utils.local_server import LocalServer; "
+           "s = LocalServer('http://127.0.0.1:8123', sys.argv[1], command=[sys.executable, '-c', sys.argv[2]]); "
+           "s.command.append(sys.argv[1]); assert s.start(lambda: os.path.exists(sys.argv[1] + '.up'), timeout=30); "
+           "time.sleep(0.5); assert not os.path.exists(sys.argv[1] + '.gone'), 'it did not wait for the app'; os.kill(os.getpid(), signal.SIGKILL)")
+    log = tmp_path / "server.log"
+    ended = subprocess.run([sys.executable, "-c", app, str(log), service], timeout=60, env=dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path)))
+    assert ended.returncode == -signal.SIGKILL
+    end = time.monotonic() + 20
+    while not (tmp_path / "server.log.gone").exists() and time.monotonic() < end:
+        time.sleep(0.05)
+    assert (tmp_path / "server.log.gone").exists()
+
+
+def test_an_open_app_keeps_saying_that_it_is_there(qapp, pump):
+    asked = []
+    app = object.__new__(app_module.DocExplainerApp)
+    app.client, app.window_manager = SimpleNamespace(health=lambda: asked.append(1)), SimpleNamespace(_bg=Background())
+    app._say_hello()
+    assert pump(lambda: asked == [1])
 
 
 def test_it_does_not_pass_on_what_the_app_read_from_dotenv(tmp_path, monkeypatch):

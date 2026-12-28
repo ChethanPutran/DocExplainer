@@ -207,6 +207,10 @@ class DocumentApiService:
             raise self._translate(e) from e
 
     # ------------------------------------------------------------------ system
+    def is_processing(self) -> bool:
+        """Is any document, of whichever user, being processed or waiting for it? (A paused one is not.)"""
+        return self._jobs.processing()
+
     def supported_suffixes(self) -> List[str]:
         return self._sys.supported_extensions()
 

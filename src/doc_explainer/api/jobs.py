@@ -109,6 +109,10 @@ class JobStore:
             return sum(1 for j in self._jobs.values() if j["state"] in ACTIVE
                        and (user_id is None or j["user_id"] == user_id))
 
+    def processing(self) -> bool:
+        with self._lock:
+            return any(j["state"] in (QUEUED, RUNNING) for j in self._jobs.values())
+
     def queue_position(self, job_id: str) -> Optional[int]:
         """1 = next to run. None unless the job is waiting."""
         with self._lock:
