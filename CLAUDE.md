@@ -114,7 +114,9 @@ Key ideas
 - **Jobs** (`api/service.py`, `api/jobs.py`): registration is a background job on ONE worker. States
   `queued → running → succeeded | failed | cancelled`, plus `paused`. Pause/cancel stop at the next step via the progress
   callback raising `JobStopped`; a paused job keeps its files and survives a restart; resume re-runs ingest on the same doc id
-  (finished knowledge steps are skipped). Re-uploading a document whose graph is `failed`/`partial` resumes the SAME document.
+  (finished knowledge steps are skipped). A job the service was stopped or killed in comes back `paused` with `interrupted`: it never starts by
+  itself (it may have been what used up the memory), but opening the document resumes it if its first processing was cut short, and asking for pages
+  always does. One the READER paused is not resumed by opening the document. Re-uploading a document whose graph is `failed`/`partial` resumes the SAME document.
   Cleanup never deletes a document that is already in the registry.
 - **Privacy:** per-user via `X-User-Id`; optional bearer key; another user's ids look like "not found". Questions asked are
   stored only in chat sessions the reader creates; learner records keep concepts + question type, not the text.

@@ -59,9 +59,9 @@ class IngestionPipeline:
         return structure
 
     def run(self, path, doc_id: str, build_knowledge: bool = True, progress: Optional[Progress] = None,
-            cancelled: Optional[Callable[[], bool]] = None, up_to_page: Optional[int] = None,
-            after_page: int = 0) -> IngestReport:
-        """``up_to_page`` stops early; a later call with a larger one (and ``after_page``) continues."""
+            up_to_page: Optional[int] = None, after_page: int = 0) -> IngestReport:
+        """``up_to_page`` stops early; a later call with a larger one (and ``after_page``) continues.
+        ``progress`` is called before each step; what it raises stops the run there, with the finished steps kept."""
         say = progress or (lambda stage, fraction: None)
         say("reading the file", 0.0)
         structure = self.parse(path, doc_id)
@@ -73,7 +73,7 @@ class IngestionPipeline:
                               indexed_pages=min(up_to_page or structure.page_count, structure.page_count))
         if build_knowledge and self.knowledge is not None:
             try:
-                kr = self.knowledge.build(structure, progress=lambda stage, f: say(stage, 0.35 + 0.65 * f), cancelled=cancelled,
+                kr = self.knowledge.build(structure, progress=lambda stage, f: say(stage, 0.35 + 0.65 * f),
                                           up_to_page=up_to_page)
                 report.concepts, report.relations = kr.concepts, kr.relations
                 report.knowledge = "partial" if kr.steps_failed else "ready"

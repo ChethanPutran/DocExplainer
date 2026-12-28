@@ -152,11 +152,11 @@ class System:
     def supported_extensions(self) -> List[str]:
         return self.ingestion.supported_extensions()
 
-    def ingest(self, path, doc_id: str, build_knowledge: bool = True, progress=None, cancelled=None,
+    def ingest(self, path, doc_id: str, build_knowledge: bool = True, progress=None,
                up_to_page: Optional[int] = None, after_page: int = 0) -> IngestReport:
         self.structures.forget(doc_id)
         self.summaries.forget(doc_id)
-        return self.ingestion.run(path, doc_id, build_knowledge, progress, cancelled, up_to_page, after_page)
+        return self.ingestion.run(path, doc_id, build_knowledge, progress, up_to_page, after_page)
 
     def remove(self, doc_id: str) -> None:
         self.ingestion.remove(doc_id)

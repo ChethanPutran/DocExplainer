@@ -1,4 +1,8 @@
 """A long document processed a few pages at a time: only those pages cost anything, and it can be extended."""
+import json
+import threading
+import time
+
 import fitz
 import pytest
 
@@ -91,6 +95,127 @@ def test_a_failed_extension_keeps_the_document_and_can_be_retried(env):
     assert client.get(f"/v1/documents/{doc['doc_id']}").status_code == 200
     brain.fail = False
     assert extend(client, doc["doc_id"], 6)["state"] == "succeeded"
+
+
+# ----------------------------------------------------------------------------- interrupted (ISS-0076 to ISS-0079)
+def two_steps_a_page(pages=3) -> bytes:
+    doc = fitz.open()
+    for n in range(1, pages + 1):
+        page = doc.new_page()
+        for k, y in ((1, 80), (2, 400)):
+            page.insert_text((72, y), f"{n}.{k} Heading {n}{k}", fontsize=20)
+            page.insert_textbox((72, y + 30, 520, y + 300), f"Page{n} part{k} talks about light in plants. " * 12, fontsize=11)
+    return doc.tobytes()
+
+
+def ask(client, doc_id, page):
+    return client.post(f"/v1/documents/{doc_id}/index", json={"up_to_page": page}).json()
+
+
+def until(what, timeout=15):
+    end = time.time() + timeout
+    while time.time() < end:
+        if what():
+            return
+        time.sleep(0.02)
+    raise AssertionError("it did not happen in time")
+
+
+def state(client, job_id):
+    return client.get(f"/v1/jobs/{job_id}").json()["state"]
+
+
+def stop_in_first_step(client, brain, begin, how):
+    """``begin`` a job, and while the model works on its first step do ``how(job)``. Returns the paused job."""
+    brain.gate, calls = threading.Event(), Counting.calls
+    job = begin()
+    until(lambda: Counting.calls == calls + 1)
+    how(job)
+    brain.gate.set()
+    until(lambda: state(client, job["job_id"]) != "running")
+    brain.gate = None
+    job = client.get(f"/v1/jobs/{job['job_id']}").json()
+    assert job["state"] == "paused", job
+    return job
+
+
+def pause(client):
+    return lambda job: client.post(f"/v1/jobs/{job['job_id']}/pause")
+
+
+def close(client):
+    return lambda job: client.app.state.service.close()
+
+
+def killed(client, tmp_path, brain):
+    """A new service on the files as they are when the old one was killed in the middle of its only job."""
+    client.app.state.service.close()
+    path = tmp_path / "api" / "jobs.json"
+    jobs = json.loads(path.read_text())
+    for job in jobs.values():
+        if job["state"] == "paused":
+            job.update(state="running", asked=None, stage="reading")
+    path.write_text(json.dumps(jobs))
+    return make_client(tmp_path, brain)
+
+
+def test_stopping_the_service_does_not_pass_off_an_unfinished_page_as_processed(env, tmp_path):
+    client, _, brain = env
+    doc = start(client, two_steps_a_page(), pages="2")
+    job = stop_in_first_step(client, brain, lambda: ask(client, doc["doc_id"], 3), close(client))
+    assert "resume" in job["stage"]
+    again = make_client(tmp_path, brain)
+    assert again.get(f"/v1/documents/{doc['doc_id']}").json()["indexed_pages"] == 2
+    calls = Counting.calls
+    assert extend(again, doc["doc_id"], 3)["document"]["indexed_pages"] == 3
+    assert Counting.calls == calls + 1                     # the step that was missing, and only that
+
+
+def test_after_a_kill_the_same_page_goes_on_where_it_was(env, tmp_path):
+    client, _, brain = env
+    doc = start(client, two_steps_a_page(), pages="2")
+    job = stop_in_first_step(client, brain, lambda: ask(client, doc["doc_id"], 3), pause(client))
+    again = killed(client, tmp_path, brain)
+    assert state(again, job["job_id"]) == "paused"         # it does not start by itself
+    calls = Counting.calls
+    done = extend(again, doc["doc_id"], 3)
+    assert done["job_id"] == job["job_id"] and done["document"]["indexed_pages"] == 3 and Counting.calls == calls + 1
+
+
+def test_after_a_kill_the_first_processing_keeps_its_document_and_its_steps(env, tmp_path):
+    client, _, brain = env
+    data = two_steps_a_page()
+
+    def send(c):
+        return c.post("/v1/documents", files={"file": ("paper.pdf", data)}, data={"pages": "1"}).json()
+    job = stop_in_first_step(client, brain, lambda: send(client), pause(client))
+    again = killed(client, tmp_path, brain)
+    calls = Counting.calls
+    done = wait_job(again, send(again)["job_id"])          # opening the document again
+    assert done["job_id"] == job["job_id"] and done["state"] == "succeeded" and Counting.calls == calls + 1
+    assert len(list((tmp_path / "system" / "content").glob("*.json"))) == 1
+
+
+def test_asking_for_pages_resumes_what_the_reader_paused_but_opening_the_document_does_not(env, tmp_path):
+    client, _, brain = env
+    data = two_steps_a_page()
+    doc = start(client, data, pages="2")
+    job = stop_in_first_step(client, brain, lambda: ask(client, doc["doc_id"], 3), pause(client))
+    client.app.state.service.close()
+    again = make_client(tmp_path, brain)
+    opened = again.post("/v1/documents", files={"file": ("paper.pdf", data)}).json()       # all of it is wanted, but not now
+    assert (opened["job_id"], opened["state"]) == (job["job_id"], "paused")
+    assert extend(again, doc["doc_id"], 3)["document"]["indexed_pages"] == 3
+
+
+def test_a_pause_that_was_asked_for_before_the_kill_is_still_the_readers(tmp_path):
+    from doc_explainer.api.jobs import JobStore
+    store = JobStore(tmp_path / "jobs.json")
+    ids = [store.create("u", "a.pdf")["job_id"] for _ in range(2)]
+    store.update(ids[0], state="running", asked="pause")
+    store.update(ids[1], state="running")
+    after = JobStore(tmp_path / "jobs.json")
+    assert [(after.peek(i)["state"], after.peek(i)["interrupted"]) for i in ids] == [("paused", False), ("paused", True)]
 
 
 def test_rpc_and_bad_values(env):

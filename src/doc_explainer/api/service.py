@@ -41,7 +41,7 @@ from doc_explainer.orchestrator import EmptyDocumentError
 
 from .conversation import STAGE_TEXT, detail_out, export, in_one_piece, note_out, session_out
 from .errors import ServiceError
-from .jobs import CANCELLED, FAILED, PAUSED, QUEUED, RUNNING, SUCCEEDED, JobStore, now
+from .jobs import CANCELLED, FAILED, INTERRUPTED, PAUSED, QUEUED, RUNNING, SUCCEEDED, JobStore, now
 from .learning import LearningApi
 from .llm_settings import LlmSettings
 from .lab import LabApi
@@ -66,7 +66,7 @@ API_VERSION = "v1"
 
 
 class JobStopped(Exception):
-    """Raised inside a running job (from its progress callback) when the user paused or cancelled it."""
+    """Raised inside a running job (from its progress callback) when the user paused or cancelled it, or the service is stopping."""
 
     def __init__(self, reason: str):
         super().__init__(reason)
@@ -170,7 +170,7 @@ class DocumentApiService:
         self.usage = UsageApi(system, self._registry.list, self.llm)
 
     def close(self) -> None:
-        """Stop accepting work and ask a running ingest to stop between steps."""
+        """Stop accepting work. A running job ends at its next step and is kept as paused: its pages do not count as processed."""
         self._closing = True
         self._worker.shutdown(wait=False, cancel_futures=True)
 
@@ -244,7 +244,7 @@ class DocumentApiService:
         # uploading it again resumes the SAME document (finished sections are kept, failed ones are retried).
         resume = bool(existing and build_graph and existing.get("knowledge", "none") in ("failed", "partial", "none"))
         if existing and not resume and self._is_partial(existing, pages):    # already there, but more of it is wanted now
-            return self.index_pages(user_id, existing["doc_id"], pages or existing["pages"])
+            return self._extend(user_id, existing["doc_id"], pages or existing["pages"], asked=False)
         if existing and resume and pages:
             pages = max(pages, existing.get("indexed_pages", 0))             # never forget pages already done
         if existing and not resume:
@@ -253,7 +253,7 @@ class DocumentApiService:
             return self._job_info(job)
         active = self._jobs.find_active(user_id, sha, build_graph)
         if active:
-            return self._job_info(active)
+            return self._go_on(user_id, active) if active.get("interrupted") else self._job_info(active)
         if (self._jobs.pending(user_id) >= self._settings.max_jobs_per_user
                 or self._jobs.pending() >= self._settings.max_queued_jobs):
             raise ServiceError("queue_full", "Too many documents are waiting to be processed. Wait for one to finish and try again.")
@@ -282,7 +282,12 @@ class DocumentApiService:
         return 0 < done < total and min(wanted or total, total) > done
 
     def index_pages(self, user_id: str, doc_id: str, up_to_page: int) -> JobInfo:
-        """Process a partly indexed document further, up to ``up_to_page``. Only the new pages cost anything."""
+        """Process a partly indexed document further, up to ``up_to_page``. Only the new pages cost anything.
+        A paused job of the document is resumed: whoever asks for pages wants it to go on."""
+        return self._extend(user_id, doc_id, up_to_page, asked=True)
+
+    def _extend(self, user_id: str, doc_id: str, up_to_page: int, asked: bool) -> JobInfo:
+        """``asked``: for these pages. Opening a document is not that, and leaves alone what the reader paused."""
         rec = self._owned(user_id, doc_id)
         if up_to_page < 1:
             raise ServiceError("invalid_params", "up_to_page must be 1 or more.")
@@ -293,7 +298,7 @@ class DocumentApiService:
         build_graph = bool(rec.get("build_graph", True)) and rec.get("knowledge", "none") != "none"
         active = self._jobs.find_active(user_id, rec["sha256"], build_graph)
         if active:                                  # one at a time; ask again when it has finished
-            return self._job_info(active)
+            return self._go_on(user_id, active) if asked or active.get("interrupted") else self._job_info(active)
         if not Path(rec.get("path", "")).is_file():
             raise ServiceError("processing_failed", "The stored copy of this file is gone. Upload it again.")
         # upload_dir stays empty: a failed or cancelled extension must not delete the registered document's file
@@ -316,9 +321,9 @@ class DocumentApiService:
         last = {"t": 0.0, "f": -1.0, "s": ""}
 
         def report(stage: str, fraction: float) -> None:
-            reason = self._control.get(job_id)
+            reason = self._control.get(job_id) or ("interrupted" if self._closing else None)
             if reason:
-                raise JobStopped(reason)           # the user paused or cancelled: stop at this step boundary
+                raise JobStopped(reason)           # paused, cancelled or the service is stopping: end at this step boundary
             t = time.monotonic()
             if stage != last["s"] or fraction - last["f"] >= 0.01 or t - last["t"] >= 2.0:
                 last.update(t=t, f=fraction, s=stage)
@@ -335,7 +340,7 @@ class DocumentApiService:
         try:
             with charged_to(job["user_id"], "knowledge", doc_id):
                 report = self._sys.ingest(job["path"], doc_id, build_knowledge=job["build_graph"],
-                                          progress=self._progress_callback(job_id), cancelled=lambda: self._closing,
+                                          progress=self._progress_callback(job_id),
                                           up_to_page=job.get("up_to_page"), after_page=job.get("after_page", 0))
             earlier = self._registry.get(doc_id, job["user_id"])
             if job.get("extend") and earlier is None:      # deleted while we were working on it
@@ -362,7 +367,9 @@ class DocumentApiService:
 
     def _stopped(self, job: dict, reason: str) -> None:
         if reason == "pause":       # keep everything: resuming continues from the sections already done
-            self._jobs.update(job["job_id"], state=PAUSED, stage="paused", started_at=None)
+            self._jobs.update(job["job_id"], state=PAUSED, stage="paused", started_at=None, asked=None)
+        elif reason == "interrupted":
+            self._jobs.update(job["job_id"], state=PAUSED, stage=INTERRUPTED, started_at=None, interrupted=True)
         else:
             self._discard(job)
             self._jobs.update(job["job_id"], state=CANCELLED, finished_at=now(), stage="cancelled")
@@ -394,7 +401,7 @@ class DocumentApiService:
             return self._job_info(self._jobs.update(job_id, state=PAUSED, stage="paused"))
         if job["state"] == RUNNING:
             self._control[job_id] = "pause"
-            return self._job_info(self._jobs.update(job_id, stage="pausing after the current step"))
+            return self._job_info(self._jobs.update(job_id, stage="pausing after the current step", asked="pause"))
         if job["state"] == PAUSED:
             return self._job_info(job)
         raise ServiceError("job_not_active", f"This job is already {job['state']}.")
@@ -403,7 +410,7 @@ class DocumentApiService:
         job = self._own_job(user_id, job_id)
         if job["state"] == PAUSED:
             self._control.pop(job_id, None)
-            job = self._jobs.update(job_id, state=QUEUED, stage="queued")
+            job = self._jobs.update(job_id, state=QUEUED, stage="queued", interrupted=False, asked=None)
             try:
                 self._worker.submit(self._run_job, job_id)
             except RuntimeError:
@@ -411,10 +418,14 @@ class DocumentApiService:
             return self._job_info(job)
         if job["state"] == RUNNING and self._control.get(job_id) == "pause":     # changed their mind before it stopped
             self._control.pop(job_id, None)
-            return self._job_info(self._jobs.update(job_id, stage="resuming"))
+            return self._job_info(self._jobs.update(job_id, stage="resuming", asked=None))
         if job["state"] in (QUEUED, RUNNING):
             return self._job_info(job)
         raise ServiceError("job_not_active", f"This job is already {job['state']}.")
+
+    def _go_on(self, user_id: str, job: dict) -> JobInfo:
+        """An unfinished job somebody asks for again: resumed if it is paused, else as it is."""
+        return self.resume_job(user_id, job["job_id"]) if job["state"] == PAUSED else self._job_info(job)
 
     def cancel_job(self, user_id: str, job_id: str) -> JobInfo:
         """Stop and throw the work away (an already registered document is left alone)."""
@@ -424,7 +435,7 @@ class DocumentApiService:
             return self._job_info(self._jobs.update(job_id, state=CANCELLED, finished_at=now(), stage="cancelled"))
         if job["state"] == RUNNING:
             self._control[job_id] = "cancel"
-            return self._job_info(self._jobs.update(job_id, stage="cancelling after the current step"))
+            return self._job_info(self._jobs.update(job_id, stage="cancelling after the current step", asked="cancel"))
         if job["state"] == CANCELLED:
             return self._job_info(job)
         raise ServiceError("job_not_active", f"This job is already {job['state']}.")

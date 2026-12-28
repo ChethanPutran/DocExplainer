@@ -89,6 +89,7 @@ class WindowManager:
         self._registered: set = set()  # ids the service has finished processing
         self._pages: Dict[str, tuple] = {}     # doc_id -> (pages processed, pages in the file)
         self._indexing: set = set()            # documents whose next pages are being processed now
+        self._index_paused: set = set()        # of those being processed: the ones whose job is paused
         self._index_stopped: set = set()       # failed or cancelled: not retried until the reader asks
         self._last_page: Dict[str, int] = {}
         self._structures: Dict[str, Any] = {}  # doc_id -> Structure (section id -> page)
@@ -1030,6 +1031,10 @@ class WindowManager:
         d = str(doc_id)
         if asked:
             self._index_stopped.discard(d)
+        if d in self._index_paused:                 # asking for the pages again is asking to go on
+            self._status("Going on with the pages...")
+            self._bg.run(lambda emit, cancel: self.client.index_pages(d, page), on_error=lambda e: self._notify_error("Processing more pages", e))
+            return
         if d in self._indexing:
             self._status("Pages are already being processed. Try again when that has finished.", 6000)
             return
@@ -1041,6 +1046,7 @@ class WindowManager:
 
         def done(document):
             self._indexing.discard(d)
+            self._index_paused.discard(d)
             self._structures.pop(d, None)
             self._remember_pages(document)
             if then:
@@ -1050,6 +1056,7 @@ class WindowManager:
 
         def failed(err):
             self._indexing.discard(d)
+            self._index_paused.discard(d)
             self._index_stopped.add(d)
             self._show_locks(d)
             if isinstance(err, JobCancelledError):
@@ -1057,9 +1064,15 @@ class WindowManager:
             else:
                 self._notify_error("Processing more pages", err)
 
+        def progress(job):
+            self._status(self._describe(job))
+            paused = job.state == "paused"
+            if paused != (d in self._index_paused):         # (only then: showing the locks draws the pages again)
+                (self._index_paused.add if paused else self._index_paused.discard)(d)
+                self._show_locks(d, busy=not paused)        # the page's button works again while it is paused
+
         self._status(f"Processing up to page {page}...")
-        self._bg.run(work, on_done=done, on_error=failed,
-                     on_progress=lambda job: self._status(self._describe(job)))
+        self._bg.run(work, on_done=done, on_error=failed, on_progress=progress)
 
     def remember_tabs(self, tabs: list, front: str) -> None:
         self.recents.set_open(tabs, front)

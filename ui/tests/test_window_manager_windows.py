@@ -90,7 +90,7 @@ def test_what_the_reader_says_about_a_concept_is_sent_and_shown(qapp, tmp_path, 
 def test_more_pages_can_be_processed_from_the_library_without_leaving_it(qapp, tmp_path, pump, monkeypatch):
     wm, _ = setup(tmp_path)
     monkeypatch.setattr("PySide6.QtWidgets.QInputDialog.getInt", lambda *a, **k: (20, True))
-    wm._pages, wm._indexing, wm._index_stopped, went, asked = {}, set(), set(), [], []
+    wm._pages, wm._indexing, wm._index_paused, wm._index_stopped, went, asked = {}, set(), set(), set(), [], []
     wm.main_window.focus_document, wm.main_window.viewer_for = went.append, lambda d: None
     half = SimpleNamespace(doc_id="d1", pages=39, indexed_pages=10)
     wm.client.get_document = lambda d: half
