@@ -2,6 +2,7 @@
 import base64
 import threading
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -350,7 +351,7 @@ def test_identical_upload_while_processing_returns_the_running_job(tmp_path, bra
     wait_job(c, a["job_id"])
 
 
-def test_jobs_interrupted_by_a_restart_are_reported_failed(tmp_path, brain):
+def test_jobs_interrupted_by_a_restart_wait_to_be_resumed(tmp_path, brain):
     brain.gate = threading.Event()
     c = make_client(tmp_path, brain)
     job = upload(c).json()
@@ -361,7 +362,8 @@ def test_jobs_interrupted_by_a_restart_are_reported_failed(tmp_path, brain):
     from doc_explainer.api.jobs import JobStore
     restarted = JobStore(settings.data_dir / "jobs.json")
     j = restarted.get(job["job_id"], "default")
-    assert j["state"] == "failed" and "restarted" in j["error"]["message"]
+    assert j["state"] == "paused" and "resume" in j["stage"] and j["error"] is None
+    assert (Path(j["upload_dir"]) / "book.md").exists()
     brain.gate.set()
 
 

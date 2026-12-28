@@ -68,7 +68,8 @@ What the reader does with many papers; the parts share the papers of `core/resea
 
 - `mcp-server/` offers part of the service to a personal assistant over MCP, through the SDK ([D10](design/d10-mcp-server.md)).
 - Registration is a background job (single worker, bounded queue, dedupe by sha256, progress 0–5 % parse, 5–35 % index,
-  35–100 % knowledge). Jobs are persisted; jobs interrupted by a restart are reported failed.
+  35–100 % knowledge). Jobs are persisted; jobs interrupted by a stop or a crash are
+  paused and keep their upload, id and finished steps; asking for the document or its pages again goes on.
 - Privacy: per-user via `X-User-Id`; optional bearer API key. Another user's documents are `not_found`.
 - The SDK's operation table drives both protocols (`protocol="rest"|"rpc"`); sync and async clients expose the same methods.
 

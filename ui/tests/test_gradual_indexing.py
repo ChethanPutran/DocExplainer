@@ -1,4 +1,5 @@
 """Long documents are processed as they are read, and the PDF viewer knows which page is on screen."""
+import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -10,6 +11,7 @@ from PySide6.QtWidgets import QMainWindow, QPushButton, QTabWidget, QVBoxLayout,
 from doc_explainer_ui.config import UIConfig
 from doc_explainer_ui.gui.managers.theme_manager import ThemeManager
 from doc_explainer_ui.gui.managers.window_manager import WindowManager
+from doc_explainer_ui.gui.utils.background import Background
 from doc_explainer_ui.gui.widgets.common.model_table import ModelTable
 from doc_explainer_ui.gui.widgets.common.toolbar import MainToolbar
 from doc_explainer_ui.gui.widgets.viewers import PDFViewer
@@ -105,6 +107,36 @@ def test_finishing_a_page_processes_the_next_one_only(qapp):
     wm.finish_page("d", 1)
     wm.finish_page("d", 3)                  # a stale button does nothing
     assert wm.asked == [2]
+
+
+def test_asking_for_the_page_again_goes_on_with_a_paused_job(qapp, pump):
+    """ISS-0078: the button was dead, and only Job status could go on."""
+    wm = manager(mode="interactive", done=1, total=4)
+    del wm.index_up_to                                       # the real one
+    wm._index_paused, wm._structures, asked, shown, states = set(), {}, [], [], ["paused"]
+    wm._bg, wm._status, wm.refresh_learning = Background(), lambda *a: None, lambda d: None
+    viewer = SimpleNamespace(set_unlocked=lambda pages, busy=False: shown.append((pages, busy)), index_mode="interactive")
+    wm.main_window = SimpleNamespace(viewer_for=lambda d: viewer, focus_document=lambda d: False)
+
+    def index_pages(d, page):
+        asked.append(page)
+        if len(asked) == 2:
+            states.append("succeeded")                       # the service resumed it
+        return page
+
+    def wait_for(job, emit, cancel):
+        while states[-1] == "paused":
+            emit(SimpleNamespace(state="paused"))
+            time.sleep(0.01)
+        return SimpleNamespace(doc_id="d", pages=4, indexed_pages=2)
+
+    wm.client, wm._wait_for = SimpleNamespace(index_pages=index_pages), wait_for
+    wm.finish_page("d", 1)
+    assert shown == [(1, True)]
+    assert pump(lambda: shown[-1] == (1, False))             # paused: the button can be pressed again
+    wm.finish_page("d", 1)
+    assert pump(lambda: wm.pages_of("d") == (2, 4)) and asked == [2, 2]
+    assert shown == [(1, True), (1, False), (2, False)] and not wm._indexing and not wm._index_paused
 
 
 def test_selecting_down_a_column_does_not_pick_up_the_other_one(qapp, tmp_path):

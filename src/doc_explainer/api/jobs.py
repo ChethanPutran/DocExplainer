@@ -2,7 +2,9 @@
 
 Registration can take many minutes (one model call per section, rate-limited), so it runs on a worker
 and clients poll. Jobs are persisted: after a restart a client polling an old job gets a definite
-answer instead of a 404 (anything that was queued or running is reported as failed/interrupted).
+answer instead of a 404. Anything that was queued or running is then paused, with its upload and its document
+id, so that resuming it goes on from the steps already done. It does not start again by itself: what stopped
+the server may have been this very job (out of memory).
 """
 from __future__ import annotations
 
@@ -10,7 +12,6 @@ import copy
 import json
 import logging
 import os
-import shutil
 import tempfile
 import threading
 import uuid
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 QUEUED, RUNNING, PAUSED, SUCCEEDED, FAILED, CANCELLED = "queued", "running", "paused", "succeeded", "failed", "cancelled"
 ACTIVE = (QUEUED, RUNNING, PAUSED)     # a paused job still holds its place (and its files)
+INTERRUPTED = "the service was stopped; resume to go on"
 
 
 def now() -> str:
@@ -44,16 +46,12 @@ class JobStore:
         self._recover()
 
     def _recover(self) -> None:
-        """Jobs that were queued/running when the server stopped can never finish. Paused ones can: resume re-runs them."""
+        """Jobs that were queued/running when the server stopped wait to be resumed, like the ones the reader paused."""
         changed = False
         for job in self._jobs.values():
             if job["state"] in (QUEUED, RUNNING):
-                job.update(state=FAILED, finished_at=now(), error={
-                    "code": "processing_failed",
-                    "message": "The server restarted before this document finished processing. "
-                               "Upload it again."})
-                if job.get("upload_dir"):
-                    shutil.rmtree(job["upload_dir"], ignore_errors=True)
+                asked = job.get("asked")               # the reader wanted it to stop, and it had not come to that yet
+                job.update(state=PAUSED, started_at=None, stage="paused" if asked else INTERRUPTED, interrupted=not asked)
                 changed = True
         if changed:
             self._save()
