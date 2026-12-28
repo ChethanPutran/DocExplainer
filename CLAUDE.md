@@ -14,7 +14,7 @@ ui/   (doc_explainer_ui)   PySide6 desktop app   ──►  sdk/ (doc_explainer_
 ```
 
 The UI talks to the backend ONLY through the SDK; the backend runs on its own as a service
-(`doc-explainer --with-server` starts it if none answers, see `gui/utils/local_server.py`). Details: `docs/ARCHITECTURE.md`.
+(`doc-explainer --with-server` starts it if none answers, see `gui/utils/local_server.py`; that one also stops by itself when the app is gone, `api/parent.py`). Details: `docs/ARCHITECTURE.md`.
 
 ---
 

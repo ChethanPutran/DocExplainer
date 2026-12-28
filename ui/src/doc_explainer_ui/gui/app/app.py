@@ -43,6 +43,9 @@ def app_icon() -> QIcon:
     return icon
 
 
+HELLO_MS = 60_000        # a service that lost the app that started it waits three of these for another one
+
+
 class DocExplainerApp:
     """Main application class"""
     app: QApplication = None
@@ -273,6 +276,10 @@ class DocExplainerApp:
             
             # The documents of last time, once the window is on screen
             QTimer.singleShot(100, lambda: self._after_launch(document_path))
+
+            hello = QTimer(self.app)
+            hello.timeout.connect(self._say_hello)
+            hello.start(HELLO_MS)
             
             # Check for updates
             if self.ui_config.startup.check_updates:
@@ -299,6 +306,10 @@ class DocExplainerApp:
     def _after_launch(self, document_path: Optional[str]) -> None:
         self.window_manager.open_at_start(document_path)        # may ask something first: the tour waits for the answer
         self.window_manager.main_window.tour_at_first_start()
+
+    def _say_hello(self) -> None:
+        """The service may have been started by another app, since gone. It stays as long as somebody asks it something."""
+        self.window_manager._bg.run(lambda emit, cancel: self.client.health())      # (no answer: whatever is asked next says so)
 
     def cleanup(self):
         """Cleanup application resources"""

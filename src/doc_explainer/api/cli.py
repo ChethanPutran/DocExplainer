@@ -35,6 +35,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--backendconfig", help="backend config file")
     p.add_argument("--no-rest", action="store_true", help="do not serve the REST API")
     p.add_argument("--no-rpc", action="store_true", help="do not serve the JSON-RPC API")
+    p.add_argument("--stop-with-parent", action="store_true",
+                   help="for programs that start this one: stop when their end of standard input closes, no document "
+                        "is being processed and nobody has asked anything for a few minutes")
     p.add_argument("--init-config", action="store_true",
                    help="create the default config files in ~/.doc_explainer/config and exit")
     p.add_argument("--log-level", default="info", choices=["debug", "info", "warning", "error"])
@@ -72,9 +75,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     import uvicorn
+    from . import parent
     from .app import create_app
+    app = create_app(settings=s)
+    if args.stop_with_parent:
+        parent.stop_with_parent(app)
     # access_log=False: the server writes its own, fuller request log to http_logs.log (api/http_log.py)
-    uvicorn.run(create_app(settings=s), host=s.host, port=s.port, log_level=args.log_level, access_log=False)
+    uvicorn.run(app, host=s.host, port=s.port, log_level=args.log_level, access_log=False)
     return 0
 
 
