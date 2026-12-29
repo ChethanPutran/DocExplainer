@@ -1,0 +1,94 @@
+# D26: A program the reader can run without Python
+
+Purpose: one download that starts the app and its service, with no Python, no `pip` and no build tools, and a download of
+100 to 200 MB.
+
+Status: proposed 2026-12-29, not built. The web view is downloaded later (section 5). Planned for 0.1.0.dev2; 0.1.0.dev1 ships wheels only.
+
+## 1. What the reader does
+1. Downloads one file from the releases page: `DocExplainer-<version>-x86_64.AppImage` (Linux) first; Windows and macOS later (section 6).
+2. Starts it. The app starts its own service the way `--with-server` does today, and stops it when it is gone (`api/parent.py`).
+3. Gives a model key once: Settings > Model asks for it when none is set, and it is written to `~/.doc_explainer/.env` (keys still never go to the
+   service's clients, and never into `llm_config.yaml`).
+4. Models are downloaded the first time they are needed, unless the reader chose the online model for that job ([D27](d27-local-or-online.md)), with a progress line and a clear error when there is no network: the embedding model
+   when the first document is processed, Whisper when the microphone is first pressed, a Piper voice when reading aloud is first turned on.
+
+Data, settings and logs stay where they are (`~/.doc_explainer/`), so a source install and the binary share them.
+
+## 2. Where the size is today
+Measured in the development `.venv` (7.1 GB):
+
+| Part | Size | Used for |
+|---|---|---|
+| torch + `nvidia` (CUDA build) | ~3.8 GB | the embedder (`core/indexing/embedder.py`) and Whisper (`widgets/voice/speech_model.py`); nothing else |
+| PySide6 | 650 MB, of which WebEngine ~250 MB | the app; WebEngine only for the live view of web pages (D05) |
+| spacy, pandas, sklearn | ~210 MB | nothing of ours: brought in by other packages |
+| scipy | 94 MB | one filter in `widgets/voice/audio_devices.py` |
+| cv2 | 72 MB | OCR (`rapidocr-onnxruntime`) |
+| onnxruntime | 61 MB | OCR, Chroma, Piper (already needed) |
+| transformers | 59 MB | sentence-transformers |
+
+Packing tools cannot fix this: UPX breaks Qt libraries and saves little next to the compression an AppImage already has. The size has to come
+from not shipping torch.
+
+## 3. Changes to the app (each with tests, before any packaging)
+1. **Embeddings without torch.** The same model, `all-MiniLM-L6-v2`, run by onnxruntime: tokenizer from `tokenizers`, mean pooling and
+   normalising as sentence-transformers does. `SentenceTransformerEmbedder` gets a sibling `OnnxEmbedder` behind the same port; the setting
+   `embeddings.engine: onnx | torch` (default `onnx`) chooses, so a source install can keep the GPU path.
+   - Stored vectors: checked 2026-12-29 with the ONNX export of the same model (the copy Chroma caches) against sentence-transformers on the CPU,
+     on seven texts from one word to one cut at 256 tokens: cosine 1.000000 for every one. Existing indexes stay; nothing is re-embedded.
+   - Tests: `HashingEmbedder` stays the test embedder; a unit test checks pooling and normalising on a tiny fake model.
+2. **Whisper without torch.** `faster-whisper` (ctranslate2, ~40 MB), same model sizes (`voice.whisper_model`). Only `_default_loader` and the
+   one `transcribe` call in `voice_input.py` change; `WhisperModelCache` stays. GPU: ctranslate2 uses CUDA when its libraries are there,
+   otherwise the CPU. Needs a live check with the microphone (never done for the current Whisper either, see CLAUDE.md).
+3. **scipy out.** The rumble filter rewritten with numpy; a test compares it with the current output on a recorded-free synthetic signal.
+4. **One program, two roles.** `local_server.py` starts the `doc-explainer-server` script next to Python. In a frozen app it starts the same
+   executable with `--serve`. Test: the command is built correctly when `sys.frozen` is set.
+5. **WebEngine downloaded later** (owner's decision, section 5). `web_viewer.py` is used only when `PySide6.QtWebEngineWidgets` imports;
+   otherwise web pages open as their saved copy, as they do offline today, with a bar "Show the live page: download the web view (about 90 MB)".
+   - The pack is built in the same run as the binary, for the same Qt version, and attached to the same release. Its SHA-256 is written into
+     the binary at build time; a download that does not match is deleted and reported.
+   - It is unpacked into `~/.doc_explainer/addons/webengine/<qt version>/` (the AppImage cannot be written to). At start, before
+     `QApplication`, the app loads the pack's libraries in dependency order, sets `QTWEBENGINEPROCESS_PATH` and the resources and locales
+     folders, then imports `QtWebEngineWidgets`. Qt accepts WebEngine only before the application exists, so the live view starts after a restart:
+     the bar says so and offers "Restart now" (tabs come back, `startup.open_last_docs`).
+   - Only the button downloads anything, and only from the release on GitHub; nothing about the reader is sent. A pack of another Qt version is ignored.
+   - Tests: with the import blocked, a web page opens in the text viewer and shows the bar; a pack with a wrong checksum is refused; the start-up
+     loader is given a fake pack folder and sets the variables. Loading a real pack is tried by hand on the AppImage.
+6. **First-use downloads** (section 1, step 4) with a message that says what is downloaded and how large it is.
+
+After these, torch, transformers and sentence-transformers move to an optional extra (`pip install doc-explainer[torch]`).
+
+## 4. Packaging
+- PyInstaller, one folder (`--onedir`; one-file unpacks 400 MB on every start), excluding spacy, pandas, sklearn, torch, tests and the
+  Qt modules the app does not import. Then AppImage (`appimagetool`), which compresses with squashfs.
+- `scripts/build_binary.py` does all of it from a clean virtual environment, so the result does not depend on the developer's `.venv`.
+- Smoke test after building, without a model key: start, open a PDF from `tests/`, close; the service must stop with it.
+
+Estimated (to be measured in step 1 of section 7):
+
+| Build | On disk | Download |
+|---|---|---|
+| without WebEngine | 350 to 400 MB | 130 to 160 MB |
+| web view pack (separate download) | ~250 MB | ~90 MB |
+
+## 5. The live view of web pages
+Decided by the owner 2026-12-29: keep it, but download it later. The binary is about 150 MB; the web view pack about 90 MB more, downloaded
+only when the reader asks for it (section 3, item 5). Source installs keep WebEngine as they have it now.
+
+Risk: loading Qt libraries that are not next to the program is the least certain part of this plan. Step 1 of section 7 tries it first; if it
+cannot be made reliable, the fallback is a second AppImage with WebEngine inside (about 230 MB), and the reader chooses one to download.
+
+## 6. Other systems
+Windows and macOS need their own runners: a GitHub Actions workflow on a version tag builds there and attaches the files to the release.
+macOS needs signing to open without warnings (Apple developer account: owner's decision). Not part of 0.1.0.dev2.
+
+## 7. Order of work
+1. Measure: build today's app with PyInstaller and CPU torch, to know where the bytes are, and confirm the estimates above. Try loading
+   WebEngine from a folder outside the bundle (section 5, risk).
+2. Section 3, items 1 to 6, one branch each, with tests.
+3. `scripts/build_binary.py` and the AppImage; measure again and write the numbers in section 4.
+4. Try the AppImage on a clean Linux machine or container (no Python packages installed), then release 0.1.0.dev2 with it attached.
+
+## 8. Not in scope
+Auto-update, an installer with a start-menu entry for Windows, bundled models, a GPU build.

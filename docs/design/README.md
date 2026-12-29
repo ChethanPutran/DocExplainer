@@ -30,6 +30,9 @@ What is planned and why. Change a document in the same branch as the code it des
 | D23 | [Quick pass](d23-quick-pass.md) | One page to decide whether a paper deserves more time |
 | D24 | [Tour of the app](d24-tour.md) | First start: what the tour shows, when it appears, how to see it again |
 | D25 | [A new look](d25-new-look.md) | Themes, places in one window, the ribbon that shows how far the reader has read |
+| D26 | [A program to run without Python](d26-binary.md) | One download of 100 to 200 MB: embeddings and Whisper without torch, packaging, first-use downloads |
+| D27 | [Local or online models](d27-local-or-online.md) | For embeddings, speech to text, reading aloud and OCR: on this computer or by the reader's provider, what is sent, what a switch does |
+| D28 | [Voices](d28-voices.md) | Kokoro beside Piper, choosing a voice by language, accent and male or female, hearing it first; Moonshine beside Whisper for the microphone |
 | - | [Issues](ISSUES.md) | Bugs, gaps and debt (`ISS-NNNN`) |
 
 Planned work that is not a defect is in [`TODO.md`](../../TODO.md).

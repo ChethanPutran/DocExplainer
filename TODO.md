@@ -167,6 +167,35 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [x] **L8** The layouts inside the places and larger windows as drawn: Library, Jobs, Research, Review, News, Compare, Literature review, Quick pass, Place. Done when: compared with the drawings, screen by screen.
 - [ ] **L9** Tried by hand in the running app. Done when: each place, each theme and the ribbon were used with a real document.
 
+## A program to run without Python ([D26](docs/design/d26-binary.md), for 0.1.0.dev2)
+- [x] **X0** Owner: the live view of web pages is kept, downloaded later as a pack (decided 2026-12-29, D26 section 5).
+- [ ] **X1** Measure a PyInstaller build of today's app with CPU torch, and try loading WebEngine from outside the bundle. Done when: the
+  sizes and the result are in D26 sections 4 and 5.
+- [ ] **X2** Embeddings on onnxruntime (`embeddings.engine`). Done when: torch is not imported with `onnx`, and old indexes are kept or re-embedded.
+- [ ] **X3** Whisper on faster-whisper. Done when: tests pass and the microphone was tried live.
+- [ ] **X4** The rumble filter without scipy. Done when: a test compares it with the old one.
+- [ ] **X5** The frozen app starts itself as the service (`--serve`). Done when: tested with `sys.frozen`.
+- [ ] **X6** The web view as a pack downloaded on request, checked, loaded at the next start. Done when: tested with the import blocked and a
+  wrong checksum, and tried by hand on the AppImage.
+- [ ] **X7** Models downloaded on first use, with their size shown. Done when: no network gives a clear message.
+- [ ] **X8** `scripts/build_binary.py` and the AppImage. Done when: it runs on a clean machine and the download is under 200 MB.
+
+## Local or online models ([D27](docs/design/d27-local-or-online.md))
+- [x] **Y1** Find which providers offer embeddings, transcription and speech (checked 2026-12-29, D27 section 1). Done when: in the
+  `providers:` table.
+- [ ] **Y2** Embeddings: the index records its embedder, `OnlineEmbedder`, re-embedding after a switch as a job. Done when: tested with a fake endpoint.
+- [ ] **Y3** OCR by the vision model. Done when: tested with the scripted model, and the page count is shown before processing.
+- [ ] **Y4** Speech to text online (`POST /v1/speech/transcribe`). Done when: tested, and tried live with the microphone.
+- [ ] **Y5** Reading aloud online (`POST /v1/speech/say`). Done when: tested, and tried live; the words still follow the voice.
+- [ ] **Y6** Settings page "Models on this computer", with the dialogs. Done when: tried in the app; a cancelled dialog changes nothing.
+
+## Voices ([D28](docs/design/d28-voices.md))
+- [ ] **Z1** Try Kokoro live: sound, speed on the CPU, size of its phonemizer. Done when: the results are in D28.
+- [ ] **Z2** `voices.yaml` and the voice picker (language, accent, male or female, Play). Done when: tested and tried in the app.
+- [ ] **Z3** `KokoroEngine` and an engine-neutral `voice_for`; old Piper settings keep working. Done when: tested and heard live.
+- [ ] **Z4** Owner: the default engines (reading aloud, microphone), after trying them.
+- [ ] **Z5** Moonshine v2 as a microphone engine beside Whisper (D28 section 7). Done when: tested with fakes and tried live with the microphone.
+
 ## Later: learn the explanation level from feedback
 Asked for by the owner; to be done after the research journey. Write a design first.
 - [ ] **L1** Record each verdict with what the answer was like: level, length, topic, kind of question, also when no concept is involved.
