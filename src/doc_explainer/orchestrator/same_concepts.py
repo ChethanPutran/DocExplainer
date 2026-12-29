@@ -45,6 +45,11 @@ class SameConcepts:
         self._vectors: "OrderedDict[str, List[float]]" = OrderedDict()
         self._lock = threading.RLock()
 
+    def forget_vectors(self) -> None:
+        """Another embedder is in use: its vectors cannot be compared with these."""
+        with self._lock:
+            self._vectors.clear()
+
     def elsewhere(self, user_id: str, doc_id: str, concept_id: str) -> List[Tuple[str, str, float]]:
         """Only documents in which this reader showed something: concepts of somebody else's documents never show through."""
         mine = self._of(doc_id).concepts.get(concept_id)

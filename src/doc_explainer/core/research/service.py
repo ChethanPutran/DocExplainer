@@ -433,6 +433,10 @@ class ResearchService:
     def _in_order(desk: _Desk, ids: Sequence[str]) -> List[str]:
         return graph.reading_order(ids, desk.needs, desk.order_key)
 
+    def forget_vectors(self) -> None:
+        """Another embedder is in use: its vectors cannot be compared with these."""
+        self._vectors = {}
+
     def _embed(self, texts: Mapping[str, str]) -> Dict[str, List[float]]:
         known = self._vectors
         new = [t for t in dict.fromkeys(texts.values()) if t not in known]

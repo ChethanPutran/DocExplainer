@@ -194,7 +194,10 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 ## Local or online models ([D27](docs/design/d27-local-or-online.md))
 - [x] **Y1** Find which providers offer embeddings, transcription and speech (checked 2026-12-29, D27 section 1). Done when: in the
   `providers:` table.
-- [ ] **Y2** Embeddings: the index records its embedder, `OnlineEmbedder`, re-embedding after a switch as a job. Done when: tested with a fake endpoint.
+- [x] **Y2** Embeddings: the index records its embedder, `OnlineEmbedder`, re-embedding after a switch as a job. Done when: tested with a fake endpoint.
+  Built 2026-12-29: `orchestrator/embedders.py`, `api/embeddings.py`, `GET|PUT /v1/embeddings`, Settings > Learning "Searching documents". Embedding again runs
+  on its own thread, not as a pausable job (a document asked meanwhile is done first). Tried live 2026-12-29 (owner's permission): two sentences, 1536
+  numbers each, 2.6 s, 15 tokens; AIRouter reported no cost, so the listed price was used. Switching in the running app: not tried.
 - [ ] **Y3** OCR by the vision model. Done when: tested with the scripted model, and the page count is shown before processing.
 - [ ] **Y4** Speech to text online (`POST /v1/speech/transcribe`). Done when: tested, and tried live with the microphone.
   Built 2026-12-29 (`api/speech.py`, `widgets/voice/online_speech.py`, Settings > Voice "Speech to text"); tested with a fake provider. NOT tried live: that

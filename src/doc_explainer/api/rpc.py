@@ -17,7 +17,7 @@ from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
 from .rest import authorize, current_user, get_service
-from .schemas import SayBody, TranscribeBody, decode_b64
+from .schemas import EmbeddingsBody, SayBody, TranscribeBody, decode_b64
 from .schemas import (BalanceBody, IndexParams, LlmBody, LlmModelsParams, UsageParams,
     Ack, ChatParams, NoteEditParams, NoteIdParams, NoteParams, SessionCreateParams, SessionExportParams, SessionIdParams, SessionRenameParams, TimeZoneParams,
     AnswerParams, AskParams, ConceptParams, ContextParams, DiagnosticParams, DocIdParams, ExplainParams, FeedbackParams,
@@ -61,6 +61,8 @@ METHODS: Dict[str, RpcMethod] = {
     "usage.set_balance":    RpcMethod(BalanceBody, lambda s, u, p: (s.usage.set_balance(p.amount), Ack())[1]),
     "usage.get":            RpcMethod(UsageParams, lambda s, u, p: s.usage.report(u, p.days, p.time_zone)),
     "llm.models":           RpcMethod(LlmModelsParams, lambda s, u, p: {"models": s.llm.models(p.provider)}),
+    "embeddings.get":       RpcMethod(NoParams, lambda s, u, p: s.embeddings.describe()),
+    "embeddings.set":       RpcMethod(EmbeddingsBody, lambda s, u, p: s.embeddings.choose(p.where, p.provider, p.model)),
     "speech.get":           RpcMethod(NoParams, lambda s, u, p: s.speech.describe()),
     "speech.transcribe":    RpcMethod(TranscribeBody, lambda s, u, p: {"text": s.speech.transcribe(u, decode_b64(p.audio_b64, "audio_b64"),
                                                                                               p.language)}),

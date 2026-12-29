@@ -44,6 +44,7 @@ from .errors import ServiceError
 from .jobs import CANCELLED, FAILED, INTERRUPTED, PAUSED, QUEUED, RUNNING, SUCCEEDED, JobStore, now
 from .learning import LearningApi
 from .llm_settings import LlmSettings
+from .embeddings import EmbeddingsApi
 from .speech import OnlineSpeech
 from .lab import LabApi
 from .library import LibraryApi
@@ -118,6 +119,11 @@ class _Registry:
             json.dump(self._docs, f, indent=2)
         os.replace(tmp, self._path)
 
+    def ids(self) -> List[str]:
+        """Every document of every reader (server-wide work: embedding again after a switch)."""
+        with self._lock:
+            return list(self._docs)
+
     def add(self, doc_id: str, record: dict) -> None:
         with self._lock:
             self._docs[doc_id] = record
@@ -170,6 +176,7 @@ class DocumentApiService:
         self.llm = LlmSettings(system, settings.llm_config_path)
         self.usage = UsageApi(system, self._registry.list, self.llm)
         self.speech = OnlineSpeech(system, self.llm)
+        self.embeddings = EmbeddingsApi(system, self.llm, settings.backend_config_path, self._registry.ids)
 
     def close(self) -> None:
         """Stop accepting work. A running job ends at its next step and is kept as paused: its pages do not count as processed."""

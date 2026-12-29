@@ -6,7 +6,10 @@ to ``ordinal <= position``: what the reader has already read.
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import re
+import threading
 from pathlib import Path
 from typing import List, Optional, Sequence
 
@@ -27,6 +30,36 @@ class ChromaVectorIndex:
     def __init__(self, path: Path):
         Path(path).mkdir(parents=True, exist_ok=True)
         self._client = chromadb.PersistentClient(path=str(path), settings=Settings(anonymized_telemetry=False))
+        self._marks_file, self._lock = Path(path) / "embedders.json", threading.Lock()
+        self._marks = json.loads(self._marks_file.read_text(encoding="utf-8")) if self._marks_file.exists() else {}
+
+    # ------------------------------------------------------------------ which embedder made a document's vectors (D27 section 3)
+    def embedder_of(self, doc_id: str) -> str:
+        """"" = not noted: vectors from before this was kept, made by the one local model there was."""
+        return self._marks.get(doc_id, "")
+
+    def mark(self, doc_id: str, embedder: str) -> None:
+        with self._lock:
+            if self._marks.get(doc_id) == embedder:
+                return
+            self._marks[doc_id] = embedder
+            self._write()
+
+    def _write(self) -> None:
+        part = self._marks_file.with_suffix(".part")
+        part.write_text(json.dumps(self._marks, indent=1), encoding="utf-8")
+        os.replace(part, self._marks_file)
+
+    def chunks(self, doc_id: str) -> List[Chunk]:
+        """Every chunk of a document, without its vector: what is embedded again after a switch."""
+        col = self._collection(doc_id, create=False)
+        if col is None:
+            return []
+        got = col.get(include=["documents", "metadatas"])
+        out = [Chunk(id=cid, text=text, node_id=meta["node_id"], kind=meta["kind"], ordinal=meta["ordinal"], page=meta["page"],
+                     section_id=meta.get("section_id", ""), section_path=meta.get("section_path", ""))
+               for cid, text, meta in zip(got["ids"], got["documents"], got["metadatas"])]
+        return sorted(out, key=lambda c: (c.ordinal, c.id))
 
     def _collection(self, doc_id: str, create: bool = True):
         name = _collection_name(doc_id)
@@ -71,3 +104,6 @@ class ChromaVectorIndex:
             self._client.delete_collection(_collection_name(doc_id))
         except Exception:
             pass
+        with self._lock:
+            if self._marks.pop(doc_id, None) is not None:
+                self._write()

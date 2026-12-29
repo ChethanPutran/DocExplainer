@@ -42,7 +42,7 @@ def env(tmp_path):
 def pages_in_index(client, doc_id):
     from test_api import _services
     system = _services[-1]._sys
-    col = system.vectors._collection(doc_id, create=False)
+    col = system.vectors.index._collection(doc_id, create=False)
     return sorted({m["page"] for m in col.get()["metadatas"]})
 
 

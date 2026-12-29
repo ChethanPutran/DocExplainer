@@ -153,3 +153,33 @@ def test_the_settings_window_saves_where_speech_runs(qapp, monkeypatch, pump):
     assert pump(lambda: window.tts_where.where() == "online", timeout=5)
     window._save()
     assert (config.voice.input_where, config.voice.output_where) == ("local", "online")
+
+
+# ---------------------------------------------------------------------- searching (embeddings, Y2)
+EMB = SimpleNamespace(where="local", name="all-MiniLM-L6-v2", provider="airouter", model="openai/text-embedding-3-small", documents=3,
+                      stale=0, characters=400000, price_per_million_tokens=0.02, estimate=0.002, redo={})
+
+
+def test_searching_online_asks_with_what_is_sent_and_the_estimate_and_switches_the_service(qapp, pump):
+    from doc_explainer_ui.gui.widgets.voice.where_box import WhereBox, embedding_question
+    asked, applied, answer = [], [], [False]
+    box = WhereBox("search", "local", "On this computer", lambda: EMB, title="Searching documents", question=embedding_question,
+                   apply=lambda target: applied.append(target) or "ok", ask=lambda t, text: asked.append(text) or answer[0])
+    choose_online(box, pump)
+    assert pump(lambda: asked, timeout=5)
+    assert "every question" in asked[0] and "3 documents you have (400,000 characters)" in asked[0] and "about 0.0020 $" in asked[0]
+    assert applied == [] and box.where() == "local"                                 # a no: the service was not asked to switch
+    answer[0] = True
+    choose_online(box, pump)
+    assert pump(lambda: box.where() == "online", timeout=5) and applied == ["online"]
+    box.setCurrentIndex(box.findData("local"))                                      # back: asked too (everything is embedded again)
+    box.activated.emit(box.currentIndex())
+    assert pump(lambda: box.where() == "local", timeout=5) and applied == ["online", "local"] and "costs nothing" in asked[-1]
+
+
+def test_the_settings_window_shows_where_the_service_searches(qapp, monkeypatch, pump):
+    from unittest.mock import MagicMock
+    from doc_explainer_ui.gui.windows.settings_window import SettingsWindow
+    window = SettingsWindow(UIConfig(), MagicMock(get_theme_names=lambda: []),
+                            client=MagicMock(embeddings=lambda: SimpleNamespace(**{**vars(EMB), "where": "online"})))
+    assert pump(lambda: window.search_where.where() == "online" and window.search_where.isEnabled(), timeout=5)

@@ -256,6 +256,9 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 - Speech online (D27, Y4/Y5): `voice.input_where|output_where: local|online`. Online, the app sends the clip / each sentence to the service
   (`api/speech.py`: `/v1/speech`, `/transcribe`, `/say`), which asks the chat model's provider (`transcription_model`, `speech_model` in its `providers:` row)
   and meters it (activity `speech`). `widgets/voice/online_speech.py` has the shapes of the Whisper cache and of Piper; no local model is used instead.
+- Embeddings online (D27, Y2): `embeddings.where: local|online` (`online_provider`, `online_model`; provider default `embedding_model`). Every service holds
+  `System.embedder` (`SwitchableEmbedder`) and `System.vectors` (`CurrentVectors`): `vectors/embedders.json` notes each document's embedder, and a document of
+  another one is embedded again before it is searched. Switch: `PUT /v1/embeddings` (Settings > Learning), which embeds every document again on a thread.
 - Voice picker (D28): Settings > Voice lists `defaults/voices.yaml` (engine, language, accent, gender, files with size and SHA-256) and voices put
   into the folder by hand; `gui/utils/voice_catalog.py` downloads one only when Play or "Use this voice" is pressed, and keeps it only if every file
   matches (`widgets/voice/voice_picker.py`, `piper_engine.sample_speaker`).

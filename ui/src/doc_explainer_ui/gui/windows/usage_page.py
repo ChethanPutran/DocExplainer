@@ -17,7 +17,7 @@ from ..widgets.common.bar_chart import BarChart
 PERIODS = (("Last 7 days", 7), ("Last 30 days", 30), ("Last 12 months", 365), ("Everything", 0))
 VIEWS = (("By document", "documents"), ("By activity", "activities"), ("By model", "models"))
 ACTIVITIES = {"chat": "Questions and explanations", "library": "Questions to several documents", "summary": "Conversation summaries", "knowledge": "Knowledge graph", "quiz": "Quizzes", "synthesis": "Comparing and reviewing papers", "news": "News of my field", "placement": "Placing papers",
-              "settings": "Testing a model", "other": "Other"}
+              "speech": "Speech online", "embeddings": "Embedding documents again", "settings": "Testing a model", "other": "Other"}
 MOST_BARS = 31
 
 
