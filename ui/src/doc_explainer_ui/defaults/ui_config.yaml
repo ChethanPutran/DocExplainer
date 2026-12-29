@@ -102,6 +102,17 @@ startup:
   check_updates: true
   tour_seen: false             # set by the app when the tour was finished or skipped; false shows it at the next start
 
+# The app's own log files, in ~/.doc_explainer/logs next to the service's (app.log, http_logs.log); never the same files.
+logging:
+  log_file: ui.log
+  http_log_file: ui_http.log   # every request the app sends to the service (method, path, status, time; no bodies)
+  # size = ui.log, ui.log.1 ... ui.log.<backup_count>, each at most max_file_size_mb.
+  # daily = one file a day (ui.log.2026-12-29), kept keep_days days; a day that passes max_file_size_mb gets .1, .2 ...
+  rotate: size
+  max_file_size_mb: 10
+  backup_count: 5
+  keep_days: 14
+
 # Debug & Privacy settings
 system:
   debug_mode: false

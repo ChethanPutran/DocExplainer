@@ -1,8 +1,13 @@
 import logging
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from doc_explainer.config.backend import BackendConfig
+from doc_explainer.config.log_files import file_handler
+
+
+def rotating_file(path, log_config) -> logging.Handler:
+    """The file handler the logging settings ask for (``logging.rotate``, sizes, days)."""
+    return file_handler(path, log_config.rotate, log_config.max_file_size_mb, log_config.backup_count, log_config.keep_days)
 
 
 def setup_logging(config: BackendConfig) -> None:
@@ -29,12 +34,7 @@ def setup_logging(config: BackendConfig) -> None:
 
         log_file = log_dir / log_config.log_file
 
-        file_handler = RotatingFileHandler(
-            log_file,
-            maxBytes=log_config.max_file_size_mb * 1024 * 1024,
-            backupCount=log_config.backup_count,
-            encoding="utf-8",
-        )
+        file_handler = rotating_file(log_file, log_config)
 
         handlers.append(file_handler)
 

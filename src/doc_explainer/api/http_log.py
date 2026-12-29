@@ -8,21 +8,22 @@ from __future__ import annotations
 
 import logging
 import time
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import Optional
 
 HTTP_LOGGER = "doc_explainer.http"
 logging.getLogger(HTTP_LOGGER).addHandler(logging.NullHandler())          # silent unless setup_http_logging() ran
 
 
-def setup_http_logging(path: Path, max_bytes: int = 5_000_000, backups: int = 3) -> logging.Logger:
-    """Send the HTTP log to ``path`` only: not to the console, not to the application log."""
+def setup_http_logging(path: Path, handler: Optional[logging.Handler] = None) -> logging.Logger:
+    """Send the HTTP log to ``path`` only: not to the console, not to the application log. ``handler``: the rotating file the logging
+    settings ask for (``config.logger.rotating_file``); without one, a plain file (tests)."""
     logger = logging.getLogger(HTTP_LOGGER)
     for h in logger.handlers[:]:
         logger.removeHandler(h)
         h.close()
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    handler = RotatingFileHandler(path, maxBytes=max_bytes, backupCount=backups, encoding="utf-8")
+    handler = handler or logging.FileHandler(path, encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
     logger.addHandler(handler)
     logger.setLevel(logging.INFO)

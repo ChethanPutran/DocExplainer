@@ -47,6 +47,8 @@ class LoggingConfig:
     file_enabled: bool = _D["logging"]["file_enabled"]
     max_file_size_mb: int = _D["logging"]["max_file_size_mb"]
     backup_count: int = _D["logging"]["backup_count"]
+    rotate: str = _D["logging"]["rotate"]
+    keep_days: int = _D["logging"]["keep_days"]
 
 
 @dataclass

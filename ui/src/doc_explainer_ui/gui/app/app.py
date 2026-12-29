@@ -187,7 +187,7 @@ class DocExplainerApp:
         if self.with_server and can_start(url) and not self._service_answers():
             self.server = LocalServer(url, logs / 'server.log', api_key=ov.get('api_key'))
             if self.server_logs:
-                show_logs([logs / 'server.log', logs / 'http_logs.log'])        # already now: the start is worth seeing
+                show_logs([logs / 'server.log', logs / 'app.log', logs / 'http_logs.log'])   # already now: the start is worth seeing
             self.server.start(self._service_answers, waiting=self.app.processEvents)
         elif self.server_logs:
             self.logger.info("The service was already running: its own terminal shows its output, this one only the requests")

@@ -9,6 +9,7 @@ import sys
 import argparse
 import logging
 import shutil
+from typing import Optional
 from pathlib import Path
 
 from doc_explainer_ui.bootstrap import ensure_default_configs
@@ -18,7 +19,7 @@ from doc_explainer_ui.bootstrap import ensure_default_configs
 # Logging configuration
 # ---------------------------------------------------------------------------
 
-def configure_logging(log_file: Path, log_level: str) -> logging.Logger:
+def configure_logging(log_file: Path, log_level: str, file_handler: Optional[logging.Handler] = None) -> logging.Logger:
     """
     Configure application logging.
 
@@ -33,10 +34,7 @@ def configure_logging(log_file: Path, log_level: str) -> logging.Logger:
         "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
     )
 
-    file_handler = logging.FileHandler(
-        log_file,
-        encoding="utf-8"
-    )
+    file_handler = file_handler or logging.FileHandler(log_file, encoding="utf-8")
 
     console_handler = logging.StreamHandler(sys.stdout)
 
@@ -254,7 +252,9 @@ def main() -> int:
     resource_dir.mkdir(parents=True, exist_ok=True)
     cache_dir.mkdir(parents=True, exist_ok=True)
 
-    log_file = log_dir / "app.log"
+    from doc_explainer_ui.config import UIConfig
+    log_settings = UIConfig.load().logging              # only for the log files; the app reads its settings again later
+    log_file = log_dir / log_settings.log_file          # its own file: the service writes app.log, and both rotating one file breaks
 
     # ------------------------------------------------------------------
     # Initial logging
@@ -265,11 +265,12 @@ def main() -> int:
     logger = configure_logging(
         log_file=log_file,
         log_level=args.log_level,
+        file_handler=log_settings.handler(log_file),
     )
 
     from doc_explainer_ui.gui.utils.http_log import setup_http_logging
-    http_log_file = log_dir / "http_logs.log"
-    setup_http_logging(http_log_file)
+    http_log_file = log_dir / log_settings.http_log_file
+    setup_http_logging(http_log_file, log_settings.handler(http_log_file))
 
     logger.info("=" * 70)
     logger.info("Starting Doc Explainer")

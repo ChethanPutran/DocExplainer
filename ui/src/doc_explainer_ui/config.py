@@ -181,6 +181,20 @@ class LabConfig:
 
 
 @dataclass
+class LoggingConfig:
+    log_file: str = _D["logging"]["log_file"]
+    http_log_file: str = _D["logging"]["http_log_file"]
+    rotate: str = _D["logging"]["rotate"]
+    max_file_size_mb: float = _D["logging"]["max_file_size_mb"]
+    backup_count: int = _D["logging"]["backup_count"]
+    keep_days: int = _D["logging"]["keep_days"]
+
+    def handler(self, path):
+        from doc_explainer_ui.gui.utils.log_files import file_handler
+        return file_handler(path, self.rotate, self.max_file_size_mb, self.backup_count, self.keep_days)
+
+
+@dataclass
 class SystemConfig:
     debug_mode: bool = _D["system"]["debug_mode"]
     log_level: str = _D["system"]["log_level"]
@@ -200,7 +214,7 @@ class ServerConfig:
 
 
 _SECTIONS = {"window": WindowConfig, "theme": ThemeConfig, "sidebar": SidebarConfig, "time": TimeConfig, "voice": VoiceConfig,
-             "documents": DocumentConfig, "indexing": IndexingConfig, "reading": ReadingConfig, "explanation": ExplanationConfig, "cache": CacheConfig, "news": NewsConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "lab": LabConfig, "system": SystemConfig,
+             "documents": DocumentConfig, "indexing": IndexingConfig, "reading": ReadingConfig, "explanation": ExplanationConfig, "cache": CacheConfig, "news": NewsConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "lab": LabConfig, "logging": LoggingConfig, "system": SystemConfig,
              "server": ServerConfig}
 
 
@@ -220,6 +234,7 @@ class UIConfig:
     startup: StartupConfig = field(default_factory=StartupConfig)
     knowledge: KnowledgeConfig = field(default_factory=KnowledgeConfig)
     lab: LabConfig = field(default_factory=LabConfig)
+    logging: LoggingConfig = field(default_factory=LoggingConfig)
     system: SystemConfig = field(default_factory=SystemConfig)
     server: ServerConfig = field(default_factory=ServerConfig)
 

@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from doc_explainer.api.http_log import HTTP_LOGGER, setup_http_logging
+from doc_explainer.config.log_files import file_handler
 from doc_explainer.config import BackendConfig
 
 from fakes import Brain
@@ -104,7 +105,7 @@ def test_the_file_name_comes_from_the_config_and_the_file_rotates(tmp_path, monk
     monkeypatch.setenv("DOC_EXPLAINER_LOGGING_HTTP_LOG_FILE", "requests.log")
     assert BackendConfig.load().logging.http_log_file == "requests.log"
     f = tmp_path / "r.log"
-    setup_http_logging(f, max_bytes=300, backups=2)
+    setup_http_logging(f, file_handler(f, "size", 300 / 1024 / 1024, 2, 14))
     c = make_client(tmp_path, Brain())
     for _ in range(25):
         c.get("/v1/health")

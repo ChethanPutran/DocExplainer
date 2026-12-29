@@ -283,8 +283,11 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 ## Where things are stored
 - Server data: `~/.doc_explainer/server/` — `uploads/`, `documents.json`, `jobs.json`, and `system/` with `structure.db`,
   `content/<doc>.json`, `vectors/` (Chroma), `knowledge.db`, `learner.db`, `quiz.db`, `chat.db`, `research.db`, `usage.db`, `lab.db`, `search.db`, `regions.db`, `synthesis.db`, `news.db`. (`server/memory` is a leftover.)
-- Logs: `~/.doc_explainer/logs/` — `app.log`, and `http_logs.log` (server requests: method, path, status, ms, bytes; no bodies, headers
-  or queries). The UI writes its own `http_logs.log` (requests it sends) in the same folder.
+- Logs: `~/.doc_explainer/logs/`. The service: `app.log` and `http_logs.log` (requests: method, path, status, ms, bytes; no bodies, headers
+  or queries). The app: `ui.log` and `ui_http.log` (requests it sends); never the service's files (two processes rotating one file break it).
+  `logging.rotate: size | daily` in both YAMLs (`daily`: `app.log.2026-12-29`, numbered when a day passes `max_file_size_mb`, kept `keep_days`).
+  The handler is `config/log_files.py` and `gui/utils/log_files.py`, word for word (a test compares them: change both). `server.log` is the
+  console of a service the app started: the app sets `DOC_EXPLAINER_LOGGING_CONSOLE_ENABLED=false`, so it holds start-up output and crashes.
 - Config: `~/.doc_explainer/config/`. UI extras: `recent.json`, `cache/`.
 
 ## API surface (REST `/v1`, JSON-RPC `/rpc`; the SDK's `OPERATIONS` table drives both)
