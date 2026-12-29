@@ -1,0 +1,693 @@
+# Voices the reader can choose in Settings > Voice (D28 section 3). Data, not code: the code never reads accent or gender from a name.
+# Each voice is downloaded from its own release page only when the reader presses Play or Choose, and checked against its SHA-256.
+# Piper voices of rhasspy/piper-voices (sizes and SHA-256 read from Hugging Face 2026-12-29); each has its own licence in its MODEL_CARD.
+# Voices put into voice.piper_voices_dir by hand still appear, as "Piper: <name>" without accent or gender.
+voices:
+- id: piper:en_US-amy-medium
+  engine: piper
+  name: en_US-amy-medium
+  label: Amy
+  language: English
+  accent: United States
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/medium/en_US-amy-medium.onnx
+    size: 63221984
+    sha256: cf9ccdec59f05adee47173f6fb4d89e8b0c5f30c178748d2572fe4efd1d2724c
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/amy/medium/en_US-amy-medium.onnx.json
+    size: 6289
+    sha256: 27490c2197e3e7b566b051fc0b1dae21200e72b44c209731419effdbbe0789e5
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/amy/medium/MODEL_CARD
+- id: piper:en_US-kristin-medium
+  engine: piper
+  name: en_US-kristin-medium
+  label: Kristin
+  language: English
+  accent: United States
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/kristin/medium/en_US-kristin-medium.onnx
+    size: 63531379
+    sha256: 5849957f929cbf720c258f8458692d6103fff2f0e3d3b19c8259474bb06a18d4
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/kristin/medium/en_US-kristin-medium.onnx.json
+    size: 4968
+    sha256: 5681426d4aead22195de70531eeeeddb46493cfaffc5764b2ea3db73428b651c
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/kristin/medium/MODEL_CARD
+- id: piper:en_US-kathleen-medium
+  engine: piper
+  name: en_US-kathleen-medium
+  label: Kathleen
+  language: English
+  accent: United States
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/kathleen/medium/en_US-kathleen-medium.onnx
+    size: 63221984
+    sha256: 173115e17ff8efb7aa895a4957fb0bccf7c6d9048d82f8c5821902a68f959cc3
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/kathleen/medium/en_US-kathleen-medium.onnx.json
+    size: 6285
+    sha256: 9cb87b28715abfe6d73a70df52283fe29849950ecce74d2c36556db91d93c124
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/kathleen/medium/MODEL_CARD
+- id: piper:en_US-hfc_female-medium
+  engine: piper
+  name: en_US-hfc_female-medium
+  label: Hfc Female
+  language: English
+  accent: United States
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx
+    size: 63221984
+    sha256: 5b3d6e36a33a1eb0e50b54900c229127e3059400885eb5e8f128ff04b31cd73c
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hfc_female/medium/en_US-hfc_female-medium.onnx.json
+    size: 6385
+    sha256: 8c7ed7408e7a37602ad6aff4785f44ecb69616b0153ec6a23e920713eba51fac
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/hfc_female/medium/MODEL_CARD
+- id: piper:en_US-ljspeech-medium
+  engine: piper
+  name: en_US-ljspeech-medium
+  label: Ljspeech
+  language: English
+  accent: United States
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx
+    size: 63531379
+    sha256: 6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx.json
+    size: 4972
+    sha256: 141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ljspeech/medium/MODEL_CARD
+- id: piper:en_US-lessac-medium
+  engine: piper
+  name: en_US-lessac-medium
+  label: Lessac
+  language: English
+  accent: United States
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx
+    size: 63201294
+    sha256: 5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json
+    size: 4885
+    sha256: efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/lessac/medium/MODEL_CARD
+- id: piper:en_US-ryan-medium
+  engine: piper
+  name: en_US-ryan-medium
+  label: Ryan
+  language: English
+  accent: United States
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/medium/en_US-ryan-medium.onnx
+    size: 63221984
+    sha256: 33b53106e049f68a51f014e4fa10bf5a04e0f7d6668692dc05228cc4554c1d71
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/medium/en_US-ryan-medium.onnx.json
+    size: 6382
+    sha256: d29061675e660113d51f81650e922134d94cab750271f9ce2bcb05121f925a60
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ryan/medium/MODEL_CARD
+- id: piper:en_US-joe-medium
+  engine: piper
+  name: en_US-joe-medium
+  label: Joe
+  language: English
+  accent: United States
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/joe/medium/en_US-joe-medium.onnx
+    size: 63221984
+    sha256: abf4b998e34045cbd00eaf050de2de620f81ded6eb8b85a24b022a1c2b3f08d2
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/joe/medium/en_US-joe-medium.onnx.json
+    size: 6284
+    sha256: 9b91a652090ffa8a49e36569afa9acc8ead2b3a22a950e8e6ca11914f3e85d56
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/joe/medium/MODEL_CARD
+- id: piper:en_US-john-medium
+  engine: piper
+  name: en_US-john-medium
+  label: John
+  language: English
+  accent: United States
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/john/medium/en_US-john-medium.onnx
+    size: 63531379
+    sha256: 789c6c875726e627ddee93d51d8727859abe9c091c3d141591f4b83c2072e988
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/john/medium/en_US-john-medium.onnx.json
+    size: 4965
+    sha256: af60f177b6b550f3d7a302720c0fb89e7f94a82b5dca464775ef63b1c69ba09a
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/john/medium/MODEL_CARD
+- id: piper:en_US-bryce-medium
+  engine: piper
+  name: en_US-bryce-medium
+  label: Bryce
+  language: English
+  accent: United States
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/bryce/medium/en_US-bryce-medium.onnx
+    size: 63531379
+    sha256: dc9caa6c313199ffb5ac698b6e542fa6cba388aeaf2731e25262e33b9810aef1
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/bryce/medium/en_US-bryce-medium.onnx.json
+    size: 4966
+    sha256: 7ceb1bc4af6d4e41b6d1edbb86c67e91e01eaa71f66db4cd0ae92ac704d415be
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/bryce/medium/MODEL_CARD
+- id: piper:en_US-danny-medium
+  engine: piper
+  name: en_US-danny-medium
+  label: Danny
+  language: English
+  accent: United States
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/danny/medium/en_US-danny-medium.onnx
+    size: 63221984
+    sha256: 72aaa441cb86fd7df394a66f91446d12d9c19e7c2f42f5149f13bc7b50a9ef50
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/danny/medium/en_US-danny-medium.onnx.json
+    size: 6390
+    sha256: 7cf2970f3723a00149788c9cb895d7fc411644f4483a8da13958ff29d26dfe25
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/danny/medium/MODEL_CARD
+- id: piper:en_US-hfc_male-medium
+  engine: piper
+  name: en_US-hfc_male-medium
+  label: Hfc Male
+  language: English
+  accent: United States
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hfc_male/medium/en_US-hfc_male-medium.onnx
+    size: 63221984
+    sha256: e5c439ef26fa3a230a307f5dd96521ccfb9de16ea3796016920e6c7a624ef542
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/hfc_male/medium/en_US-hfc_male-medium.onnx.json
+    size: 6383
+    sha256: 1212ae4c83758e9479a63f71b6e408827990f643e0febcc11d408c664c66ffad
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/hfc_male/medium/MODEL_CARD
+- id: piper:en_US-norman-medium
+  engine: piper
+  name: en_US-norman-medium
+  label: Norman
+  language: English
+  accent: United States
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/norman/medium/en_US-norman-medium.onnx
+    size: 63531379
+    sha256: b9739443232a80a59c7d18810dd856899bf16a7964725f5ab81ea49b1351cb71
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/norman/medium/en_US-norman-medium.onnx.json
+    size: 4968
+    sha256: 6c2db7f558a4a8deb9fe822583c1c5105f6c4e834dd0f9de8ad17a888ee9fe1d
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/norman/medium/MODEL_CARD
+- id: piper:en_GB-alba-medium
+  engine: piper
+  name: en_GB-alba-medium
+  label: Alba
+  language: English
+  accent: Great Britain
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alba/medium/en_GB-alba-medium.onnx
+    size: 63221984
+    sha256: 1f9da809b6da1ef4190bb5dd6cce4f4af803274539e9cf9e0693085150bac3d7
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alba/medium/en_GB-alba-medium.onnx.json
+    size: 6295
+    sha256: ed4b1f015a8aae5eb26d4bdeed7b712c660f5698a0dd954aa6df9c8be60b900b
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_GB/alba/medium/MODEL_CARD
+- id: piper:en_GB-cori-medium
+  engine: piper
+  name: en_GB-cori-medium
+  label: Cori
+  language: English
+  accent: Great Britain
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/cori/medium/en_GB-cori-medium.onnx
+    size: 63221984
+    sha256: 2e0a55e140de672aa19b182602b407607bd2e6c35fc6020c0b1516053c02e995
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/cori/medium/en_GB-cori-medium.onnx.json
+    size: 6354
+    sha256: 7204f5ead17759278419129290e51ebb414f09f7ac6cd0e567532592956bbbac
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_GB/cori/medium/MODEL_CARD
+- id: piper:en_GB-jenny_dioco-medium
+  engine: piper
+  name: en_GB-jenny_dioco-medium
+  label: Jenny Dioco
+  language: English
+  accent: Great Britain
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/jenny_dioco/medium/en_GB-jenny_dioco-medium.onnx
+    size: 63221984
+    sha256: 62ba183a504cfcd8816ec1b50ee856ed318ccc9dd22fd0bedd7d839c95dfa20e
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/jenny_dioco/medium/en_GB-jenny_dioco-medium.onnx.json
+    size: 6375
+    sha256: 2d28804145e37cf6b277d17417769a2c84f6e4157273678dfe495240cc6e00e9
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_GB/jenny_dioco/medium/MODEL_CARD
+- id: piper:en_GB-alan-medium
+  engine: piper
+  name: en_GB-alan-medium
+  label: Alan
+  language: English
+  accent: Great Britain
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium/en_GB-alan-medium.onnx
+    size: 63221984
+    sha256: 149984ff0aedb53d9d5a0051f5ce5d0532bca5237d7a8f16ec624d4d98904dd1
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium/en_GB-alan-medium.onnx.json
+    size: 6251
+    sha256: 7031e69a78c5341023de991664157704abc5c2e1e8068cdf0e91c7338fcfe685
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_GB/alan/medium/MODEL_CARD
+- id: piper:en_GB-northern_english_male-medium
+  engine: piper
+  name: en_GB-northern_english_male-medium
+  label: Northern English Male
+  language: English
+  accent: Great Britain
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx
+    size: 63221984
+    sha256: 41199d55776c142c151e018cf77bea80ca5f01b7b834f81cd781df5b751bf2fb
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx.json
+    size: 6267
+    sha256: 0159d481609238e47e31114496d004b86d7b49d1f95a81adfb6e5ff758d99013
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_GB/northern_english_male/medium/MODEL_CARD
+- id: piper:de_DE-kerstin-medium
+  engine: piper
+  name: de_DE-kerstin-medium
+  label: Kerstin
+  language: German
+  accent: Germany
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/kerstin/medium/de_DE-kerstin-medium.onnx
+    size: 63221984
+    sha256: c56d70475fb99248a20e60dafbcd107475e60d7e01deec18ba65201d288d015d
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/kerstin/medium/de_DE-kerstin-medium.onnx.json
+    size: 6390
+    sha256: cf620f4fa16400f7e49d16b08fda3979d50f12d245870c0657e3b2e7ebf05081
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/de/de_DE/kerstin/medium/MODEL_CARD
+- id: piper:de_DE-thorsten-medium
+  engine: piper
+  name: de_DE-thorsten-medium
+  label: Thorsten
+  language: German
+  accent: Germany
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx
+    size: 63221984
+    sha256: fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx.json
+    size: 6455
+    sha256: e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/de/de_DE/thorsten/medium/MODEL_CARD
+- id: piper:es_AR-daniela-high
+  engine: piper
+  name: es_AR-daniela-high
+  label: Daniela
+  language: Spanish
+  accent: Argentina
+  gender: female
+  quality: high
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_AR/daniela/high/es_AR-daniela-high.onnx
+    size: 114199011
+    sha256: 7ceb1fc0dab349418c5b54a639ae9ee595212d7c9ea422220d8419163d5cc985
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_AR/daniela/high/es_AR-daniela-high.onnx.json
+    size: 7248
+    sha256: aedbf69647e1d754c62ecf8e0366ca5f16af3e768e3c6b5329af6eb6bde3852b
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_AR/daniela/high/MODEL_CARD
+- id: piper:es_ES-davefx-medium
+  engine: piper
+  name: es_ES-davefx-medium
+  label: Davefx
+  language: Spanish
+  accent: Spain
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx
+    size: 63221984
+    sha256: d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx.json
+    size: 6175
+    sha256: 7d82d069eccca0f87963bd23c33166fe1ef6d24a6b231543931bfe692397f256
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_ES/davefx/medium/MODEL_CARD
+- id: piper:es_ES-carlfm-medium
+  engine: piper
+  name: es_ES-carlfm-medium
+  label: Carlfm
+  language: Spanish
+  accent: Spain
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/carlfm/medium/es_ES-carlfm-medium.onnx
+    size: 63221984
+    sha256: 3daa45b7a637b68b2e36b4b195febd35ae5abc44388331a0af9bc4c377bb9c66
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_ES/carlfm/medium/es_ES-carlfm-medium.onnx.json
+    size: 6246
+    sha256: 34db96ea78ea8e9fa087e399bb5900a716bfaa43c7ec084fe6bf85368ea7bcbc
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_ES/carlfm/medium/MODEL_CARD
+- id: piper:es_MX-ald-medium
+  engine: piper
+  name: es_MX-ald-medium
+  label: Ald
+  language: Spanish
+  accent: Mexico
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_MX/ald/medium/es_MX-ald-medium.onnx
+    size: 63221984
+    sha256: 6ca4b9bc22b3fa19792c212822186fa0f34cb73c1bdced6be83e4038aa946e10
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/es/es_MX/ald/medium/es_MX-ald-medium.onnx.json
+    size: 6173
+    sha256: 94bd0137c7736b2b13ec5c04943e4a0a121b2793ad4bf20c64d625365839edc9
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/es/es_MX/ald/medium/MODEL_CARD
+- id: piper:fr_FR-siwis-medium
+  engine: piper
+  name: fr_FR-siwis-medium
+  label: Siwis
+  language: French
+  accent: France
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx
+    size: 63221984
+    sha256: b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json
+    size: 6369
+    sha256: 3b3efdbcdcae930c40d8255527170ec5c87bf05e510b67f53d75fd028df40f43
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/siwis/medium/MODEL_CARD
+- id: piper:fr_FR-gilles-medium
+  engine: piper
+  name: fr_FR-gilles-medium
+  label: Gilles
+  language: French
+  accent: France
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/gilles/medium/fr_FR-gilles-medium.onnx
+    size: 63221984
+    sha256: a1708d16f17f16739921c50bec68178483f5e345d2b98109e3e7043843825cd5
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/gilles/medium/fr_FR-gilles-medium.onnx.json
+    size: 6390
+    sha256: e52bc9064a48cea72e32c638b43e761b51160a915dd34be3e63057836e576e8b
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/gilles/medium/MODEL_CARD
+- id: piper:fr_FR-tom-medium
+  engine: piper
+  name: fr_FR-tom-medium
+  label: Tom
+  language: French
+  accent: France
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/tom/medium/fr_FR-tom-medium.onnx
+    size: 63511038
+    sha256: bf65074ccdeeeeaa832e75edb1c0a513c01c9a972bdf085ff8a6e71ea234fd41
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/tom/medium/fr_FR-tom-medium.onnx.json
+    size: 4959
+    sha256: 2f7f885ad5a0aad802e3cc24e4f57239febdcb142b4876de5d238094674361cc
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/tom/medium/MODEL_CARD
+- id: piper:hi_IN-priyamvada-medium
+  engine: piper
+  name: hi_IN-priyamvada-medium
+  label: Priyamvada
+  language: Hindi
+  accent: India
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/hi/hi_IN/priyamvada/medium/hi_IN-priyamvada-medium.onnx
+    size: 63516050
+    sha256: aa63bcf2cd493b55a450f280e23cf77f03afc9af7015e6e5acd43b652f166c88
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/hi/hi_IN/priyamvada/medium/hi_IN-priyamvada-medium.onnx.json
+    size: 4973
+    sha256: 5efc0ccf7529f3528996d46e0fac1f969f681d44a8e55bfa6236ff8841b5d52d
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/hi/hi_IN/priyamvada/medium/MODEL_CARD
+- id: piper:hi_IN-pratham-medium
+  engine: piper
+  name: hi_IN-pratham-medium
+  label: Pratham
+  language: Hindi
+  accent: India
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx
+    size: 63516050
+    sha256: 169964b0871667f6793416d4b35e97357a68ba1ad01df8580c28048989ee7693
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx.json
+    size: 4970
+    sha256: b68edd2cd7950dd436314013b7cd12e9699e5a3f6fe5af5af94294cf6aa7b9fd
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/hi/hi_IN/pratham/medium/MODEL_CARD
+- id: piper:hi_IN-rohan-medium
+  engine: piper
+  name: hi_IN-rohan-medium
+  label: Rohan
+  language: Hindi
+  accent: India
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/hi/hi_IN/rohan/medium/hi_IN-rohan-medium.onnx
+    size: 63221984
+    sha256: e82106e40596a508ee0fabea75cdcd0386cb2a7df87a26e81aef9b08d79eb592
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/hi/hi_IN/rohan/medium/hi_IN-rohan-medium.onnx.json
+    size: 6357
+    sha256: 1432f8a0649ffdd1ef43a78f2289028a5e2a9eecb9e4d3cb0071da26badc90ec
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/hi/hi_IN/rohan/medium/MODEL_CARD
+- id: piper:it_IT-paola-medium
+  engine: piper
+  name: it_IT-paola-medium
+  label: Paola
+  language: Italian
+  accent: Italy
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/it/it_IT/paola/medium/it_IT-paola-medium.onnx
+    size: 63221984
+    sha256: f9b8658aa8c01f8280aa88488f6e7643a639b6225a81514c40440a01f6364a20
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/it/it_IT/paola/medium/it_IT-paola-medium.onnx.json
+    size: 6114
+    sha256: 10e46e8534dd2d4051f1534ba6542f189f854454acea44a6d45ff464a83260fa
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/it/it_IT/paola/medium/MODEL_CARD
+- id: piper:it_IT-serena-medium
+  engine: piper
+  name: it_IT-serena-medium
+  label: Serena
+  language: Italian
+  accent: Italy
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/it/it_IT/serena/medium/it_IT-serena-medium.onnx
+    size: 63516051
+    sha256: fe4e26b2c1236e2a44d2e295cad564d94a0d8b0a9fca1ccdfd70dd4af3116eb5
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/it/it_IT/serena/medium/it_IT-serena-medium.onnx.json
+    size: 5254
+    sha256: 14cb4995874138b2792ae07753b5540942124761af9ae6609f9b520f28837881
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/it/it_IT/serena/medium/MODEL_CARD
+- id: piper:nl_BE-nathalie-medium
+  engine: piper
+  name: nl_BE-nathalie-medium
+  label: Nathalie
+  language: Dutch
+  accent: Belgium
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/nl/nl_BE/nathalie/medium/nl_BE-nathalie-medium.onnx
+    size: 63221984
+    sha256: 2f12aea027806c24a0e9fb00080d2ee4cb0954604cc74e2fcdfe40b5d1015a09
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/nl/nl_BE/nathalie/medium/nl_BE-nathalie-medium.onnx.json
+    size: 6251
+    sha256: eb3acc456a61317d72c34a5ca97a047e60a6e7b8b31a9b9cb9318d5217374034
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/nl/nl_BE/nathalie/medium/MODEL_CARD
+- id: piper:nl_NL-pim-medium
+  engine: piper
+  name: nl_NL-pim-medium
+  label: Pim
+  language: Dutch
+  accent: Netherlands
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/nl/nl_NL/pim/medium/nl_NL-pim-medium.onnx
+    size: 63221984
+    sha256: 1e1ed370c3b60ca734e525bdcd1f05f71b42bfb0a15693f1e89c012d72052d2a
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/nl/nl_NL/pim/medium/nl_NL-pim-medium.onnx.json
+    size: 6288
+    sha256: eaf09475a6b62191e2f3045202d63b9eb77d5f9769cf2de2f12d4d3c046bf3ac
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/nl/nl_NL/pim/medium/MODEL_CARD
+- id: piper:nl_NL-ronnie-medium
+  engine: piper
+  name: nl_NL-ronnie-medium
+  label: Ronnie
+  language: Dutch
+  accent: Netherlands
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/nl/nl_NL/ronnie/medium/nl_NL-ronnie-medium.onnx
+    size: 63221984
+    sha256: c6b69203247c9ff9aaadf59ec51147fffb16bb2c2892eb92d5b75d2f9d096622
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/nl/nl_NL/ronnie/medium/nl_NL-ronnie-medium.onnx.json
+    size: 6291
+    sha256: bc75a8810d25fe8e12f44b70f5964913ab7ffbc253cf342d82ed8f112cc527b8
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/nl/nl_NL/ronnie/medium/MODEL_CARD
+- id: piper:pt_BR-faber-medium
+  engine: piper
+  name: pt_BR-faber-medium
+  label: Faber
+  language: Portuguese
+  accent: Brazil
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx
+    size: 63221984
+    sha256: 75e913eb463db0b6ac7ddf68d3e4c9ac19ace36dc3b710a81039b448352b8ffc
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/faber/medium/pt_BR-faber-medium.onnx.json
+    size: 6257
+    sha256: 6b6801319e5a70aa4d75c63343515f55d1cd671ecd1ac511586bc16216812261
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/pt/pt_BR/faber/medium/MODEL_CARD
+- id: piper:pt_BR-cadu-medium
+  engine: piper
+  name: pt_BR-cadu-medium
+  label: Cadu
+  language: Portuguese
+  accent: Brazil
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/cadu/medium/pt_BR-cadu-medium.onnx
+    size: 63221984
+    sha256: d5a662e3f606d5a49dd29ba9ce90c304ae45dd9543f8b0c773bcb0de282499de
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/cadu/medium/pt_BR-cadu-medium.onnx.json
+    size: 6256
+    sha256: 28c27ae86debf5e304176c5be533bbb3a483e456f42272eeb7dbfede48dae741
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/pt/pt_BR/cadu/medium/MODEL_CARD
+- id: piper:ru_RU-irina-medium
+  engine: piper
+  name: ru_RU-irina-medium
+  label: Irina
+  language: Russian
+  accent: Russia
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx
+    size: 63221984
+    sha256: 4b728cb782e535c3042df35a7f29c08a720e72ceb3ad681d5bc786db4011fadd
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx.json
+    size: 6142
+    sha256: f525573fbc96f2f8c07cb4a1299496bd1aee3b807c81a27f408a6a282310491f
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/ru/ru_RU/irina/medium/MODEL_CARD
+- id: piper:ru_RU-natasha-medium
+  engine: piper
+  name: ru_RU-natasha-medium
+  label: Natasha
+  language: Russian
+  accent: Russia
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/natasha/medium/ru_RU-natasha-medium.onnx
+    size: 63221984
+    sha256: e8b6fda373e043e0e45d806c92eb782aec3b92e7c04633f44eecde6cd9538b7e
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/natasha/medium/ru_RU-natasha-medium.onnx.json
+    size: 6205
+    sha256: f3d579337ceba34873c7ef473c522eb83d00587e09863b7991afdc886846e64c
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/ru/ru_RU/natasha/medium/MODEL_CARD
+- id: piper:ru_RU-denis-medium
+  engine: piper
+  name: ru_RU-denis-medium
+  label: Denis
+  language: Russian
+  accent: Russia
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx
+    size: 63221984
+    sha256: 879bc365cb14d1380e3f5ed6044162ccf54c99f6161871569b7f830aec3ce841
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx.json
+    size: 6196
+    sha256: 5891b94580ae739a8cdc5d17591db6800333f85164d13599aca893883d99b9eb
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/ru/ru_RU/denis/medium/MODEL_CARD
+- id: piper:ru_RU-dmitri-medium
+  engine: piper
+  name: ru_RU-dmitri-medium
+  label: Dmitri
+  language: Russian
+  accent: Russia
+  gender: male
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx
+    size: 63221984
+    sha256: 9ed9941bac7373f2ec1be36627e0e71a349a59ca5522d4363fd50701db05193a
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx.json
+    size: 6197
+    sha256: c3741c9c1558fc38e902fd80d39155c32a7d019d7d17e3a43eac66b7bd3fbe09
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/ru/ru_RU/dmitri/medium/MODEL_CARD
+- id: piper:zh_CN-huayan-medium
+  engine: piper
+  name: zh_CN-huayan-medium
+  label: Huayan
+  language: Chinese
+  accent: China
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/zh/zh_CN/huayan/medium/zh_CN-huayan-medium.onnx
+    size: 63221984
+    sha256: ffa9ef7e80d8fc87e7b867a731c19f8dc1345b074e6ef2c5929661499e9ab1fc
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/zh/zh_CN/huayan/medium/zh_CN-huayan-medium.onnx.json
+    size: 4433
+    sha256: f28b7365a5998cbb83b3e951cf13ef4830b559bf103c28fe4b0477ffab7dc169
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/zh/zh_CN/huayan/medium/MODEL_CARD
+- id: piper:zh_CN-xiao_ya-medium
+  engine: piper
+  name: zh_CN-xiao_ya-medium
+  label: Xiao Ya
+  language: Chinese
+  accent: China
+  gender: female
+  quality: medium
+  files:
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/zh/zh_CN/xiao_ya/medium/zh_CN-xiao_ya-medium.onnx
+    size: 63221984
+    sha256: cb2ce4ca1f5a36a7b23ae48f0651ce2c854c331ef7a804e5c5dc643d0f74f0e2
+  - url: https://huggingface.co/rhasspy/piper-voices/resolve/main/zh/zh_CN/xiao_ya/medium/zh_CN-xiao_ya-medium.onnx.json
+    size: 2927
+    sha256: e1ec027b7065959643c1463705398d413ed4fdaa626d7d8ef1d12ab87e9a0320
+  model_card: https://huggingface.co/rhasspy/piper-voices/blob/main/zh/zh_CN/xiao_ya/medium/MODEL_CARD

@@ -15,7 +15,8 @@ from ..utils.background import Background
 from ..widgets.common.model_table import ModelTable, price
 from ..widgets.voice.audio_devices import microphones
 from ..widgets.common.language_box import LanguageBox
-from ..widgets.voice.piper_engine import installed_voices
+from ..widgets.voice.piper_engine import sample_speaker
+from ..widgets.voice.voice_picker import VoicePicker
 from .usage_page import UsagePage
 from doc_explainer_ui.config import UIConfig
 from ..widgets.common.buttons import plain
@@ -282,16 +283,12 @@ class SettingsWindow(QDialog):
         self.idle_unload.setSuffix(" s  (0 = keep it)")
         self.tts_enabled = QCheckBox("Read answers aloud")
         self.tts_enabled.setChecked(c.voice.output_enabled)
-        self.tts_voice = QComboBox()
-        voices = installed_voices(c.voice.piper_voices_dir)
-        for name in sorted({*voices, c.voice.piper_voice}):
-            self.tts_voice.addItem(f"Piper: {name}" + ("" if name in voices else " (not installed)"), ("piper", name))
-        self.tts_voice.addItem("System voice (eSpeak on Linux)", ("system", c.voice.piper_voice))
-        self.tts_voice.setCurrentIndex(self.tts_voice.count() - 1 if c.voice.output_engine == "system"
-                                       else self.tts_voice.findText(f"Piper: {c.voice.piper_voice}", Qt.MatchFlag.MatchStartsWith))
-        self.tts_voice.setToolTip(f"More Piper voices: put their .onnx and .onnx.json files in {c.voice.piper_voices_dir}")
         self.tts_rate = _spin(50, 400, c.voice.output_rate)
         self.tts_volume = _spin(0.0, 1.0, c.voice.output_volume, QDoubleSpinBox, setSingleStep=0.1)
+        chosen = "system:" if c.voice.output_engine == "system" else f"piper:{c.voice.piper_voice}"
+        self.tts_voice = VoicePicker(c.voice.piper_voices_dir, chosen,
+                                     speak=sample_speaker(c.voice.piper_voices_dir, self.tts_rate.value, self.tts_volume.value))
+        self.tts_voice.setToolTip(f"Voices are kept in {c.voice.piper_voices_dir}; other Piper voices put there by hand appear too")
 
         self.graph_mode = QComboBox()
         for value, text in (("always", "Always build it"), ("ask", "Ask me for each new file"), ("never", "Never build it")):
@@ -385,14 +382,20 @@ class SettingsWindow(QDialog):
         c.voice.output_enabled, c.voice.output_rate = self.tts_enabled.isChecked(), self.tts_rate.value()
         c.voice.output_volume = self.tts_volume.value()
         c.voice.input_device = self.microphone.currentData()
-        engine, name = self.tts_voice.currentData()
-        if engine == "system" or c.voice.output_engine == "system":         # ("auto" in the file stays)
-            c.voice.output_engine = engine
-        c.voice.piper_voice = name
+        voice = self.tts_voice.chosen()
+        if voice.engine == "system" or c.voice.output_engine == "system":   # ("auto" in the file stays)
+            c.voice.output_engine = voice.engine
+        if voice.engine == "piper":
+            c.voice.piper_voice = voice.name
         c.knowledge.build_graph = self.graph_mode.currentData()
         c.indexing.mode, c.indexing.pages_step = self.index_mode.currentData(), self.pages_step.value()
         c.server.url, c.server.protocol = self.server_url.text().strip(), self.protocol.currentText()
         c.server.timeout_s, c.server.user_id = float(self.timeout.value()), self.user_id.text().strip()
+
+    def done(self, result: int) -> None:
+        """However the window closes, a voice still downloading stops and leaves nothing behind."""
+        self.tts_voice.close_down()
+        super().done(result)
 
     def _save(self) -> None:
         self._collect()

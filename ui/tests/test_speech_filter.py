@@ -91,12 +91,15 @@ def test_the_speaking_voice_is_chosen_in_the_settings(qapp, tmp_path, monkeypatc
     config.voice.piper_voices_dir, config.voice.piper_voice = str(tmp_path), "en_A"
     monkeypatch.setattr(UIConfig, "save", lambda self, *a: None)
 
-    def choose(text):
+    def choose(voice_id):
         window = SettingsWindow(config, MagicMock(get_theme_names=lambda: []))
-        window.tts_voice.setCurrentIndex(window.tts_voice.findText(text))
+        picker = window.tts_voice
+        picker.list.setCurrentRow(next(i for i in range(picker.list.count()) if picker.list.item(i).data(ID) == voice_id))
+        picker.use()                                             # on this computer already: nothing to download
         window._save()
         return config.voice.output_engine, config.voice.piper_voice
 
-    assert choose("Piper: en_B") == ("piper", "en_B")
-    assert choose("System voice (eSpeak on Linux)") == ("system", "en_B")
-    assert choose("Piper: en_A") == ("piper", "en_A")
+    from doc_explainer_ui.gui.widgets.voice.voice_picker import ID
+    assert choose("piper:en_B") == ("piper", "en_B")
+    assert choose("system:") == ("system", "en_B")
+    assert choose("piper:en_A") == ("piper", "en_A")

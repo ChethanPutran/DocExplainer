@@ -113,6 +113,32 @@ def _system_engine():
     return pyttsx3.init()
 
 
+def sample_speaker(folder: str, rate: Callable[[], int], volume: Callable[[], float]) -> Callable:
+    """For the voice picker: ``speak(voice, stop)`` says the sample sentence with that voice (a ``voice_catalog.Voice``) at the speed and
+    volume the settings window shows now, and returns when it has been said or ``stop`` was set."""
+    def speak(choice, stop: threading.Event) -> None:
+        from ...utils.voice_catalog import SAMPLE
+        engine = _system_engine() if choice.engine == "system" else PiperEngine(Path(folder).expanduser() / f"{choice.name}.onnx")
+        engine.setProperty("rate", rate())
+        engine.setProperty("volume", volume())
+        done = threading.Event()
+
+        def watch():
+            while not done.wait(0.1):
+                if stop.is_set():
+                    engine.stop()
+                    return
+
+        threading.Thread(target=watch, name="voice-sample-stop", daemon=True).start()
+        try:
+            engine.say(SAMPLE)
+            engine.runAndWait()
+        finally:
+            done.set()
+
+    return speak
+
+
 def engine_factory(voice) -> Callable:
     """``voice`` is the UI's VoiceConfig. It is read each time an engine is made, so a changed setting applies."""
     def make(name: str = ""):

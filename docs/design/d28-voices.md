@@ -3,7 +3,8 @@
 Purpose: let the reader choose how answers are read aloud (the voice engine, and a voice by language, accent and male or female, heard before
 it is chosen), and which model hears the microphone.
 
-Status: proposed 2026-12-29, not built. Kokoro was tried (section 6a): Piper stays the default. Works with D26 (models downloaded on first use) and D27 (online speech).
+Status: proposed 2026-12-29. Built: the picker with Piper voices (Z2: `defaults/voices.yaml` with 43 voices in 11 languages,
+`gui/utils/voice_catalog.py`, `widgets/voice/voice_picker.py`). Lessac is a woman's voice (the table said male before). Kokoro was tried (section 6a): Piper stays the default. Works with D26 (models downloaded on first use) and D27 (online speech).
 
 ## 1. What the reader sees
 Settings > Voice, part "Reading aloud":
@@ -22,7 +23,7 @@ What the picker offers (Kokoro v1.0 and the Piper voices we list; the full list 
 |---|---|---|---|
 | English, American | `af_heart`, `af_bella`, `af_nicole`, `af_sarah`, `af_sky`, `af_nova`, ... | `am_michael`, `am_adam`, `am_eric`, `am_liam`, `am_onyx`, `am_fenrir`, `am_puck`, `am_echo` | Kokoro |
 | English, British | `bf_emma`, `bf_isabella`, `bf_alice`, `bf_lily` | `bm_george`, `bm_fable`, `bm_lewis`, `bm_daniel` | Kokoro |
-| English, American / British | `en_US-amy-medium`, `en_GB-alba-medium` | `en_US-lessac-medium`, `en_US-ryan-medium`, `en_GB-alan-medium` | Piper |
+| English, American / British | `en_US-amy-medium`, `en_US-lessac-medium`, `en_GB-alba-medium` | `en_US-ryan-medium`, `en_GB-alan-medium` | Piper |
 | Spanish, French, Hindi, Italian, Japanese, Portuguese, Chinese | Kokoro voices whose names begin with `e`, `f`, `h`, `i`, `j`, `p`, `z` | | Kokoro |
 | German, Dutch, Russian, others | Piper voices of that language | | Piper |
 
