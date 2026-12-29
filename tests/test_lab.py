@@ -421,6 +421,21 @@ def test_the_adapter_reports_failures_in_words():
     assert e.value.code == "lab_failed" and "used by a pipeline" in str(e.value)
 
 
+def test_an_address_that_answers_with_web_pages_says_to_give_the_apis_address():
+    """ISS-0085: modelwright.url without /api/v1 reached Modelwright's web app, and the reader saw "Expecting value: line 1 column 1"."""
+    page = lambda r: httpx.Response(200, text="<!DOCTYPE html><html></html>", headers={"content-type": "text/html; charset=utf-8"})
+    studio = studio_over(page, url="https://modelwright.example.org/", allow_remote=True)
+    for call in (studio.components, lambda: studio.get_graph("mg_1"), lambda: studio.create_graph({})):
+        with pytest.raises(LabError) as e:
+            call()
+        assert e.value.code == "lab_unavailable" and "a web page" in str(e.value) and "/api/v1" in str(e.value)
+    status = studio.status()
+    assert status["reachable"] is False and "/api/v1" in status["message"]
+    plain = studio_over(lambda r: httpx.Response(200, text="hello", headers={"content-type": "text/plain"}))
+    with pytest.raises(LabError, match="text/plain instead of JSON"):
+        plain.components()
+
+
 def test_quotes_of_a_paper_are_not_sent_to_another_computer_unless_allowed():
     calls = []
     handler = lambda r: (calls.append(r), httpx.Response(200, json={"components": []}))[1]   # noqa: E731

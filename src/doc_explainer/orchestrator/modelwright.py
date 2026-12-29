@@ -71,7 +71,7 @@ class HttpModelStudio:
             raise LabError("lab_unavailable", f"Modelwright does not answer at {self.url} ({type(e).__name__}). Start it, for example "
                                               "with MW_PORT=8100 scripts/start_backend.sh in the Modelwright folder.") from e
         if response.is_success or response.status_code in ok_statuses:
-            return response
+            return self._api_answer(response)
         detail = _detail(response)
         if missing and (response.status_code in (405, 501) or (response.status_code == 404 and detail == _ROUTE_MISSING)):
             raise LabError("lab_unsupported", f"{missing} Update Modelwright.")
@@ -79,6 +79,16 @@ class HttpModelStudio:
             raise LabError("lab_failed", f"Modelwright refused the request ({response.status_code}): {detail}. If it has sign-in turned on, "
                                          "put a token in the variable named by modelwright.token_env.")
         raise LabError("lab_failed", f"Modelwright answered {response.status_code} to {method} {path}: {detail}")
+
+    def _api_answer(self, response: httpx.Response) -> httpx.Response:
+        """Every route of Modelwright's API answers in JSON. Anything else is another program at that address, most often its web pages
+        because the address lacks the API's path: say so, instead of failing later on reading it ("Expecting value ...")."""
+        kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
+        if not response.content or kind.endswith("json"):
+            return response
+        what = "a web page" if "html" in kind else f"{kind or 'something'} instead of JSON"
+        raise LabError("lab_unavailable", f"Modelwright's address {self.url} answered with {what}, not its API. The address must be "
+                                          f"that of the API, which usually ends in /api/v1 (modelwright.url, or DOC_EXPLAINER_MODELWRIGHT_URL).")
 
     # ------------------------------------------------------------------ ModelStudio
     def _auth(self) -> Dict[str, Any]:
