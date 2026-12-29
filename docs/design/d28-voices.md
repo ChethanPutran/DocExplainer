@@ -3,7 +3,7 @@
 Purpose: let the reader choose how answers are read aloud (the voice engine, and a voice by language, accent and male or female, heard before
 it is chosen), and which model hears the microphone.
 
-Status: proposed 2026-12-29, not built. Works with D26 (models downloaded on first use) and D27 (online speech).
+Status: proposed 2026-12-29, not built. Kokoro was tried (section 6a): Piper stays the default. Works with D26 (models downloaded on first use) and D27 (online speech).
 
 ## 1. What the reader sees
 Settings > Voice, part "Reading aloud":
@@ -77,6 +77,23 @@ pressed Play or Choose. Nothing about the reader is sent.
 2. `voices.yaml` and the picker with Play, over today's Piper voices.
 3. `KokoroEngine`, then `voice_for` for both engines.
 4. Decide the default engine with the owner, after hearing both.
+
+## 6a. Kokoro tried (2026-12-29, Z1)
+On the owner's computer (8 cores, AVX-512 VNNI, CPU only), `kokoro-onnx` 0.7.0, voice `af_heart`, after a warm-up:
+
+| Engine | Speed (seconds of sound per second of work) | Wait before a 7 s sentence starts |
+|---|---|---|
+| Piper `en_US-lessac-medium` | 6.6x (3.1x for a one-word answer) | about 0.9 s |
+| Kokoro int8 (92 MB) | 1.0 to 1.1x (0.7x for one word) | about 6.5 s |
+| Kokoro fp32 (326 MB) | 0.9x (0.5x for one word) | about 7.6 s |
+
+Loading takes 2 s. espeak-ng (the phonemizer) is 21 MB. Kokoro sounds clearly more natural, but here it only just keeps pace and the first
+words of an answer come 6 to 7 s late; with the computer busy (processing a document) it falls behind. So:
+- **Piper stays the default.** `output_engine: auto` does not pick Kokoro.
+- Kokoro is offered in the picker, int8 only (fp32 is larger and not faster here). The first time it is chosen, the app times one sentence;
+  below 1.5x it says "This computer makes Kokoro's speech only just in time: answers will start late. Piper is faster." and lets the reader keep it.
+- To start sooner, Kokoro is given pieces of a sentence (at commas, at most about 12 words) instead of whole sentences. `spoken_so_far`
+  already works with any piece.
 
 ## 7. Speech to text: Whisper or Moonshine
 Settings > Voice, part "Microphone", gets an engine next to the model size:

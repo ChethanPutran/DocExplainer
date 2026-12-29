@@ -190,7 +190,8 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [ ] **Y6** Settings page "Models on this computer", with the dialogs. Done when: tried in the app; a cancelled dialog changes nothing.
 
 ## Voices ([D28](docs/design/d28-voices.md))
-- [ ] **Z1** Try Kokoro live: sound, speed on the CPU, size of its phonemizer. Done when: the results are in D28.
+- [x] **Z1** Try Kokoro live: sound, speed on the CPU, size of its phonemizer. Done when: the results are in D28. (2026-12-29, D28 section 6a:
+  about 1x real time here against Piper's 6.6x.)
 - [ ] **Z2** `voices.yaml` and the voice picker (language, accent, male or female, Play). Done when: tested and tried in the app.
 - [ ] **Z3** `KokoroEngine` and an engine-neutral `voice_for`; old Piper settings keep working. Done when: tested and heard live.
 - [ ] **Z4** Owner: the default engines (reading aloud, microphone), after trying them.
