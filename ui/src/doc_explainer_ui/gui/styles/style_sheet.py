@@ -146,6 +146,7 @@ class StyleSheet:
         QFrame#composer QComboBox:focus {{ border-color: {t.accent_primary}; }}
 
         /* What was just deleted, with Undo */
+        QFrame#webPackBar {{ background: {t.background_secondary}; border-bottom: 1px solid {t.border_color}; }}
         QFrame#undoBar {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: {r}px; }}
 
         /* The tour of the app */
