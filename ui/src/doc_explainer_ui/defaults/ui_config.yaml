@@ -30,6 +30,8 @@ voice:
   enabled: true
   input_device: auto           # auto = the Bluetooth headset sound plays through, else the system's; default = always the system's; or an id
   whisper_model: "base"        # speech-to-text model (tiny / base / small / medium)
+  input_engine: whisper        # whisper = any language; moonshine = English only, less work for the computer (D28; needs the [moonshine] extra)
+  moonshine_model: tiny        # tiny / small / medium (Moonshine v2, streaming models), downloaded on first use
   input_where: local           # local = Whisper on this computer; online = the recorded question goes to the chat model's provider (D27)
   model_idle_unload_s: 600     # keep the model in memory; free it after this many idle seconds (0 = never)
   preload_model: false         # true = load it at start-up (uses ~150 MB and some CPU right away)

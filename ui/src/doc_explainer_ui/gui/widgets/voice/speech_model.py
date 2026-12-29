@@ -10,6 +10,7 @@ Framework-free on purpose (no Qt, no microphone): it can be tested on its own.
 from __future__ import annotations
 
 import gc
+import importlib.util
 import logging
 import os
 import sys
@@ -17,7 +18,7 @@ import threading
 import time
 import types
 from contextlib import contextmanager
-from typing import Any, Callable, Iterator, Optional
+from typing import Any, Callable, Iterator, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -112,7 +113,52 @@ def _load(name: str, device: str) -> SpeechModel:
     return model
 
 
+MOONSHINE = "moonshine:"
+MOONSHINE_SIZES = ("tiny", "small", "medium")         # Moonshine v2 streaming models of English (MIT); other languages are not offered:
+                                                      # their models are under a non-commercial licence
+
+
+class MoonshineModel:
+    """Moonshine behind the same call as ``SpeechModel``: ``{text, segments}``. No segments: it says nothing about doubtful parts, and the
+    filter in front (``speech_filter``) has already dropped clips without a voice."""
+
+    def __init__(self, transcriber: Any):
+        self.transcriber = transcriber
+
+    def transcribe(self, audio: Any, **_options: Any) -> dict:
+        if isinstance(audio, (str, os.PathLike)):
+            audio = read_wav(audio)
+        lines = self.transcriber.transcribe_without_streaming(list(map(float, audio)), sample_rate=16000).lines
+        return {"text": " ".join(line.text.strip() for line in lines if line.text.strip()), "segments": []}
+
+
+def moonshine_choice(voice: Any, answer_language: str) -> Tuple[str, str]:
+    """(the model name for the speech-model cache, why Whisper is used instead or ""). Moonshine hears only English: when answers are
+    asked for in another language, Whisper listens, and the reader is told so, never silently (D28 section 7)."""
+    if getattr(voice, "input_engine", "whisper") != "moonshine":
+        return voice.whisper_model, ""
+    if answer_language not in ("document", "English", ""):
+        return voice.whisper_model, f"Moonshine hears only English; Whisper listens while answers are in {answer_language}."
+    if importlib.util.find_spec("moonshine_voice") is None:
+        return voice.whisper_model, "Moonshine is not installed (pip install 'doc-explainer-ui[moonshine]'); Whisper listens."
+    size = voice.moonshine_model if voice.moonshine_model in MOONSHINE_SIZES else MOONSHINE_SIZES[0]
+    return MOONSHINE + size, ""
+
+
+def _load_moonshine(size: str) -> MoonshineModel:
+    from moonshine_voice import ModelArch, Transcriber, get_model_for_language   # downloads once, checks each file (CRC32C)
+
+    arch = {"tiny": ModelArch.TINY_STREAMING, "small": ModelArch.SMALL_STREAMING, "medium": ModelArch.MEDIUM_STREAMING}[size]
+    path, arch = get_model_for_language("en", arch, on_progress=lambda fraction, name: None)
+    return MoonshineModel(Transcriber(path, arch))
+
+
 def _default_loader(name: str) -> Any:
+    if name.startswith(MOONSHINE):
+        started = time.monotonic()
+        model = _load_moonshine(name[len(MOONSHINE):])
+        logger.info("Moonshine '%s' loaded in %.1fs", name, time.monotonic() - started)
+        return model
     device = pick_device()
     started = time.monotonic()
     try:

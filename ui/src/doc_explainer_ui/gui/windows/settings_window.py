@@ -3,6 +3,7 @@ the packaged defaults and ``DOC_EXPLAINER_UI_*`` environment variables) that is 
 model and the knowledge graph belong to the server (``llm_config.yaml`` / ``backend_config.yaml``)."""
 from __future__ import annotations
 
+import importlib.util
 from typing import Optional
 
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
@@ -17,6 +18,7 @@ from ..widgets.common.model_table import ModelTable, price
 from ..widgets.voice.audio_devices import microphones
 from ..widgets.common.language_box import LanguageBox
 from ..widgets.voice.piper_engine import kokoro_speed, sample_speaker
+from ..widgets.voice.speech_model import MOONSHINE_SIZES
 from ..widgets.voice.voice_picker import VoicePicker
 from ..widgets.voice.where_box import WhereBox, embedding_question, ocr_question
 from .usage_page import UsagePage
@@ -282,6 +284,13 @@ class SettingsWindow(QDialog):
         self.whisper = QComboBox()
         self.whisper.addItems(sorted({"tiny", "base", "small", "medium", c.voice.whisper_model}))
         self.whisper.setCurrentText(c.voice.whisper_model)
+        self.stt_engine = QComboBox()                    # Moonshine hears only English; the model names are each engine's own sizes
+        self.stt_engine.addItem("Whisper (any language)", "whisper")
+        if importlib.util.find_spec("moonshine_voice") is not None or c.voice.input_engine == "moonshine":
+            for size in MOONSHINE_SIZES:
+                self.stt_engine.addItem(f"Moonshine {size} (English only, less work; Whisper for other languages)", f"moonshine:{size}")
+        chosen = f"moonshine:{c.voice.moonshine_model}" if c.voice.input_engine == "moonshine" else "whisper"
+        self.stt_engine.setCurrentIndex(max(0, self.stt_engine.findData(chosen)))
         self.preload = QCheckBox("Load the speech model at start-up")
         self.preload.setChecked(c.voice.preload_model)
         self.idle_unload = _spin(0, 86400, int(c.voice.model_idle_unload_s))
@@ -354,7 +363,7 @@ class SettingsWindow(QDialog):
         tabs.addTab(_page(("Theme", self.theme), ("Font size", self.font_size), ("Language of the answers", self.language), ("Time zone", self.time_zone), ("News of my field", self.news), ("", self.sidebar_visible),
                           ("Default zoom", self.default_zoom), ("Recent files", self.max_recent), ("Documents kept in memory", self.live_viewers), ("", self.open_last)), "General")
         tabs.addTab(_page(("", self.voice_enabled), ("Microphone", self.microphone), ("Speech to text", self.stt_where),
-                          ("Speech model", self.whisper), ("", self.preload),
+                          ("Listening engine", self.stt_engine), ("Whisper model", self.whisper), ("", self.preload),
                           ("Unload when idle", self.idle_unload), ("", self.tts_enabled), ("Reading aloud", self.tts_where),
                           ("Speaking voice", self.tts_voice), ("Speech rate", self.tts_rate), ("Volume", self.tts_volume)), "Voice")
         tabs.addTab(_page(("Process PDFs and slides", self.index_mode), ("Pages at a time", self.pages_step),
@@ -416,6 +425,10 @@ class SettingsWindow(QDialog):
         c.voice.output_enabled, c.voice.output_rate = self.tts_enabled.isChecked(), self.tts_rate.value()
         c.voice.output_volume = self.tts_volume.value()
         c.voice.input_device = self.microphone.currentData()
+        engine = self.stt_engine.currentData() or "whisper"
+        c.voice.input_engine = engine.split(":")[0]
+        if engine.startswith("moonshine:"):
+            c.voice.moonshine_model = engine.split(":", 1)[1]
         c.voice.input_where, c.voice.output_where = self.stt_where.where(), self.tts_where.where()
         voice = self.tts_voice.chosen()
         if voice.engine in ("system", "kokoro") or c.voice.output_engine in ("system", "kokoro"):   # ("auto" in the file stays)
