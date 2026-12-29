@@ -131,6 +131,14 @@ def test_a_model_that_is_not_downloaded_yet_is_fetched_once(tmp_path):
     assert [local for _, local in fetch.calls] == [True] + [False] * 5      # the disk first, then all five files, once
 
 
+def test_without_a_network_the_first_download_says_what_to_do(tmp_path):
+    def offline(repo, name, local_only):
+        raise (FileNotFoundError if local_only else ConnectionError)(name)
+    e, *_ = _embedder(tmp_path, fetch=offline)
+    with pytest.raises(EmbeddingModelError, match="could not be downloaded from Hugging Face .ConnectionError.*Connect to the internet once.*Settings > Learning"):
+        e.embed(["a"])
+
+
 def test_asking_for_update_checks_goes_online_directly(tmp_path):
     e, fetch, _, _ = _embedder(tmp_path, check_for_updates=True)
     e.embed(["a"])

@@ -1,0 +1,10 @@
+# Models downloaded the first time they are needed (D26 X7): the size shown before and while they are fetched, in MB.
+# Whisper: the faster-whisper repositories (Systran/faster-whisper-<size>), from the Hugging Face API, 2026-12-30.
+# Moonshine: measured in its cache (tiny), 2026-12-30; sizes not measured are not shown.
+whisper:
+  tiny: 78
+  base: 148
+  small: 486
+  medium: 1531
+moonshine:
+  tiny: 45

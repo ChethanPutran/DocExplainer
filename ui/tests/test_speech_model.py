@@ -278,10 +278,19 @@ def test_the_default_loader_uses_faster_whisper_and_answers_as_whisper_did(fake_
     assert spoken_text(result) == "Hello"                                         # the doubtful part is dropped as before
 
 
-def test_a_gpu_that_fails_on_its_first_run_falls_back_to_the_cpu(fake_whisper):
+def test_a_gpu_that_fails_on_its_first_run_falls_back_to_the_cpu(fake_whisper, monkeypatch):
+    monkeypatch.setattr(sm, "downloaded", lambda name: True)          # the model is here: the GPU is what failed
     fake_whisper.gpu_breaks = True
     model = sm._default_loader("small")
     assert model.device == "cpu" and fake_whisper.made == [("small", "cuda", "int8"), ("small", "cpu", "int8")]
+
+
+def test_a_failed_first_download_is_not_taken_for_a_gpu_problem(fake_whisper, monkeypatch):
+    monkeypatch.setattr(sm, "downloaded", lambda name: False)
+    fake_whisper.gpu_breaks = True
+    with pytest.raises(sm.ModelLoadError, match="could not be downloaded"):
+        sm._default_loader("small")
+    assert fake_whisper.made == [("small", "cuda", "int8")]                 # no second try on the CPU
 
 
 def test_the_device_can_be_forced_and_no_gpu_means_the_cpu(fake_whisper, monkeypatch):
