@@ -26,9 +26,11 @@ _TIMEOUT = 60.0
 
 
 def wav_seconds(data: bytes) -> float:
+    """Counted from the sound that is there: a streamed WAV (as providers send it) has 0xFFFFFFFF in its header instead of a length."""
     try:
         with wave.open(io.BytesIO(data)) as w:
-            return w.getnframes() / float(w.getframerate())
+            frame = w.getsampwidth() * w.getnchannels()
+            return len(w.readframes(w.getnframes())) / float(frame * w.getframerate())
     except (wave.Error, EOFError, ZeroDivisionError) as e:
         raise ServiceError("invalid_params", f"The sound is not a WAV file ({e}).") from e
 

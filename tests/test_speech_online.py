@@ -87,6 +87,16 @@ def test_a_sentence_is_read_aloud_as_a_wav_over_rest_and_rpc(env):
     assert info["price_per_million_characters"] == pytest.approx(15.0)
 
 
+def test_a_streamed_wav_is_measured_by_its_sound_not_its_header():
+    """Providers stream speech: the header's length is 0xFFFFFFFF (seen from AIRouter's openai/tts-1, 2026-12-29)."""
+    from doc_explainer.api.speech import wav_seconds
+    data = bytearray(wav(1.5, 24000))
+    at = data.find(b"data")
+    data[at + 4:at + 8] = b"\xff\xff\xff\xff"
+    data[4:8] = b"\xff\xff\xff\xff"
+    assert wav_seconds(bytes(data)) == pytest.approx(1.5)
+
+
 def test_failures_say_why_and_nothing_is_recorded(env, monkeypatch):
     client, service, provider, file = env
     audio = base64.b64encode(wav(1.0)).decode()
