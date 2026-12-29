@@ -6,6 +6,7 @@ Versions follow [PEP 440](https://peps.python.org/pep-0440/). Dev versions (`.de
 
 - Embeddings run on onnxruntime by default, with the same vectors as before (`embeddings.engine: onnx`; `torch` keeps the old way).
   Existing indexes stay as they are.
+- The microphone's rumble filter no longer needs scipy (the same filter, applied with numpy).
 
 ## 0.1.0.dev1 (2026-12-29)
 

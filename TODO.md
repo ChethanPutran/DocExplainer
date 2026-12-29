@@ -173,7 +173,7 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
   sizes and the result are in D26 sections 4 and 5.
 - [x] **X2** Embeddings on onnxruntime (`embeddings.engine`). Done when: torch is not imported with `onnx`, and old indexes are kept or re-embedded.
 - [ ] **X3** Whisper on faster-whisper. Done when: tests pass and the microphone was tried live.
-- [ ] **X4** The rumble filter without scipy. Done when: a test compares it with the old one.
+- [x] **X4** The rumble filter without scipy. Done when: a test compares it with the old one.
 - [ ] **X5** The frozen app starts itself as the service (`--serve`). Done when: tested with `sys.frozen`.
 - [ ] **X6** The web view as a pack downloaded on request, checked, loaded at the next start. Done when: tested with the import blocked and a
   wrong checksum, and tried by hand on the AppImage.

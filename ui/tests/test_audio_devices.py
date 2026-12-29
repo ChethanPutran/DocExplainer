@@ -102,6 +102,45 @@ def test_rumble_is_taken_out_and_a_voice_stays():
     assert level(30) < 50 and level(200) > 1800
 
 
+def _filtered(x, rate, chunk=1024):
+    data, at = x.astype(np.int16).tobytes(), [0]
+
+    def read(n):
+        part = data[at[0]:at[0] + n * 2]
+        at[0] += n * 2
+        return part
+    stream = ad.WithoutRumble(SimpleNamespace(read=read), rate)
+    return np.frombuffer(b"".join(iter(lambda: stream.read(chunk), b"")), np.int16)
+
+
+@pytest.mark.parametrize("rate", [16000, 44100, 48000])
+def test_the_filter_is_scipys_butterworth_high_pass(rate):
+    """The same output as the scipy filter it replaces (D26, TODO X4), to the last step of rounding, chunk joins included."""
+    signal = pytest.importorskip("scipy.signal")
+    t = np.arange(rate) / rate
+    x = (4000 * np.sin(2 * np.pi * 30 * t) + 2000 * np.sin(2 * np.pi * 440 * t)
+         + np.random.default_rng(0).normal(0, 500, rate) + 3000).clip(-32768, 32767).astype(np.int16).astype(float)
+    sos = signal.butter(4, ad.RUMBLE_HZ, "high", fs=rate, output="sos")
+    expected, _ = signal.sosfilt(sos, x, zi=signal.sosfilt_zi(sos) * x[0])
+    assert np.abs(_filtered(x, rate).astype(int) - expected.clip(-32768, 32767).astype(np.int16)).max() <= 1
+
+
+def test_a_steady_level_at_the_start_makes_no_click():
+    out = _filtered(np.full(8000, 5000.0), 16000)
+    assert np.abs(out).max() <= 1
+
+
+def test_the_filter_does_not_need_scipy(monkeypatch):
+    import builtins
+    real = builtins.__import__
+    monkeypatch.setattr(builtins, "__import__", lambda name, *a, **k: (_ for _ in ()).throw(ImportError(name)) if name.startswith("scipy")
+                        else real(name, *a, **k))
+    ad.rumble_response.cache_clear()
+    t = np.arange(16000) / 16000
+    out = _filtered(3000 * np.sin(2 * np.pi * 1000 * t), 16000)[8000:]
+    assert abs(np.sqrt((out.astype(float) ** 2).mean()) - 3000 / np.sqrt(2)) < 25      # a voice's frequencies pass unchanged
+
+
 def test_the_microphone_is_chosen_in_the_settings(qapp, system, monkeypatch):
     from unittest.mock import MagicMock
     from doc_explainer_ui.gui.windows.settings_window import SettingsWindow

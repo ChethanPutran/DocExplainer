@@ -18,7 +18,6 @@ dependencies = [
     "python-docx>=0.8.11",            # Word viewer
     "python-pptx>=0.6.21",            # PowerPoint viewer
     "numpy>=1.24.0",
-    "scipy>=1.10",                    # taking the rumble out of the microphone's sound
     "matplotlib>=3.7",                 # equations in the chat window
     "PyYAML>=6.0",
     "tzdata; sys_platform == 'win32'",  # time zones, which other systems bring along

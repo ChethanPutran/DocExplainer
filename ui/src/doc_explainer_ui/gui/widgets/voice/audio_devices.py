@@ -9,6 +9,7 @@ import logging
 import os
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Iterable, Iterator, List, Optional
 
 import speech_recognition as sr
@@ -77,25 +78,63 @@ def _recording_from(device: Optional[Device]) -> Iterator[None]:
 
 
 class WithoutRumble:
-    """The microphone's stream with the low rumble taken out: it sets off the recording and hides quiet voices."""
+    """The microphone's stream with the low rumble taken out: it sets off the recording and hides quiet voices.
+
+    A 4th-order Butterworth high-pass at ``RUMBLE_HZ``, applied as its impulse response with numpy's FFT (no scipy, D26): a Python loop
+    over the samples would cost a good part of a core at 48 kHz.
+    """
 
     def __init__(self, stream, rate: int):
-        from scipy.signal import butter
-        self._stream, self._filter, self._state = stream, butter(4, RUMBLE_HZ, "high", fs=rate, output="sos"), None
+        self._stream, self._response = stream, rumble_response(rate)
+        self._history = None                # the last len(response) - 1 samples, so that chunks join without a seam
 
     def read(self, size: int) -> bytes:
         import numpy as np
-        from scipy.signal import sosfilt, sosfilt_zi
         x = np.frombuffer(self._stream.read(size), dtype=np.int16).astype(np.float64)
         if not len(x):
             return b""
-        if self._state is None:
-            self._state = sosfilt_zi(self._filter) * x[0]
-        x, self._state = sosfilt(self._filter, x, zi=self._state)
-        return x.clip(-32768, 32767).astype(np.int16).tobytes()
+        h = self._response
+        if self._history is None:           # as if the first sample had always been there: no click at the start
+            self._history = np.full(len(h) - 1, x[0])
+        joined = np.concatenate([self._history, x])
+        n = len(joined) + len(h) - 1
+        size_fft = 1 << (n - 1).bit_length()
+        y = np.fft.irfft(np.fft.rfft(joined, size_fft) * np.fft.rfft(h, size_fft), size_fft)[len(h) - 1:len(joined)]
+        self._history = joined[-(len(h) - 1):]
+        return y.clip(-32768, 32767).astype(np.int16).tobytes()
 
     def close(self) -> None:
         self._stream.close()
+
+
+def rumble_sections(rate: int, cutoff: float = RUMBLE_HZ):
+    """The two biquads (b, a) of a 4th-order Butterworth high-pass: the same filter as scipy's ``butter(4, cutoff, "high", fs=rate)``."""
+    import math
+    w = 2 * math.pi * cutoff / rate
+    sections = []
+    for q in (1 / (2 * math.cos(math.pi / 8)), 1 / (2 * math.cos(3 * math.pi / 8))):     # the Butterworth poles of order 4
+        alpha, c = math.sin(w) / (2 * q), math.cos(w)
+        a0 = 1 + alpha
+        sections.append(([(1 + c) / 2 / a0, -(1 + c) / a0, (1 + c) / 2 / a0], [1.0, -2 * c / a0, (1 - alpha) / a0]))
+    return sections
+
+
+@lru_cache(maxsize=4)
+def rumble_response(rate: int, tail: float = 1e-7):
+    """The filter's impulse response, cut where what is left is below ``tail`` of its largest value."""
+    import numpy as np
+    n = int(rate * 0.5)                     # far longer than it lasts (tens of milliseconds)
+    signal = np.zeros(n)
+    signal[0] = 1.0
+    for b, a in rumble_sections(rate):
+        out, x1, x2, y1, y2 = np.empty(n), 0.0, 0.0, 0.0, 0.0
+        for i, x in enumerate(signal.tolist()):
+            y = b[0] * x + b[1] * x1 + b[2] * x2 - a[1] * y1 - a[2] * y2
+            x2, x1, y2, y1 = x1, x, y1, y
+            out[i] = y
+        signal = out
+    keep = np.nonzero(np.abs(signal) >= tail * np.abs(signal).max())[0][-1] + 1
+    return signal[:keep]
 
 
 def _microphone_index() -> Optional[int]:
