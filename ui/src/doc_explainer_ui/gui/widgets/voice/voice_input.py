@@ -12,7 +12,7 @@ from ..base.base_widget import BaseWidget
 from ...utils.audio_noise import silence_audio_library_noise
 from .audio_devices import choose_microphone, open_microphone
 from .speech_filter import MIN_VOICED, spoken_text, voiced_seconds
-from .speech_model import ModelLoadError, get_model_cache, pick_device  # noqa: F401  (pick_device re-exported)
+from .speech_model import ModelLoadError, get_model_cache, moonshine_choice, pick_device  # noqa: F401  (pick_device re-exported)
 from ...styles.icons import ALERT, icon
 
 logger = logging.getLogger(__name__)
@@ -185,10 +185,13 @@ class VoiceInput(BaseWidget):
     recording_changed = Signal(bool)     # the microphone was switched on or off (also when it failed)
     status_changed = Signal(str)         # what the microphone is doing, for whoever shows it
 
-    def __init__(self, parent=None, signals=None, voice_config=None, transcribe=None):
+    def __init__(self, parent=None, signals=None, voice_config=None, transcribe=None, answer_language=None):
         """``transcribe(wav, language)``: the service's speech to text (``client.transcribe``), used when ``voice.input_where`` is
-        online; the Whisper model on this computer is then never loaded."""
+        online; the Whisper model on this computer is then never loaded. ``answer_language()``: the language answers are asked in
+        (Moonshine hears only English)."""
         self._online = transcribe
+        self._answer_language = answer_language or (lambda: "document")
+        self._note = ""                      # why Whisper listens although Moonshine was chosen
         self._voice_config = voice_config
         self.listening_thread = None
         self.is_recording = False
@@ -202,7 +205,7 @@ class VoiceInput(BaseWidget):
         if voice_config is not None:
             cache.configure(idle_unload_s=voice_config.model_idle_unload_s)
             if voice_config.preload_model and voice_config.input_where != "online":  # load now: even the first use is instant
-                cache.start_loading(voice_config.whisper_model)
+                cache.start_loading(self._model_name())
 
         logger.info("VoiceInput widget initialized")
 
@@ -218,7 +221,10 @@ class VoiceInput(BaseWidget):
         return OnlineModels(self._online)
 
     def _model_name(self) -> str:
-        return self._voice_config.whisper_model if self._voice_config else "base"
+        if self._voice_config is None:
+            return "base"
+        name, self._note = moonshine_choice(self._voice_config, self._answer_language())
+        return name
 
     def _setup_ui(self):
         """Setup voice input UI."""
@@ -268,7 +274,8 @@ class VoiceInput(BaseWidget):
             self._set_status(self._listening(), "good")
 
     def _listening(self) -> str:
-        return f"Listening with {self._microphone.name}..." if self._microphone else "Listening..."
+        said = f"Listening with {self._microphone.name}..." if self._microphone else "Listening..."
+        return f"{said} {self._note}" if self._note else said
 
     def _on_no_words(self):
         """Say so instead of staying silent: usually it is the wrong microphone."""

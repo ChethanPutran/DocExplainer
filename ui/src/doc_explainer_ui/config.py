@@ -119,6 +119,8 @@ class VoiceConfig:
     piper_voices: dict = field(default_factory=lambda: dict(_D["voice"]["piper_voices"]))      # language -> voice
     piper_voices_dir: str = _D["voice"]["piper_voices_dir"]
     kokoro_voice: str = _D["voice"]["kokoro_voice"]
+    input_engine: str = _D["voice"]["input_engine"]
+    moonshine_model: str = _D["voice"]["moonshine_model"]
     input_where: str = _D["voice"]["input_where"]
     output_where: str = _D["voice"]["output_where"]
 

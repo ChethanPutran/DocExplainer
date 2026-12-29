@@ -222,6 +222,8 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
   Left: pieces of a sentence instead of whole ones (section 6a), to start sooner.
 - [ ] **Z4** Owner: the default engines (reading aloud, microphone), after trying them.
 - [ ] **Z5** Moonshine v2 as a microphone engine beside Whisper (D28 section 7). Done when: tested with fakes and tried live with the microphone.
+  Built 2026-12-29 (`voice.input_engine`, `voice.moonshine_model`, extra `[moonshine]`), tested with fakes. Tried on a recorded 10 s clip:
+  Moonshine tiny and Whisper base both word for word, 0.50 s and 0.43 s on this computer. Not yet tried with the microphone.
 
 ## Later: learn the explanation level from feedback
 Asked for by the owner; to be done after the research journey. Write a design first.

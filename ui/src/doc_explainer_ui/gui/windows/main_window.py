@@ -143,7 +143,8 @@ class MainWindow(QMainWindow):
         say = (lambda text: wm.client.say(text)) if getattr(wm, "client", None) is not None else None
         heard = (lambda wav, language: wm.client.transcribe(wav, language)) if getattr(wm, "client", None) is not None else None
         self.speaker = SentenceSpeaker(engine_factory=engine_factory(voice, say), rate=voice.output_rate, volume=voice.output_volume) if voice.output_enabled else None
-        self.voice_input = VoiceInput(self, signals=self.signals, voice_config=voice, transcribe=heard)
+        self.voice_input = VoiceInput(self, signals=self.signals, voice_config=voice, transcribe=heard,
+                                      answer_language=lambda: self.config.explanation.language)
         self.voice_input.hide()
 
         # Sidebar

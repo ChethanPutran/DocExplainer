@@ -128,5 +128,18 @@ Settings > Voice, part "Microphone", gets an engine next to the model size:
 - Tests: the engine setting picks the loader (fakes, no models); a language without a Moonshine model uses Whisper and says so.
 - Live try (with Z1): the same ten spoken questions through Whisper `base` and Moonshine tiny: words right, time on this CPU, memory.
 
+## 7a. Built: Moonshine (2026-12-29, Z5)
+- `voice.input_engine: whisper | moonshine` (default whisper), `voice.moonshine_model: tiny | small | medium` (the v2 streaming models of
+  English). Extra `[moonshine]` (`moonshine-voice`, its own runtime, 22 MB, no torch); the model downloads on first use into Moonshine's
+  cache, each file checked by the package (CRC32C).
+- English only: the other languages' models are under the non-commercial Moonshine Community License, so they are not offered.
+  `speech_model.moonshine_choice`: when answers are asked in another language, or the package is missing, Whisper listens and the status
+  line says why.
+- Loaded through the same cache as Whisper (`moonshine:<size>` as the model name), behind the same noise filter; the clip is transcribed at the
+  end (`transcribe_without_streaming`), streaming is a later step.
+- Settings > Voice: "Listening engine" beside "Whisper model".
+- Tried on the package's 10 s sample: Moonshine tiny and Whisper base both word for word, 0.50 s and 0.43 s on this 8-core computer. Not yet
+  with the microphone; the default is decided with the owner (Z4).
+
 ## 8. Not in scope
 Cloning a voice, mixing voices, voices for the microphone side, changing the pitch.
