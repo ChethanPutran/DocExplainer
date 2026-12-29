@@ -117,6 +117,17 @@ scanned page.
   listed price (0.02 $ for a million tokens) times the tokens.
 - Differs from section 3: no pausable job on the ingest worker; the provider's input limit is a fixed 8000 characters, not from the table.
 
+### Built (2026-12-29): OCR online, Y3
+- The PDF parser is given its page reader (`default_registry(read_scanned)`, `ocr.PageReader`); `ocr.local_reader` is RapidOCR as before.
+- `orchestrator/ocr_online.py`: `VisionPageReader` sends the page at 144 dpi to `ask_json(..., image=)` and asks for `{"paragraphs": [...]}`; charged
+  as activity `ocr`. A failure raises `OcrError` (the document is not registered, with the reason); RapidOCR never reads in its place.
+  `ScannedPages` holds `ocr.where` and can switch while the service runs.
+- `api/ocr.py`: `GET /v1/ocr` (where, vision model, rough price a page: 1500 tokens), `PUT /v1/ocr`; RPC `ocr.get|set`, SDK `ocr`, `set_ocr`.
+- App: Settings > Learning "Text of scanned pages" (asks first). A PDF never processed before, with scanned pages, while they are read online: the
+  app counts them itself (`utils/scanned_pages.py`) and asks with the number and the cost; a no sends nothing and the tab says why.
+- Live (2026-12-29): one page, heading and two paragraphs, read word for word by `alibaba/qwen3.7-flash` in 7 s: 612 tokens in, 598 out,
+  0.0001 $ (the estimate's 1500 tokens a page is about right).
+
 ## 5. Tests (no network, no real models)
 - Fake HTTP endpoints for `/embeddings`, `/audio/transcriptions`, `/audio/speech`; the scripted `Brain` for OCR. Batching, metering, the body
   of each request, errors with their message.

@@ -113,8 +113,18 @@ class WindowManager:
         self.progress_window: Optional[ProgressWindow] = None
         self.open_documents: Dict[str, Any] = {}
         
+        self.ocr_info = None                   # who reads scanned pages (the service's ``OcrInfo``); None = not known yet
+        self.know_ocr()
+
         self._create_main_window()
         self._connect_signals()
+
+    def know_ocr(self) -> None:
+        """Ask the service who reads scanned pages (at start, and after Settings closes, where it can be switched)."""
+        def known(info) -> None:
+            self.ocr_info = info
+        self._bg.run(lambda emit, cancel: self.client.ocr(), on_done=known,
+                     on_error=lambda e: self.logger.info("Who reads scanned pages is not known: %s", e))
     
     def _create_main_window(self):
         """Create main window"""
@@ -1763,6 +1773,7 @@ class WindowManager:
         self.settings_window.setModal(True)
         self.settings_window.accepted.connect(self._apply_time_zone)
         self.settings_window.accepted.connect(self._show_language)
+        self.settings_window.finished.connect(lambda _result: self.know_ocr())      # switched at once, even when cancelled
         
         self.settings_window.show()
         self.settings_window.raise_()

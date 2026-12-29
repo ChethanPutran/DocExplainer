@@ -45,6 +45,7 @@ from .jobs import CANCELLED, FAILED, INTERRUPTED, PAUSED, QUEUED, RUNNING, SUCCE
 from .learning import LearningApi
 from .llm_settings import LlmSettings
 from .embeddings import EmbeddingsApi
+from .ocr import OcrApi
 from .speech import OnlineSpeech
 from .lab import LabApi
 from .library import LibraryApi
@@ -177,6 +178,7 @@ class DocumentApiService:
         self.usage = UsageApi(system, self._registry.list, self.llm)
         self.speech = OnlineSpeech(system, self.llm)
         self.embeddings = EmbeddingsApi(system, self.llm, settings.backend_config_path, self._registry.ids)
+        self.ocr = OcrApi(system, self.llm, settings.backend_config_path)
 
     def close(self) -> None:
         """Stop accepting work. A running job ends at its next step and is kept as paused: its pages do not count as processed."""

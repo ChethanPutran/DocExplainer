@@ -550,6 +550,14 @@ class DocExplainerClient(_Base):
         """``local`` or ``online`` (None = the chat model's provider, its embedding_model). Tried first; then every document is embedded again."""
         return m.EmbeddingsInfo.model_validate(self._call("set_embeddings", where=where, provider=provider, model=model))
 
+    def ocr(self) -> m.OcrInfo:
+        """Who reads scanned pages: on this computer, or the vision model (and roughly what a page costs)."""
+        return m.OcrInfo.model_validate(self._call("ocr"))
+
+    def set_ocr(self, where: str) -> m.OcrInfo:
+        """``local`` or ``online``; applies to the next scanned page."""
+        return m.OcrInfo.model_validate(self._call("set_ocr", where=where))
+
     def speech_info(self) -> m.SpeechInfo:
         """Speech to text and reading aloud through the chat model's provider: the models and their prices."""
         return m.SpeechInfo.model_validate(self._call("speech_info"))
@@ -1241,6 +1249,14 @@ class AsyncDocExplainerClient(_Base):
     async def set_embeddings(self, where: str, provider: Optional[str] = None, model: Optional[str] = None) -> m.EmbeddingsInfo:
         """``local`` or ``online`` (None = the chat model's provider, its embedding_model). Tried first; then every document is embedded again."""
         return m.EmbeddingsInfo.model_validate(await self._call("set_embeddings", where=where, provider=provider, model=model))
+
+    async def ocr(self) -> m.OcrInfo:
+        """Who reads scanned pages: on this computer, or the vision model (and roughly what a page costs)."""
+        return m.OcrInfo.model_validate(await self._call("ocr"))
+
+    async def set_ocr(self, where: str) -> m.OcrInfo:
+        """``local`` or ``online``; applies to the next scanned page."""
+        return m.OcrInfo.model_validate(await self._call("set_ocr", where=where))
 
     async def speech_info(self) -> m.SpeechInfo:
         """Speech to text and reading aloud through the chat model's provider: the models and their prices."""

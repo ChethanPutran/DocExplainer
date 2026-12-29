@@ -65,6 +65,6 @@ def build_system(settings: ApiSettings):
         llm_kwargs=llm_kwargs(llm), llm_vision_model=llm.resolved_vision_model,
         embedding_model=backend.embeddings.model, embedding_check_for_updates=backend.embeddings.check_for_updates,
         embedding_engine=backend.embeddings.engine,
-        online_embedder=_online_embedder(llm, backend.embeddings),
+        online_embedder=_online_embedder(llm, backend.embeddings), ocr_where=backend.ocr.where,
         knowledge_enabled=backend.knowledge_graph.enabled, learner=backend.learner, review=backend.review, lab=backend.lab, synthesis=backend.synthesis, research=backend.research),
         studio=HttpModelStudio.from_config(backend.modelwright))

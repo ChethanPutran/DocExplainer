@@ -259,6 +259,8 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 - Embeddings online (D27, Y2): `embeddings.where: local|online` (`online_provider`, `online_model`; provider default `embedding_model`). Every service holds
   `System.embedder` (`SwitchableEmbedder`) and `System.vectors` (`CurrentVectors`): `vectors/embedders.json` notes each document's embedder, and a document of
   another one is embedded again before it is searched. Switch: `PUT /v1/embeddings` (Settings > Learning), which embeds every document again on a thread.
+- OCR online (D27, Y3): `ocr.where: local|online` (`backend_config.yaml`, `PUT /v1/ocr`). The PDF parser gets `System.scanned` (`ScannedPages`); online
+  each scanned page is one vision request (`orchestrator/ocr_online.py`). The app asks before a new PDF with scanned pages is processed online.
 - Voice picker (D28): Settings > Voice lists `defaults/voices.yaml` (engine, language, accent, gender, files with size and SHA-256) and voices put
   into the folder by hand; `gui/utils/voice_catalog.py` downloads one only when Play or "Use this voice" is pressed, and keeps it only if every file
   matches (`widgets/voice/voice_picker.py`, `piper_engine.sample_speaker`).

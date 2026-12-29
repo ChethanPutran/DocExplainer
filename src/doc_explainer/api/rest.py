@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
+from .schemas import OcrBody, OcrInfo
 from .schemas import EmbeddingsBody, EmbeddingsInfo, SayBody, SpeechInfo, SpeechSound, TranscribeBody, Transcript, decode_b64
 from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, UsageReport,
     Ack, ChatBody, ChatResult, ExportOut, HistoryOut, DailyReviewOut, ReviewExportOut, ReviewOut, ReviewQuestionsBody, SearchBody, SearchOut, TermsOut, LiteratureReviewBody, LiteratureReviewChanges, LiteratureReviewFile, LiteratureReviewList, LiteratureReviewOut, OutlineBody, SectionText, WriteBody, CardBody, CardChanges, CardOut, ComparisonBody, ComparisonChanges, ComparisonFile, ComparisonList, ComparisonOut, RegionExplainBody, RegionExplanationOut, RegionsOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
@@ -296,6 +297,14 @@ def build_rest_router() -> APIRouter:
                 summary="Embed on this computer or online; tried first, then every document is embedded again")
     def set_embeddings(body: EmbeddingsBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
         return svc.embeddings.choose(body.where, body.provider, body.model)
+
+    @router.get("/ocr", response_model=OcrInfo, tags=["system"], summary="Who reads scanned pages")
+    def ocr_info(user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.ocr.describe()
+
+    @router.put("/ocr", response_model=OcrInfo, tags=["system"], summary="Read scanned pages on this computer or with the vision model")
+    def set_ocr(body: OcrBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.ocr.choose(body.where)
 
     @router.get("/speech", response_model=SpeechInfo, tags=["system"], summary="Speech the chat model's provider offers, with prices")
     def speech_info(user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):

@@ -228,6 +228,18 @@ class EmbeddingsInfo(_Response):
     redo: Dict[str, Any] = Field(default_factory=dict)      # embedding again after a switch: running, done, total, error
 
 
+class OcrInfo(_Response):
+    """Who reads scanned pages (D27 section 4)."""
+    where: str                                              # local | online
+    provider: str = ""
+    vision_model: Optional[str] = None
+    price_per_page: Optional[float] = None                  # US dollars for one scanned page online, roughly; None = not known
+
+
+class OcrBody(_Request):
+    where: Literal["local", "online"]
+
+
 class EmbeddingsBody(_Request):
     where: Literal["local", "online"]
     provider: Optional[str] = Field(default=None, min_length=1, max_length=40)    # None = the chat model's

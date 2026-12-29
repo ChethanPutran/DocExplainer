@@ -6,7 +6,7 @@ Engine: RapidOCR (``pip install rapidocr-onnxruntime``): runs offline, no system
 from __future__ import annotations
 
 import logging
-from typing import List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 _engine = None
@@ -14,6 +14,7 @@ _unavailable = False
 SCALES = (2.0, 3.0, 1.0)         # the detector is sensitive to image size: if one render finds nothing, try another
 
 Line = Tuple[Tuple[float, float, float, float], str]       # (x0, y0, x1, y1) in PDF points, text
+PageReader = Callable[[Any], List[List[Line]]]             # a pymupdf page -> its paragraphs, each a list of lines (D27: local or online)
 
 
 def _get_engine():
@@ -72,3 +73,8 @@ def group_paragraphs(lines: List[Line]) -> List[List[Line]]:
                 continue
         paragraphs.append([line])
     return paragraphs
+
+
+def local_reader(page) -> List[List[Line]]:
+    """The paragraphs of a scanned page, read on this computer (RapidOCR)."""
+    return group_paragraphs(ocr_page(page))

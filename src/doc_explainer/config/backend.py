@@ -29,6 +29,11 @@ class EmbeddingConfig:
 
 
 @dataclass
+class OcrConfig:
+    where: str = _D["ocr"]["where"]
+
+
+@dataclass
 class LearnerConfig:
     carry_over: bool = _D["learner"]["carry_over"]
 
@@ -93,6 +98,7 @@ class BackendConfig:
     lab: LabConfig = field(default_factory=LabConfig)
     synthesis: SynthesisConfig = field(default_factory=SynthesisConfig)
     research: ResearchConfig = field(default_factory=ResearchConfig)
+    ocr: OcrConfig = field(default_factory=OcrConfig)
 
     @classmethod
     def load(cls, filepath: Optional[str] = None) -> "BackendConfig":
@@ -108,6 +114,7 @@ class BackendConfig:
             lab=LabConfig(**known_keys_only(LabConfig, data.get("lab"))),
             synthesis=SynthesisConfig(**known_keys_only(SynthesisConfig, data.get("synthesis"))),
             research=ResearchConfig(**known_keys_only(ResearchConfig, data.get("research"))),
+            ocr=OcrConfig(**known_keys_only(OcrConfig, data.get("ocr"))),
         )
         cfg.logging.level = str(cfg.logging.level).upper()
         return cfg
@@ -121,6 +128,8 @@ class BackendConfig:
             raise ValueError("logging.backup_count cannot be negative.")
         if self.review.daily_limit < 1:
             raise ValueError("review.daily_limit must be at least 1.")
+        if self.ocr.where not in ("local", "online"):
+            raise ValueError(f"ocr.where is {self.ocr.where!r}; use local or online.")
         if not self.embeddings.model:
             raise ValueError("embeddings.model cannot be empty.")
         if not str(self.modelwright.url).startswith(("http://", "https://")):

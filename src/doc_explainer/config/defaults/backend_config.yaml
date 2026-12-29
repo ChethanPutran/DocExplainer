@@ -16,6 +16,11 @@ embeddings:
   online_provider: null       # null = the chat model's provider
   online_model: null          # null = that provider's embedding_model in llm_config.yaml
 
+# Text of scanned pages (pages that are only a picture). local = RapidOCR on this computer. online = the vision model (llm.vision_model):
+# the picture of each scanned page is sent, one request a page (D27). Switch in Settings > Learning.
+ocr:
+  where: local
+
 learner:
   # what you showed to know in one document counts in the next one, for concepts with the same name and meaning
   carry_over: true

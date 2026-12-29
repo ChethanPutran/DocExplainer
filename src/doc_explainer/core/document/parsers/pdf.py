@@ -76,6 +76,10 @@ class _Blk:
 class PdfParser:
     extensions = (".pdf",)
 
+    def __init__(self, read_scanned: Optional["ocr.PageReader"] = None):
+        """``read_scanned``: what reads a page that is only a picture; None = OCR on this computer."""
+        self._read_scanned = read_scanned or ocr.local_reader
+
     def parse(self, path: Path) -> ParsedDocument:
         doc = pymupdf.open(str(path))
         try:
@@ -157,7 +161,7 @@ class PdfParser:
                 box = (min(l.x0 for l in part), min(l.y0 for l in part), max(l.x1 for l in part), max(l.y1 for l in part))
                 blocks.append(_Blk(part, number, box))
         if not blocks and not tables and page.get_images():      # a scanned page: the text is only in the picture
-            for paragraph in ocr.group_paragraphs(ocr.ocr_page(page)):
+            for paragraph in self._read_scanned(page):
                 lines = [_Line(text, max(bbox[3] - bbox[1], 1.0), False, bbox) for bbox, text in paragraph]
                 blocks.append(_Blk(lines, number, (min(l.x0 for l in lines), min(l.y0 for l in lines),
                                                    max(l.x1 for l in lines), max(l.y1 for l in lines))))

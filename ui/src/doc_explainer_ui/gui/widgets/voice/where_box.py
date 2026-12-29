@@ -47,6 +47,19 @@ def embedding_question(target: str, info) -> str:
             f"This applies to the whole service, at once. Use {info.provider} for searching?")
 
 
+def ocr_question(target: str, info) -> str:
+    """What is asked before scanned pages are read another way (``info``: the service's ``OcrInfo``); "" = no vision model."""
+    if target == LOCAL:
+        return "Scanned pages will be read on this computer (RapidOCR): nothing is sent. Switch?"
+    if not info.vision_model:
+        return ""
+    cost = f"about {info.price_per_page:.4f} $ a page" if info.price_per_page is not None else "a price the provider does not list"
+    return (f"Reading scanned pages online sends the picture of every scanned page to {info.provider} ({info.vision_model}), through your "
+            f"service: one request a page, {cost}. Before a document with scanned pages is processed, you are told how many it has and "
+            f"asked.\n\nIt works only with a network, and when it fails nothing on this computer takes over. This applies to the whole "
+            f"service, at once. Use {info.provider} for scanned pages?")
+
+
 class WhereBox(QComboBox):
     """"On this computer" or "Online". Going online always asks first; nothing changes when the reader says no.
 

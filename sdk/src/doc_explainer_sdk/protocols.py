@@ -38,6 +38,8 @@ OPERATIONS: Dict[str, Operation] = {
     "llm_models":      Operation("llm.models", "GET", "/v1/llm/models", query=("provider",)),
     "embeddings":      Operation("embeddings.get", "GET", "/v1/embeddings"),
     "set_embeddings":  Operation("embeddings.set", "PUT", "/v1/embeddings", body=("where", "provider", "model")),
+    "ocr":             Operation("ocr.get", "GET", "/v1/ocr"),
+    "set_ocr":         Operation("ocr.set", "PUT", "/v1/ocr", body=("where",)),
     "speech_info":     Operation("speech.get", "GET", "/v1/speech"),
     "transcribe":      Operation("speech.transcribe", "POST", "/v1/speech/transcribe", body=("audio_b64", "language")),
     "say":             Operation("speech.say", "POST", "/v1/speech/say", body=("text", "voice")),
