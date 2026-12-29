@@ -86,6 +86,13 @@ python -m venv .venv
 .venv/bin/python -m pip install -e ./sdk -e . -e ./ui
 ```
 
+On Linux, plain `pip` installs the CUDA build of torch (several GB). For the CPU build, add
+`--extra-index-url https://download.pytorch.org/whl/cpu`, or install with `uv pip install` (ISS-0082).
+
+From a release instead of a clone: download the `.whl` files from the
+[releases page](https://github.com/ChethanPutran/DocExplainer/releases) and run
+`pip install doc_explainer_sdk-*.whl doc_explainer-*.whl doc_explainer_ui-*.whl` in a fresh virtual environment.
+
 Give the backend a model key (the default provider is **airouter**; others are listed in `llm_config.yaml`):
 
 ```bash

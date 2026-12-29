@@ -1,3 +1,4 @@
+from doc_explainer_ui.version import app_version
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, 
                                QPushButton, QTabWidget, QTextEdit)
 from PySide6.QtCore import Qt, QUrl
@@ -38,7 +39,7 @@ class AboutWindow(QDialog):
         title.setFont(title_font)
         title_layout.addWidget(title)
         
-        version = QLabel("Version 1.0.0")
+        version = QLabel(f"Version {app_version()}")
         version.setProperty("muted", True)
         title_layout.addWidget(version)
         

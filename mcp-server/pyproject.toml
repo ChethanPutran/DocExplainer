@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "doc-explainer-mcp"
-version = "1.0.0"
+version = "0.1.0.dev1"
 description = "MCP server for Doc Explainer: lets a personal assistant list documents and ask about them."
 readme = "README.md"
 requires-python = ">=3.10"
