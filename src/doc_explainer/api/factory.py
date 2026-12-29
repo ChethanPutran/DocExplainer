@@ -24,6 +24,19 @@ def llm_kwargs(llm: LLMConfig) -> dict:
     }
 
 
+def _online_embedder(llm: LLMConfig, embeddings):
+    """None for the local model; else a builder of the provider's embedder. It is checked now, so a missing key stops the start with a
+    sentence instead of the first search failing (the local model is never used in its place)."""
+    if embeddings.where == "local":
+        return None
+    if embeddings.where != "online":
+        raise ValueError(f"embeddings.where is {embeddings.where!r}; use local or online")
+    from .embeddings import online_embedder
+    provider = embeddings.online_provider or llm.provider
+    online_embedder(llm, provider, embeddings.online_model)
+    return lambda ledger: online_embedder(llm, provider, embeddings.online_model, ledger)
+
+
 def build_system(settings: ApiSettings):
     """The real system, from the server's own config. Heavy: loads the embedding model on first use."""
     from doc_explainer.config.logger import rotating_file, setup_logging
@@ -52,5 +65,6 @@ def build_system(settings: ApiSettings):
         llm_kwargs=llm_kwargs(llm), llm_vision_model=llm.resolved_vision_model,
         embedding_model=backend.embeddings.model, embedding_check_for_updates=backend.embeddings.check_for_updates,
         embedding_engine=backend.embeddings.engine,
+        online_embedder=_online_embedder(llm, backend.embeddings),
         knowledge_enabled=backend.knowledge_graph.enabled, learner=backend.learner, review=backend.review, lab=backend.lab, synthesis=backend.synthesis, research=backend.research),
         studio=HttpModelStudio.from_config(backend.modelwright))

@@ -92,6 +92,20 @@ class LlmProvider(_Model):
     key_set: bool = False
 
 
+class EmbeddingsInfo(_Model):
+    """Where documents are embedded for searching."""
+    where: str                                              # local | online
+    name: str                                               # of the embedder in use
+    provider: str = ""                                      # online: the one in use; local: the one a switch would use
+    model: Optional[str] = None
+    documents: int = 0                                      # with vectors
+    stale: int = 0                                          # whose vectors another embedder made (embedded again before searched)
+    characters: int = 0                                     # of all their text as it is embedded
+    price_per_million_tokens: Optional[float] = None        # of ``model``, from the provider's list
+    estimate: Optional[float] = None                        # US dollars to embed every document with ``model``
+    redo: Dict[str, Any] = Field(default_factory=dict)      # embedding again after a switch: running, done, total, error
+
+
 class SpeechInfo(_Model):
     provider: str
     transcription_model: Optional[str] = None

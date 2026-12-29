@@ -104,6 +104,19 @@ scanned page.
   `OnlineModels` has the shape of the Whisper cache, so the noise filter still drops silence before anything is sent; `OnlineEngine` plays like Piper.
   The speech rate setting does not change the provider's voice.
 
+### Built (2026-12-29): embeddings online, Y2
+- `orchestrator/embedders.py`: `OnlineEmbedder` (`POST /embeddings`, batches of 64, texts cut to 8000 characters, metered: the provider's
+  tokens, cost from its report or the listed price), `SwitchableEmbedder` (held by every service; a switch clears the vectors kept by same
+  concepts and groups of papers), `CurrentVectors` (in front of Chroma: `embedders.json` beside it notes which embedder made each document;
+  searching a document another one made embeds it again first, all vectors before the old ones are dropped, so a failure keeps them).
+  Vectors from before the note count as made by the model in use (both local engines give the same vectors).
+- `api/embeddings.py`: `GET /v1/embeddings` (in use, documents, characters, price, estimate, progress), `PUT /v1/embeddings` (tried with one
+  short text, then used, saved to `backend_config.yaml` as `embeddings.where/online_provider/online_model`, then every document is embedded
+  again on a thread). RPC `embeddings.get|set`, SDK `embeddings`, `set_embeddings`. At start, `where: online` without a key stops with a sentence.
+- Live (2026-12-29): `openai/text-embedding-3-small` on AIRouter gives 1536 numbers; its answer has tokens but no cost, so the cost is the
+  listed price (0.02 $ for a million tokens) times the tokens.
+- Differs from section 3: no pausable job on the ingest worker; the provider's input limit is a fixed 8000 characters, not from the table.
+
 ## 5. Tests (no network, no real models)
 - Fake HTTP endpoints for `/embeddings`, `/audio/transcriptions`, `/audio/speech`; the scripted `Brain` for OCR. Batching, metering, the body
   of each request, errors with their message.

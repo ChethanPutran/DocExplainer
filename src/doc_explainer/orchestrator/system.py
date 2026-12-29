@@ -27,6 +27,7 @@ from .adapters import DocumentSummary, KnowledgeAdapter, LearnerAdapter, Learner
 from .ingestion import IngestionPipeline, IngestReport
 from .llm_client import LLMJsonClient
 from .review import ReviewPlanner
+from .embedders import CurrentVectors, SwitchableEmbedder
 from .same_concepts import SameConcepts
 from .search import SearchFeeder
 
@@ -43,6 +44,9 @@ class SystemConfig:
     embedding_model: Optional[str] = None
     embedding_check_for_updates: Optional[bool] = None
     embedding_engine: Optional[str] = None                         # onnx | torch
+    # online embeddings (D27): builds the embedder with the usage ledger; None = the local engine above. Built by the API layer, which knows
+    # the provider table and the key.
+    online_embedder: Optional[Callable[[UsageLedger], Embedder]] = None
     knowledge_enabled: bool = True
     # The lab's settings (``config.backend.LabConfig``); None = the packaged defaults. Not imported here: importing the configuration
     # loads .env, which must not happen before the server has read its own settings (ISS-0004, ISS-0054).
@@ -74,7 +78,10 @@ class System:
             raise ValueError("SystemConfig.embedding_model is required when no embedder is given")
         if llm is None and not (config.llm_provider and config.llm_model):
             raise ValueError("SystemConfig.llm_provider and llm_model are required when no llm is given")
-        self.embedder = embedder or make_embedder(config)
+        self.usage = UsageLedger(d / "usage.db")
+        if embedder is None:
+            embedder = config.online_embedder(self.usage) if config.online_embedder else make_embedder(config)
+        self.embedder = SwitchableEmbedder(embedder)
         def create(model):
             kwargs = dict(config.llm_kwargs)
             if model != config.llm_model:               # the level was chosen for the main model; another may refuse it
@@ -82,11 +89,10 @@ class System:
             return LLMFactory.create(config.llm_provider, instance_name="system", model_name=model, **kwargs)
 
         seeing = config.llm_vision_model
-        self.usage = UsageLedger(d / "usage.db")
         self.llm = llm or LLMJsonClient(create(config.llm_model),
                                         create(seeing) if seeing and seeing != config.llm_model else None, usage=self.usage)
         # storage
-        self.vectors = ChromaVectorIndex(d / "vectors")
+        self.vectors = CurrentVectors(ChromaVectorIndex(d / "vectors"), self.embedder)
         self.structure_store = SqliteStructureStore(d / "structure.db")
         self.content_store = JsonContentStore(d / "content")
         self.knowledge_store = SqliteKnowledgeStore(d / "knowledge.db")
@@ -135,6 +141,8 @@ class System:
         self.placements = PlacementService(self.research, self.llm, self.papers, areas=placing.areas,
                                            max_paper_chars=placing.max_paper_chars, max_reference_chars=placing.max_reference_chars)
         self.news = NewsService(SqliteNewsStore(d / "news.db"), self.llm, self.embedder, NewsReader(self.research, self.placements, self.summaries))
+        self.embedder.on_switch(self.same.forget_vectors)          # vectors of two embedders are never compared
+        self.embedder.on_switch(self.research.forget_vectors)
         self.studio = studio            # Modelwright; None = not set up (the lab then says so)
         lab = config.lab
         if lab is None:

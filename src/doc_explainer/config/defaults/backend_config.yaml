@@ -10,6 +10,11 @@ embeddings:
   # false = use the copy already on this computer without asking HuggingFace anything (faster start, no network noise);
   # it is downloaded only when it is not there yet. true = check for a newer version on every start.
   check_for_updates: false
+  # local = the model above, on this computer. online = a provider's embedding model: every processed text, every question and the
+  # sentences of each answer are sent to it (D27). Switch in Settings > Learning; a switch embeds every document again.
+  where: local
+  online_provider: null       # null = the chat model's provider
+  online_model: null          # null = that provider's embedding_model in llm_config.yaml
 
 learner:
   # what you showed to know in one document counts in the next one, for concepts with the same name and meaning

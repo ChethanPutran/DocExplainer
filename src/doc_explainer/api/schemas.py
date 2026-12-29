@@ -214,6 +214,26 @@ def decode_b64(value: str, name: str) -> bytes:
         raise ServiceError("invalid_params", f"{name} is not valid base64.")
 
 
+class EmbeddingsInfo(_Response):
+    """Where documents are embedded for searching (D27 section 3)."""
+    where: str                                              # local | online
+    name: str                                               # of the embedder in use
+    provider: str = ""                                      # online: the one in use; local: the one a switch would use
+    model: Optional[str] = None
+    documents: int = 0                                      # with vectors
+    stale: int = 0                                          # whose vectors another embedder made (embedded again before searched)
+    characters: int = 0                                     # of all their text as it is embedded
+    price_per_million_tokens: Optional[float] = None        # of ``model``, from the provider's list
+    estimate: Optional[float] = None                        # US dollars to embed every document with ``model``
+    redo: Dict[str, Any] = Field(default_factory=dict)      # embedding again after a switch: running, done, total, error
+
+
+class EmbeddingsBody(_Request):
+    where: Literal["local", "online"]
+    provider: Optional[str] = Field(default=None, min_length=1, max_length=40)    # None = the chat model's
+    model: Optional[str] = Field(default=None, max_length=200)                    # None = the provider's embedding_model
+
+
 class BalanceBody(_Request):
     amount: Optional[float] = Field(default=None, ge=0, le=1_000_000)  # US dollars left now; None = forget it
 

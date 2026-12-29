@@ -7,6 +7,7 @@ from typing import Optional
 
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 from PySide6.QtCore import QSize, Qt
+from shiboken6 import isValid
 
 from ..styles.icons import swatch
 from ..styles.theme import LABELS
@@ -17,7 +18,7 @@ from ..widgets.voice.audio_devices import microphones
 from ..widgets.common.language_box import LanguageBox
 from ..widgets.voice.piper_engine import sample_speaker
 from ..widgets.voice.voice_picker import VoicePicker
-from ..widgets.voice.where_box import WhereBox
+from ..widgets.voice.where_box import WhereBox, embedding_question
 from .usage_page import UsagePage
 from doc_explainer_ui.config import UIConfig
 from ..widgets.common.buttons import plain
@@ -303,6 +304,22 @@ class SettingsWindow(QDialog):
                             ("interactive", "Interactive: unlock a PDF page by page"), ("all", "The whole document at once")):
             self.index_mode.addItem(text, value)
         self.index_mode.setCurrentIndex(max(0, self.index_mode.findData(c.indexing.mode)))
+        self.search_where = WhereBox("search", "local", "On this computer (all-MiniLM-L6-v2)",
+                                     (lambda: client.embeddings()) if client is not None else None,
+                                     title="Searching documents", question=embedding_question,
+                                     apply=(lambda target: client.set_embeddings(target)) if client is not None else None)
+        if client is not None:                             # the service knows what it uses now
+            self.search_where.setEnabled(False)
+
+            row = self.search_where
+
+            def known(info) -> None:
+                if isValid(row):                           # the window may be gone by now
+                    row._settle(info.where)
+                    row.setEnabled(True)
+
+            row._bg.run(lambda emit, cancel: client.embeddings(), on_done=known,
+                        on_error=lambda e: isValid(row) and row.setEnabled(True))
         self.pages_step = QSpinBox()
         self.pages_step.setRange(1, 500)
         self.pages_step.setValue(c.indexing.pages_step)
@@ -330,7 +347,7 @@ class SettingsWindow(QDialog):
                           ("Unload when idle", self.idle_unload), ("", self.tts_enabled), ("Reading aloud", self.tts_where),
                           ("Speaking voice", self.tts_voice), ("Speech rate", self.tts_rate), ("Volume", self.tts_volume)), "Voice")
         tabs.addTab(_page(("Process PDFs and slides", self.index_mode), ("Pages at a time", self.pages_step),
-                          ("Knowledge graph", self.graph_mode), ("", note)), "Learning")
+                          ("Knowledge graph", self.graph_mode), ("Searching documents", self.search_where), ("", note)), "Learning")
         tabs.addTab(_page(("Server URL", self.server_url), ("Protocol", self.protocol), ("Timeout (s)", self.timeout),
                           ("User id", self.user_id),
                           ("", QLabel("The language model is under the Model tab. Other server settings are in\n"

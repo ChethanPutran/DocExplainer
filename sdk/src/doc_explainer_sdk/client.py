@@ -542,6 +542,14 @@ class DocExplainerClient(_Base):
         """The models a provider offers, with prices where it lists them."""
         return [m.LlmModel.model_validate(x) for x in self._call("llm_models", provider=provider)["models"]]
 
+    def embeddings(self) -> m.EmbeddingsInfo:
+        """Where documents are embedded for searching, how many there are, and what embedding them online would cost."""
+        return m.EmbeddingsInfo.model_validate(self._call("embeddings"))
+
+    def set_embeddings(self, where: str, provider: Optional[str] = None, model: Optional[str] = None) -> m.EmbeddingsInfo:
+        """``local`` or ``online`` (None = the chat model's provider, its embedding_model). Tried first; then every document is embedded again."""
+        return m.EmbeddingsInfo.model_validate(self._call("set_embeddings", where=where, provider=provider, model=model))
+
     def speech_info(self) -> m.SpeechInfo:
         """Speech to text and reading aloud through the chat model's provider: the models and their prices."""
         return m.SpeechInfo.model_validate(self._call("speech_info"))
@@ -1225,6 +1233,14 @@ class AsyncDocExplainerClient(_Base):
         """Switch the server's model (None = the provider's default). Fails, changing nothing, if it does not answer."""
         return m.LlmInfo.model_validate(await self._call("set_llm", provider=provider, model=model, vision_model=vision_model,
                                                          reasoning_level=reasoning_level))
+
+    async def embeddings(self) -> m.EmbeddingsInfo:
+        """Where documents are embedded for searching, how many there are, and what embedding them online would cost."""
+        return m.EmbeddingsInfo.model_validate(await self._call("embeddings"))
+
+    async def set_embeddings(self, where: str, provider: Optional[str] = None, model: Optional[str] = None) -> m.EmbeddingsInfo:
+        """``local`` or ``online`` (None = the chat model's provider, its embedding_model). Tried first; then every document is embedded again."""
+        return m.EmbeddingsInfo.model_validate(await self._call("set_embeddings", where=where, provider=provider, model=model))
 
     async def speech_info(self) -> m.SpeechInfo:
         """Speech to text and reading aloud through the chat model's provider: the models and their prices."""
