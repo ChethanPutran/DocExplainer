@@ -60,6 +60,13 @@ def test_an_open_app_keeps_saying_that_it_is_there(qapp, pump):
     assert pump(lambda: asked == [1])
 
 
+def test_the_service_does_not_copy_its_whole_log_into_server_log(tmp_path):
+    """Its own log file has everything; server.log keeps what comes before logging starts, and crashes (ISS-0086)."""
+    server = _server(tmp_path, "import os; print('console', os.environ.get('DOC_EXPLAINER_LOGGING_CONSOLE_ENABLED'), flush=True)")
+    server.start(lambda: False, timeout=20)
+    assert server.log_file.read_text().split() == ["console", "false"]
+
+
 def test_it_does_not_pass_on_what_the_app_read_from_dotenv(tmp_path, monkeypatch):
     """The service would use another data folder than when it is started by hand, or not start at all."""
     # the environment the app was started in may hold it too (a shell that loads .env, ISS-0083): not what this test is about
@@ -106,7 +113,7 @@ def test_the_app_starts_it_only_when_asked_and_nothing_answers(monkeypatch, aske
     app.server_overrides, app.with_server, app.server_logs = {}, asked, True
     app._init_client()
     assert bool(made) is starts
-    assert shown == [["server.log", "http_logs.log"] if starts else ["http_logs.log"]]
+    assert shown == [["server.log", "app.log", "http_logs.log"] if starts else ["http_logs.log"]]
 
 
 def test_the_logs_open_in_a_terminal_that_closes_with_the_app(monkeypatch, tmp_path):

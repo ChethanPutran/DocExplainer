@@ -7,6 +7,8 @@ Versions follow [PEP 440](https://peps.python.org/pep-0440/). Dev versions (`.de
 - "Open in Studio" links name the graph's Modelwright project (`{project}` in `modelwright.studio_url`).
 - Embeddings run on onnxruntime by default, with the same vectors as before (`embeddings.engine: onnx`; `torch` keeps the old way).
   Existing indexes stay as they are.
+- Logs: the app writes `ui.log` and `ui_http.log` instead of sharing the service's files, and rotates them. `logging.rotate: daily`
+  gives one file a day, kept `keep_days` days. `server.log` no longer repeats the whole service log.
 - The microphone's rumble filter no longer needs scipy (the same filter, applied with numpy).
 
 ## 0.1.0.dev1 (2026-12-29)

@@ -26,7 +26,7 @@ def llm_kwargs(llm: LLMConfig) -> dict:
 
 def build_system(settings: ApiSettings):
     """The real system, from the server's own config. Heavy: loads the embedding model on first use."""
-    from doc_explainer.config.logger import setup_logging
+    from doc_explainer.config.logger import rotating_file, setup_logging
     from doc_explainer.orchestrator import SystemConfig, build_system as _build
     from doc_explainer.orchestrator.modelwright import HttpModelStudio
 
@@ -42,8 +42,7 @@ def build_system(settings: ApiSettings):
     backend.validate()
     try:
         setup_logging(backend)
-        setup_http_logging(backend.http_log_file, max_bytes=backend.logging.max_file_size_mb * 1024 * 1024,
-                           backups=backend.logging.backup_count)
+        setup_http_logging(backend.http_log_file, rotating_file(backend.http_log_file, backend.logging))
     except Exception:
         logger.exception("Could not apply the logging configuration")
 

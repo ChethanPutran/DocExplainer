@@ -6,6 +6,7 @@ import pytest
 
 from doc_explainer_sdk import DocExplainerClient
 from doc_explainer_ui.gui.utils.http_log import HTTP_LOGGER, LoggingTransport, setup_http_logging
+from doc_explainer_ui.gui.utils.log_files import file_handler
 
 HEALTH = {"status": "ok", "version": "1", "api_version": "v1"}
 
@@ -98,7 +99,7 @@ def test_without_setup_nothing_is_written_or_raised(tmp_path):
 
 def test_the_log_file_rotates(tmp_path):
     f = tmp_path / "r.log"
-    setup_http_logging(f, max_bytes=300, backups=2)
+    setup_http_logging(f, file_handler(f, "size", 300 / 1024 / 1024, 2, 14))
     c = client(lambda r: httpx.Response(200, json=HEALTH))
     for _ in range(30):
         c.health()

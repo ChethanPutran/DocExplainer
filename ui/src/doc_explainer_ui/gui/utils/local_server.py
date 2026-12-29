@@ -57,6 +57,8 @@ class LocalServer:
         """Run it and wait until it answers. ``waiting`` is called meanwhile. False if it stopped or takes too long."""
         # the service reads .env in its own way; the app's reading of it would give it another data folder
         env = dict(OWN_ENVIRONMENT, **({"DOC_EXPLAINER_API_KEY": self.api_key} if self.api_key else {}))   # not on the command line
+        # its log file has everything; its console (our log_file) keeps what comes before logging starts, and crashes, not a second copy
+        env["DOC_EXPLAINER_LOGGING_CONSOLE_ENABLED"] = "false"
         try:
             with open(self.log_file, "wb") as output:          # one run; app.log keeps the history
                 self.process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=output, stderr=output, env=env,

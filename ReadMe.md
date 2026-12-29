@@ -325,7 +325,7 @@ Adding an API operation: `sdk/.../protocols.py` + `client.py` (sync **and** asyn
 | Problem | Fix |
 |---|---|
 | "Cannot reach the Doc Explainer server" | Start the app with `--with-server`, or start `doc-explainer-server`, and check the URL in Settings |
-| Documents stay "processing" or the graph fails | Check the key (`AIROUTER_API_KEY`) and `~/.doc_explainer/logs/app.log`; re-uploading resumes only the failed sections |
+| Documents stay "processing" or the graph fails | Check the key (`AIROUTER_API_KEY`) and `~/.doc_explainer/logs/app.log` (the service; the app writes `ui.log`); re-uploading resumes only the failed sections |
 | Microphone captures nothing | Lower the input gain / "Mic Boost" in system sound settings; the app warns when the noise level is too high |
 | No voice, or a robotic one | Download a Piper voice (see Quick start) |
 | Scanned PDF gives "no readable text" | OCR needs `rapidocr-onnxruntime` (installed with the backend); very poor scans may still fail |

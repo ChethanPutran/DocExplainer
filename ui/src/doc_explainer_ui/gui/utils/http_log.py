@@ -1,4 +1,4 @@
-"""Every HTTP request the UI sends to the service goes to ``http_logs.log`` (and nowhere else).
+"""Every HTTP request the UI sends to the service goes to its own file, ``ui_http.log`` (``logging.http_log_file``), and nowhere else.
 
 One line per request: method, path, (the JSON-RPC method), status, time, sizes. Request and response
 BODIES and HEADERS are never logged: they hold the API key, the user's questions and the document text.
@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import logging
 import time
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional
 
@@ -18,14 +17,15 @@ HTTP_LOGGER = "doc_explainer_ui.http"
 logging.getLogger(HTTP_LOGGER).addHandler(logging.NullHandler())      # silent unless setup_http_logging() ran
 
 
-def setup_http_logging(path: Path, max_bytes: int = 5_000_000, backups: int = 3) -> logging.Logger:
-    """Send the HTTP log to ``path`` only: not to the console, not to app.log."""
+def setup_http_logging(path: Path, handler: Optional[logging.Handler] = None) -> logging.Logger:
+    """Send the HTTP log to ``path`` only: not to the console, not to the app's log. ``handler``: the rotating file the logging
+    settings ask for (``log_files.file_handler``); without one, a plain file (tests)."""
     logger = logging.getLogger(HTTP_LOGGER)
     for h in logger.handlers[:]:
         logger.removeHandler(h)
         h.close()
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    handler = RotatingFileHandler(path, maxBytes=max_bytes, backupCount=backups, encoding="utf-8")
+    handler = handler or logging.FileHandler(path, encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
     logger.addHandler(handler)
     logger.setLevel(logging.INFO)

@@ -40,8 +40,12 @@ logging:
     - langchain_openai
   console_enabled: true
   file_enabled: true
+  # size = app.log, app.log.1 ... app.log.<backup_count>, each at most max_file_size_mb.
+  # daily = one file a day (app.log.2026-12-29), kept keep_days days; a day that passes max_file_size_mb gets .1, .2 ...
+  rotate: size
   max_file_size_mb: 10
   backup_count: 5
+  keep_days: 14
 
 # Modelwright, where the lab builds and trains the models of papers (D09). It is your own service: an address on another
 # computer is refused unless allow_remote is true, because the graphs carry short quotes of your papers.
