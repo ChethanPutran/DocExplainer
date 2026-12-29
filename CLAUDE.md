@@ -253,6 +253,9 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   `setStyleSheet`. `ribbon` means "read to here" and nothing else. `icon()` is painted in the text colour of the moment. The typeface is in `assets/fonts` (static weights: Qt does not find the bold of a variable font).
 - Microphone: `widgets/voice/speech_filter.py` drops clips without a voice before Whisper, and text Whisper doubts. Reading aloud
   uses Piper (`voice.output_engine: piper`; voices in `~/.doc_explainer/voices`); only `auto` falls back to the system voice.
+- Voice picker (D28): Settings > Voice lists `defaults/voices.yaml` (engine, language, accent, gender, files with size and SHA-256) and voices put
+  into the folder by hand; `gui/utils/voice_catalog.py` downloads one only when Play or "Use this voice" is pressed, and keeps it only if every file
+  matches (`widgets/voice/voice_picker.py`, `piper_engine.sample_speaker`).
 - Splash (`widgets/common/splash.py`) is drawn in code, one branch for each start-up step; the app icon is `assets/icons/app_icon.svg`.
 - No emojis in the UI: use `gui/styles/icons.py` (`icon(name)`, small inline SVGs; add a shape there for a new one).
 

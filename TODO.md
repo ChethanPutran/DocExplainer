@@ -204,6 +204,7 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [x] **Z1** Try Kokoro live: sound, speed on the CPU, size of its phonemizer. Done when: the results are in D28. (2026-12-29, D28 section 6a:
   about 1x real time here against Piper's 6.6x.)
 - [ ] **Z2** `voices.yaml` and the voice picker (language, accent, male or female, Play). Done when: tested and tried in the app.
+  Built 2026-12-29 with the Piper voices (tests pass; a real download was checked and synthesised). NOT tried in the running app, so still open.
 - [ ] **Z3** `KokoroEngine` and an engine-neutral `voice_for`; old Piper settings keep working. Done when: tested and heard live.
 - [ ] **Z4** Owner: the default engines (reading aloud, microphone), after trying them.
 - [ ] **Z5** Moonshine v2 as a microphone engine beside Whisper (D28 section 7). Done when: tested with fakes and tried live with the microphone.
