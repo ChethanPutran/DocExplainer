@@ -15,7 +15,6 @@ import os
 import sys
 import threading
 import time
-import warnings
 from contextlib import contextmanager
 from typing import Any, Callable, Iterator, Optional
 
@@ -29,42 +28,87 @@ class ModelLoadError(RuntimeError):
 
 
 def pick_device() -> str:
-    """"cuda" only if this PyTorch build can actually run on the installed GPU, else "cpu".
-
-    ``torch.cuda.is_available()`` is not enough: wheels ship kernels for specific GPU generations,
-    and on an older card (e.g. compute capability 6.1) loading a model fails with "no kernel image
-    is available". Set DOC_EXPLAINER_WHISPER_DEVICE (cpu/cuda) to force a choice.
-    """
+    """"cuda" when ctranslate2 sees a GPU, else "cpu". Whether the GPU really works shows only when the model runs: the loader
+    tries it and falls back to the CPU. Set DOC_EXPLAINER_WHISPER_DEVICE (cpu/cuda) to force a choice."""
     forced = os.getenv("DOC_EXPLAINER_WHISPER_DEVICE", "").strip().lower()
     if forced in ("cpu", "cuda"):
         return forced
     try:
-        import torch
-        with warnings.catch_warnings():  # torch warns loudly about unsupported GPUs; we log once below
-            warnings.simplefilter("ignore")
-            if not torch.cuda.is_available():
-                return "cpu"
-            major, minor = torch.cuda.get_device_capability()
-            archs = torch.cuda.get_arch_list()  # e.g. ['sm_75', 'sm_80', ..., 'compute_120']
-        cc = major * 10 + minor
-        has_binary = any(a.startswith(f"sm_{major}") and int(a[3:].rstrip("a")) <= cc for a in archs)
-        has_ptx = any(a.startswith("compute_") and int(a[8:]) <= cc for a in archs)  # JIT-able
-        if has_binary or has_ptx:
-            return "cuda"
-        logger.warning(
-            "GPU compute capability %d.%d is not supported by this PyTorch build (supports: %s). "
-            "Running voice input on the CPU.", major, minor, ", ".join(archs))
+        import ctranslate2
+        return "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
     except Exception:
-        logger.warning("Could not use the GPU for voice input; using the CPU.", exc_info=True)
-    return "cpu"
+        logger.warning("Could not ask for a GPU for voice input; using the CPU.", exc_info=True)
+        return "cpu"
+
+
+def compute_type(device: str) -> str:
+    """The smallest number format this device runs well: int8 (with float16 where the GPU has it), float32 otherwise."""
+    import ctranslate2
+    supported = ctranslate2.get_supported_compute_types(device)
+    return next((t for t in ("int8_float16", "int8", "float32") if t in supported), "default")
+
+
+RATE = 16000                    # what Whisper listens at
+
+
+def read_wav(path: str) -> Any:
+    """A WAV the app wrote (16-bit PCM) as mono float32 at 16 kHz. Read here, not by faster-whisper: its decoder (PyAV) breaks
+    between versions, and a microphone's WAV needs none of it. Higher rates are low-passed below 8 kHz before resampling."""
+    import wave
+
+    import numpy as np
+    with wave.open(str(path)) as w:
+        rate, channels, width, raw = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.readframes(w.getnframes())
+    if width != 2:
+        raise ValueError(f"Expected 16-bit samples, got {8 * width}-bit")
+    samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+    if channels > 1:
+        samples = samples[: len(samples) // channels * channels].reshape(-1, channels).mean(axis=1)
+    if rate == RATE or samples.size == 0:
+        return samples
+    if rate > RATE:                                      # windowed sinc, cut-off just under the new Nyquist frequency
+        cut, taps = 0.95 * (RATE / 2) / rate, np.arange(-64, 65)
+        kernel = 2 * cut * np.sinc(2 * cut * taps) * np.hamming(taps.size)
+        samples = np.convolve(samples, kernel / kernel.sum(), mode="same").astype(np.float32)
+    times = np.arange(0, samples.size * RATE / rate) * rate / RATE
+    return np.interp(times, np.arange(samples.size), samples).astype(np.float32)
+
+
+class SpeechModel:
+    """faster-whisper behind the one call the app makes, answering as openai-whisper did (``{text, segments}``), so the
+    transcriber and ``speech_filter.spoken_text`` need not know which runs."""
+
+    def __init__(self, model: Any, device: str):
+        self.model, self.device = model, device
+
+    def transcribe(self, audio: Any, fp16: bool = False, condition_on_previous_text: bool = False, **_options: Any) -> dict:
+        if isinstance(audio, (str, os.PathLike)):
+            audio = read_wav(audio)
+        segments, _info = self.model.transcribe(audio, condition_on_previous_text=condition_on_previous_text, vad_filter=False)
+        parts = [{"text": s.text, "no_speech_prob": float(s.no_speech_prob), "avg_logprob": float(s.avg_logprob)} for s in segments]
+        return {"text": "".join(p["text"] for p in parts), "segments": parts}
+
+
+def _load(name: str, device: str) -> SpeechModel:
+    from faster_whisper import WhisperModel   # imported here: ctranslate2 loads native libraries
+
+    model = SpeechModel(WhisperModel(name, device=device, compute_type=compute_type(device)), device)
+    if device == "cuda":                      # missing CUDA libraries, or a card too old, fail only on the first run
+        import numpy as np
+        model.transcribe(np.zeros(16000, dtype=np.float32))
+    return model
 
 
 def _default_loader(name: str) -> Any:
-    import whisper  # imported here: it pulls in torch, which should not slow down app start-up
-
     device = pick_device()
     started = time.monotonic()
-    model = whisper.load_model(name, device=device)
+    try:
+        model = _load(name, device)
+    except Exception as e:
+        if device != "cuda":
+            raise
+        logger.warning("Voice input could not use the GPU (%s); using the CPU.", e)
+        device, model = "cpu", _load(name, "cpu")
     logger.info("Whisper '%s' loaded on %s in %.1fs", name, device, time.monotonic() - started)
     return model
 

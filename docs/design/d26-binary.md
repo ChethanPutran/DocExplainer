@@ -3,7 +3,8 @@
 Purpose: one download that starts the app and its service, with no Python, no `pip` and no build tools, and a download of
 100 to 200 MB.
 
-Status: proposed 2026-12-29. Built: section 3, items 1 (embeddings on onnxruntime, `embeddings.engine`) and 3 (no scipy), and item 4 (one program, two roles: `scripts/frozen_entry.py`). The web view is downloaded later (section 5). Planned for 0.1.0.dev2; 0.1.0.dev1 ships wheels only.
+Status: proposed 2026-12-29. Built: section 3, items 1 (embeddings on onnxruntime, `embeddings.engine`) and 3 (no scipy), item 4 (one program, two roles: `scripts/frozen_entry.py`) and item 2 (faster-whisper; the app reads its WAV itself, because faster-whisper's
+decoder PyAV broke between versions: `av` 19 removed an argument faster-whisper 1.2.1 passes). The web view is downloaded later (section 5). Planned for 0.1.0.dev2; 0.1.0.dev1 ships wheels only.
 
 ## 1. What the reader does
 1. Downloads one file from the releases page: `DocExplainer-<version>-x86_64.AppImage` (Linux) first; Windows and macOS later (section 6).
