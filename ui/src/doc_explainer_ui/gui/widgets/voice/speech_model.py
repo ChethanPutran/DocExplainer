@@ -18,6 +18,7 @@ import threading
 import time
 import types
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any, Callable, Iterator, Optional, Tuple
 
 logger = logging.getLogger(__name__)
@@ -153,7 +154,63 @@ def _load_moonshine(size: str) -> MoonshineModel:
     return MoonshineModel(Transcriber(path, arch))
 
 
+def _sizes() -> dict:
+    import yaml
+    return yaml.safe_load((Path(__file__).resolve().parents[3] / "defaults" / "models.yaml").read_text(encoding="utf-8")) or {}
+
+
+def _label(name: str) -> str:
+    return f"Moonshine {name[len(MOONSHINE):]}" if name.startswith(MOONSHINE) else f"Whisper {name}"
+
+
+def size_mb(name: str) -> Optional[int]:
+    """The download size of a speech model, when it is known (``defaults/models.yaml``)."""
+    engine, size = ("moonshine", name[len(MOONSHINE):]) if name.startswith(MOONSHINE) else ("whisper", name)
+    found = (_sizes().get(engine) or {}).get(size)
+    return int(found) if found else None
+
+
+def downloaded(name: str) -> bool:
+    """Whether the model is on this computer already, asked without any network call."""
+    try:
+        if name.startswith(MOONSHINE):
+            from moonshine_voice.download import get_cache_dir
+            folder = Path(get_cache_dir()) / "download.moonshine.ai" / "model" / f"{name[len(MOONSHINE):]}-streaming-en"
+            return folder.is_dir() and any(folder.rglob("*"))
+        if os.path.isdir(name):                                  # a folder of a converted model
+            return True
+        from huggingface_hub import try_to_load_from_cache
+        return isinstance(try_to_load_from_cache(f"Systran/faster-whisper-{name}", "model.bin"), str)
+    except Exception:  # noqa: BLE001 - unknown: say nothing about a download
+        return True
+
+
+def download_note(name: str) -> str:
+    """What the reader is told while a model is fetched the first time; "" when it is here."""
+    if downloaded(name):
+        return ""
+    size = size_mb(name)
+    return f"downloading the speech model {_label(name)}" + (f", {size} MB" if size else "") + ", only this once"
+
+
+def _not_downloaded(name: str, error: BaseException) -> ModelLoadError:
+    size = size_mb(name)
+    return ModelLoadError(f"The speech model {_label(name)}" + (f" ({size} MB)" if size else "") + " is not on this computer and could not be "
+                          f"downloaded ({type(error).__name__}). Connect to the internet once and press the microphone again, or choose "
+                          "speech to text online in Settings > Voice.")
+
+
 def _default_loader(name: str) -> Any:
+    here = downloaded(name)
+    try:
+        return _load_model(name)
+    except Exception as e:
+        if here:
+            raise
+        raise _not_downloaded(name, e) from e
+
+
+def _load_model(name: str) -> Any:
     if name.startswith(MOONSHINE):
         started = time.monotonic()
         model = _load_moonshine(name[len(MOONSHINE):])
@@ -164,7 +221,7 @@ def _default_loader(name: str) -> Any:
     try:
         model = _load(name, device)
     except Exception as e:
-        if device != "cuda":
+        if device != "cuda" or not downloaded(name):                    # (a failed download is no GPU problem)
             raise
         logger.warning("Voice input could not use the GPU (%s); using the CPU.", e)
         device, model = "cpu", _load(name, "cpu")
@@ -244,6 +301,8 @@ class WhisperModelCache:
                 if self._state == READY and self._name == name:
                     return
                 if self._state == UNLOADED:
+                    if isinstance(self._error, ModelLoadError):          # already says what to do
+                        raise self._error
                     raise ModelLoadError(f"Could not load the speech model '{name}': "
                                          f"{self._error or 'it was unloaded'}") from self._error
                 if self._state == READY:  # a different model won the race: ask for ours again

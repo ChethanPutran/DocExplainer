@@ -12,7 +12,7 @@ from ..base.base_widget import BaseWidget
 from ...utils.audio_noise import silence_audio_library_noise
 from .audio_devices import choose_microphone, open_microphone
 from .speech_filter import MIN_VOICED, spoken_text, voiced_seconds
-from .speech_model import ModelLoadError, get_model_cache, moonshine_choice, pick_device  # noqa: F401  (pick_device re-exported)
+from .speech_model import ModelLoadError, download_note, get_model_cache, moonshine_choice, pick_device  # noqa: F401  (pick_device re-exported)
 from ...styles.icons import ALERT, icon
 
 logger = logging.getLogger(__name__)
@@ -269,7 +269,8 @@ class VoiceInput(BaseWidget):
         if not self._mic_ready:
             self._set_status("Starting microphone...", "warn")
         elif not self._model_ready:
-            self._set_status(f"{self._listening()} (loading the speech model; what you say is kept)", "good")
+            fetching = "" if self._is_online() else download_note(self._model_name())
+            self._set_status(f"{self._listening()} ({fetching or 'loading the speech model'}; what you say is kept)", "good")
         else:
             self._set_status(self._listening(), "good")
 

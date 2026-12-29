@@ -58,7 +58,13 @@ class OnnxEmbedder:
                 return {n: self._fetch(repo, n, True) for n in names}
             except Exception:  # noqa: BLE001 - any miss in the cache: fetch them all, this once
                 logger.info("Embedding model %s is not on this computer yet; downloading it", self.name)
-        return {n: self._fetch(repo, n, False) for n in names}
+        try:
+            return {n: self._fetch(repo, n, False) for n in names}
+        except Exception as e:  # noqa: BLE001 - the first download failed: say what to do, not the library's words
+            raise EmbeddingModelError(
+                f"The embedding model {self.name} is not on this computer and could not be downloaded from Hugging Face "
+                f"({type(e).__name__}). Connect to the internet once and process the document again, or choose online search "
+                "in Settings > Learning (Searching documents).") from e
 
     def _load(self):
         with self._lock:

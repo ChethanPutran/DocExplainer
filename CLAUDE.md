@@ -271,6 +271,8 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 - Web view pack (D26, X6): the program without Python has no WebEngine; `gui/utils/web_pack.py` (lists of the pack, `download` checked against the SHA-256 in
   `web_pack.json` that `scripts/build_binary.py` writes into the program, `load` before `QApplication` in `main.py`), `widgets/common/web_pack_bar.py` (the offer above
   a web page's saved copy, then Restart now). Pack folder: `addons.location`. A source install never sees any of it.
+- First-use downloads (D26 X7): sizes in `ui/.../defaults/models.yaml`; `speech_model.download_note` / `downloaded` (no network call); a failed first download
+  raises a message that says what to do (`ModelLoadError`, `EmbeddingModelError`).
 - Splash (`widgets/common/splash.py`) is drawn in code, one branch for each start-up step; the app icon is `assets/icons/app_icon.svg`.
 - No emojis in the UI: use `gui/styles/icons.py` (`icon(name)`, small inline SVGs; add a shape there for a new one).
 

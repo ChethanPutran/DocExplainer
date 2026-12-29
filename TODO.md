@@ -188,7 +188,9 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
   wrong checksum, and tried by hand on the AppImage.
   Built 2026-12-30 (`gui/utils/web_pack.py`, `widgets/common/web_pack_bar.py`, the pack in `scripts/build_binary.py`): pack 85 MB (.tar.xz), AppImage 272 MB.
   The frozen folder loaded the real pack and showed a live page (local server). Left: tried by the owner on the AppImage; the full UI suite.
-- [ ] **X7** Models downloaded on first use, with their size shown. Done when: no network gives a clear message.
+- [x] **X7** Models downloaded on first use, with their size shown. Done when: no network gives a clear message.
+  Done 2026-12-30: `defaults/models.yaml` (sizes), `speech_model.download_note` in the microphone's status, clear errors for Whisper, Moonshine and
+  the embedding model; tried with `HF_HUB_OFFLINE=1`. Voices already show their size in the picker.
 - [ ] **X8** `scripts/build_binary.py` and the AppImage. Done when: it runs on a clean machine and the download is under 200 MB.
   The script exists (2026-12-29): clean venv, PyInstaller, trimming, smoke test, AppImage of 276 MB that starts. Left: local OCR as a pack (~40 MB),
   trimming Qt, a try on a clean machine.

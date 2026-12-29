@@ -97,6 +97,11 @@ cannot be made reliable, the fallback is a second AppImage with WebEngine inside
 package and was 97 MB) and `web_pack.json` (address, size, SHA-256) into the program. The pack also needs `libQt6PrintSupport` and
 `libpyside6qml` (found on the first frozen try). Loading from outside the bundle works: the frozen folder loaded the pack and showed a live page.
 
+## 5b. Built: first-use downloads (2026-12-30, X7)
+The microphone's status says "downloading the speech model Whisper base, 148 MB, only this once" while a model is fetched (sizes in
+`ui/.../defaults/models.yaml`; the cache is asked without a network call). Without a network: Whisper, Moonshine and the embedding model each
+say what is missing, and to connect once or choose the online model (D27). Voices show their size in the picker (D28).
+
 ## 6. Other systems
 Windows and macOS need their own runners: a GitHub Actions workflow on a version tag builds there and attaches the files to the release.
 macOS needs signing to open without warnings (Apple developer account: owner's decision). Not part of 0.1.0.dev2.
