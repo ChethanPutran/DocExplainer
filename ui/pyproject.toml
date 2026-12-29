@@ -28,8 +28,7 @@ dependencies = [
     "piper-tts>=1.3",
     "PyAudio>=0.2.11",
     "sounddevice>=0.4.6",
-    "openai-whisper>=20231117",
-    "torch>=2.0.0",                   # speech model device choice (whisper needs it too)
+    "faster-whisper>=1.1",            # speech to text on ctranslate2: no torch (D26)
 ]
 
 [project.optional-dependencies]

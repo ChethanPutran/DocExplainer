@@ -129,7 +129,8 @@ Key ideas
 - AI features appear only when the document is ready on the server (`MainWindow._refresh_ai`); until then the document is fully
   readable and the sidebar shows progress. Right-click menu on the viewers: Copy/Select all always; Explain/Summarize/Ask greyed
   until ready. PDF pages are images: the menu acts on the clicked page's text.
-- Voice: `VoiceInput` is a hidden recogniser (Whisper, resident, idle-unload); the chat panel's mic button drives it and the words go
+- Voice: `VoiceInput` is a hidden recogniser (Whisper on faster-whisper/ctranslate2, no torch; resident, idle-unload; `speech_model.SpeechModel`
+  answers as openai-whisper did and reads the WAV itself, not through PyAV; a GPU that fails on its first run falls back to the CPU); the chat panel's mic button drives it and the words go
   into the input box. `SentenceSpeaker` (Piper) announces each sentence when its sound begins, with its length (`PiperEngine.on_audio`),
   and the chat shows the words over that time (`spoken_so_far`). Speaker off: text appears as it is written.
 - Level of the answers (D04): the chat's level box (`auto` = the tutor's guess), kept for each document in `recent.json`; "My background" is

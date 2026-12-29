@@ -3,7 +3,6 @@ import logging
 import queue
 import tempfile
 import threading
-import warnings
 
 import speech_recognition as sr
 from PySide6.QtWidgets import QPushButton, QVBoxLayout, QLabel
@@ -20,9 +19,6 @@ logger = logging.getLogger(__name__)
 
 # Must run before PyAudio/PortAudio opens a device: it is what prints the ALSA/JACK noise.
 silence_audio_library_noise()
-
-# We choose the CPU on purpose when the GPU is unusable; whisper's reminder is then just noise.
-warnings.filterwarnings("ignore", message="Performing inference on CPU when CUDA is available")
 
 
 def audio_stats(audio) -> tuple:

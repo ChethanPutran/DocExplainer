@@ -216,10 +216,77 @@ def test_wait_ready_times_out():
 
 
 # ---------------------------------------------------------------------------- default loader
-def test_default_loader_loads_on_the_device_pick_device_chose(monkeypatch):
-    seen = {}
-    monkeypatch.setitem(sys.modules, "whisper", types.SimpleNamespace(
-        load_model=lambda name, device=None: seen.update(name=name, device=device) or "model"))
-    monkeypatch.setattr(sm, "pick_device", lambda: "cpu")
-    assert sm._default_loader("base") == "model"
-    assert seen == {"name": "base", "device": "cpu"}
+class FakeWhisper:
+    """faster-whisper's WhisperModel: segments as objects, produced lazily; fails on the GPU when told to."""
+    made = []
+
+    def __init__(self, name, device="cpu", compute_type="default", fail_on_gpu=False):
+        self.name, self.device, self.compute_type = name, device, compute_type
+        FakeWhisper.made.append((name, device, compute_type))
+
+    def transcribe(self, audio, **options):
+        if self.device == "cuda" and FakeWhisper.gpu_breaks:
+            raise RuntimeError("Library libcublas.so.12 is not found")
+        segments = [types.SimpleNamespace(text=" Hello", no_speech_prob=0.1, avg_logprob=-0.2),
+                    types.SimpleNamespace(text=" hum", no_speech_prob=0.95, avg_logprob=-1.5)]
+        return iter(segments), types.SimpleNamespace(language="en")
+
+
+@pytest.fixture
+def fake_whisper(monkeypatch):
+    FakeWhisper.made, FakeWhisper.gpu_breaks = [], False
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=FakeWhisper))
+    monkeypatch.setitem(sys.modules, "ctranslate2", types.SimpleNamespace(
+        get_cuda_device_count=lambda: 1, get_supported_compute_types=lambda d: {"cuda": {"float32", "int8"}, "cpu": {"int8", "float32"}}[d]))
+    monkeypatch.delenv("DOC_EXPLAINER_WHISPER_DEVICE", raising=False)
+    return FakeWhisper
+
+
+def wav(path, rate, channels, seconds=1.0, hz=440.0):
+    import wave
+
+    import numpy as np
+    t = np.arange(int(rate * seconds)) / rate
+    tone = (0.5 * np.sin(2 * np.pi * hz * t) * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(channels)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(np.repeat(tone, channels).tobytes())
+    return path
+
+
+def test_a_microphone_wav_is_read_as_mono_16_khz_without_pyav(tmp_path):
+    """faster-whisper's own decoder (PyAV) broke between versions; the app's WAV is read here."""
+    import numpy as np
+    for rate, channels in ((48000, 2), (22050, 1), (16000, 1)):
+        audio = sm.read_wav(wav(tmp_path / f"{rate}.wav", rate, channels))
+        assert audio.dtype == np.float32 and abs(audio.size - 16000) <= 1
+        peak = np.argmax(np.abs(np.fft.rfft(audio))) * 16000 / audio.size
+        assert abs(peak - 440) < 2 and 0.45 < np.abs(audio[2000:-2000]).max() < 0.55       # the same tone, the same level
+    high = sm.read_wav(wav(tmp_path / "high.wav", 48000, 1, hz=12000))                    # above what 16 kHz can hold
+    assert np.abs(high[2000:-2000]).max() < 0.05                                          # filtered out, not folded down
+
+
+def test_the_default_loader_uses_faster_whisper_and_answers_as_whisper_did(fake_whisper, tmp_path):
+    """D26 X3: no torch. The transcriber and the noise filter read the same ``{text, segments}`` as before."""
+    from doc_explainer_ui.gui.widgets.voice.speech_filter import spoken_text
+    model = sm._default_loader("base")
+    assert fake_whisper.made == [("base", "cuda", "int8")] and model.device == "cuda"
+    result = model.transcribe(str(wav(tmp_path / "clip.wav", 44100, 1)), fp16=False, condition_on_previous_text=False)
+    assert result["text"] == " Hello hum" and result["segments"][0] == {"text": " Hello", "no_speech_prob": 0.1, "avg_logprob": -0.2}
+    assert spoken_text(result) == "Hello"                                         # the doubtful part is dropped as before
+
+
+def test_a_gpu_that_fails_on_its_first_run_falls_back_to_the_cpu(fake_whisper):
+    fake_whisper.gpu_breaks = True
+    model = sm._default_loader("small")
+    assert model.device == "cpu" and fake_whisper.made == [("small", "cuda", "int8"), ("small", "cpu", "int8")]
+
+
+def test_the_device_can_be_forced_and_no_gpu_means_the_cpu(fake_whisper, monkeypatch):
+    monkeypatch.setenv("DOC_EXPLAINER_WHISPER_DEVICE", "cpu")
+    assert sm.pick_device() == "cpu"
+    monkeypatch.delenv("DOC_EXPLAINER_WHISPER_DEVICE")
+    sys.modules["ctranslate2"].get_cuda_device_count = lambda: 0
+    assert sm.pick_device() == "cpu" and sm._default_loader("tiny").device == "cpu"

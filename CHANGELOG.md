@@ -4,6 +4,7 @@ Versions follow [PEP 440](https://peps.python.org/pep-0440/). Dev versions (`.de
 
 ## Unreleased
 
+- Speech recognition runs on faster-whisper (ctranslate2) instead of openai-whisper and torch; its model downloads once on first use.
 - A frozen (bundled) app starts its own executable as the service (`--serve`).
 - Each paper chooses its Modelwright project in the Model tab; models and comparisons stay in the project they were made in.
 - "Open in Studio" links name the graph's Modelwright project (`{project}` in `modelwright.studio_url`).

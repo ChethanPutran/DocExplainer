@@ -1,4 +1,6 @@
-"""Voice input must not try to use a GPU this PyTorch build cannot run on."""
+"""Voice input uses a GPU only where ctranslate2 sees one; one that fails when the model first runs falls back to the CPU
+(``test_speech_model.py``). Torch is not asked any more (D26 X3)."""
+import sys
 import types
 
 import pytest
@@ -6,13 +8,9 @@ import pytest
 from doc_explainer_ui.gui.widgets.voice import voice_input as vi
 
 
-def fake_torch(monkeypatch, available=True, cc=(6, 1), archs=("sm_75", "sm_80", "sm_90", "compute_120")):
-    cuda = types.SimpleNamespace(
-        is_available=lambda: available,
-        get_device_capability=lambda: cc,
-        get_arch_list=lambda: list(archs),
-    )
-    monkeypatch.setitem(__import__("sys").modules, "torch", types.SimpleNamespace(cuda=cuda))
+def fake_ctranslate2(monkeypatch, gpus=1, probe=None):
+    count = probe or (lambda: gpus)
+    monkeypatch.setitem(sys.modules, "ctranslate2", types.SimpleNamespace(get_cuda_device_count=count))
 
 
 @pytest.fixture(autouse=True)
@@ -20,37 +18,26 @@ def _no_override(monkeypatch):
     monkeypatch.delenv("DOC_EXPLAINER_WHISPER_DEVICE", raising=False)
 
 
-def test_old_gpu_without_kernels_falls_back_to_cpu(monkeypatch):   # the reported MX350 case
-    fake_torch(monkeypatch, cc=(6, 1))
-    assert vi.pick_device() == "cpu"
-
-
-def test_no_gpu_means_cpu(monkeypatch):
-    fake_torch(monkeypatch, available=False)
-    assert vi.pick_device() == "cpu"
-
-
-def test_supported_gpu_is_used(monkeypatch):
-    fake_torch(monkeypatch, cc=(8, 6), archs=("sm_75", "sm_86"))
+def test_a_gpu_ctranslate2_sees_is_tried_and_none_means_cpu(monkeypatch):     # the MX350 (6.1) runs ctranslate2's int8
+    fake_ctranslate2(monkeypatch, gpus=1)
     assert vi.pick_device() == "cuda"
-
-
-def test_newer_gpu_can_use_ptx_forward_compatibility(monkeypatch):
-    fake_torch(monkeypatch, cc=(8, 9), archs=("sm_75", "sm_86", "compute_86"))
-    assert vi.pick_device() == "cuda"
-    fake_torch(monkeypatch, cc=(6, 1), archs=("sm_75", "compute_75"))   # PTX needs cc >= its target
+    fake_ctranslate2(monkeypatch, gpus=0)
     assert vi.pick_device() == "cpu"
 
 
 def test_probing_errors_fall_back_to_cpu(monkeypatch):
-    fake_torch(monkeypatch)
-    monkeypatch.setattr(__import__("sys").modules["torch"].cuda, "get_device_capability",
-                        lambda: (_ for _ in ()).throw(RuntimeError("driver exploded")))
+    fake_ctranslate2(monkeypatch, probe=lambda: (_ for _ in ()).throw(RuntimeError("driver exploded")))
     assert vi.pick_device() == "cpu"
 
 
+def test_torch_is_not_imported_to_choose(monkeypatch):
+    fake_ctranslate2(monkeypatch, gpus=1)
+    monkeypatch.setitem(sys.modules, "torch", None)                 # importing it would fail
+    assert vi.pick_device() == "cuda"
+
+
 def test_environment_override_wins(monkeypatch):
-    fake_torch(monkeypatch, cc=(6, 1))
+    fake_ctranslate2(monkeypatch, gpus=0)
     monkeypatch.setenv("DOC_EXPLAINER_WHISPER_DEVICE", "cuda")
     assert vi.pick_device() == "cuda"
     monkeypatch.setenv("DOC_EXPLAINER_WHISPER_DEVICE", "nonsense")
