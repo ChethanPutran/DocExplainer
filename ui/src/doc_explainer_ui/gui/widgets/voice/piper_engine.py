@@ -29,6 +29,8 @@ def installed_voices(folder: str) -> List[str]:
 
 def voice_for(voice, language: str) -> Tuple[str, str]:
     """(the Piper voice for answers in ``language``, "") or ("", why there is none). ``voice`` is the UI's VoiceConfig."""
+    if voice.output_where == "online":
+        return "", ""                    # the provider's voice reads every language it is sent
     if voice.output_engine.lower() == "system":
         return ("", "") if language == "English" else ("", f"The system voice does not read {language}. Choose a Piper voice in Settings > Voice.")
     installed, code = installed_voices(voice.piper_voices_dir), LANGUAGES.get(language, "")
@@ -43,9 +45,10 @@ def voice_for(voice, language: str) -> Tuple[str, str]:
     return "", f"There is no voice for {language}, so the answer is not read aloud. Put {need} into {voice.piper_voices_dir}."
 
 
-class PiperEngine:
-    def __init__(self, model_path: Path):
-        self._voice = _load(str(model_path))
+class SoundPlayer:
+    """What every engine that makes its own sound shares: pyttsx3's shape, and playing one sentence through the sound server."""
+
+    def __init__(self):
         self._text = ""
         self._length_scale = 1.0
         self._volume = 1.0
@@ -63,24 +66,21 @@ class PiperEngine:
         self._text = text
 
     def runAndWait(self) -> None:
-        import numpy as np
-        import sounddevice as sd
-        from piper import SynthesisConfig
-
         text, self._text = self._text, ""
         self._stopped.clear()
-        cfg = SynthesisConfig(length_scale=self._length_scale, volume=self._volume)
+        sound, rate = self._sound(text)
+        if sound is not None and len(sound) and not self._stopped.is_set():
+            self._play(sound, rate)
+
+    def _sound(self, text: str):
+        """(int16 samples, samples a second) of ``text``; (None, 0) when stopped meanwhile."""
+        raise NotImplementedError
+
+    def _play(self, sound, rate: int) -> None:
+        import sounddevice as sd
+
         stream = None
         try:
-            pieces = []
-            for chunk in self._voice.synthesize(text, cfg):             # one sentence: usually a single piece
-                if self._stopped.is_set():
-                    return
-                pieces.append(np.frombuffer(chunk.audio_int16_bytes, dtype=np.int16))
-            sound = np.concatenate(pieces) if pieces else np.zeros(0, dtype=np.int16)
-            if not len(sound):
-                return
-            rate = self._voice.config.sample_rate
             stream = sd.OutputStream(device=speaker_index(), samplerate=rate, channels=1, dtype="int16")
             self._stream = stream
             stream.start()
@@ -106,6 +106,24 @@ class PiperEngine:
                 stream.abort()
             except Exception:  # noqa: BLE001
                 pass
+
+
+class PiperEngine(SoundPlayer):
+    def __init__(self, model_path: Path):
+        super().__init__()
+        self._voice = _load(str(model_path))
+
+    def _sound(self, text: str):
+        import numpy as np
+        from piper import SynthesisConfig
+
+        cfg = SynthesisConfig(length_scale=self._length_scale, volume=self._volume)
+        pieces = []
+        for chunk in self._voice.synthesize(text, cfg):                  # one sentence: usually a single piece
+            if self._stopped.is_set():
+                return None, 0
+            pieces.append(np.frombuffer(chunk.audio_int16_bytes, dtype=np.int16))
+        return (np.concatenate(pieces) if pieces else np.zeros(0, dtype=np.int16)), self._voice.config.sample_rate
 
 
 def _system_engine():
@@ -139,10 +157,16 @@ def sample_speaker(folder: str, rate: Callable[[], int], volume: Callable[[], fl
     return speak
 
 
-def engine_factory(voice) -> Callable:
-    """``voice`` is the UI's VoiceConfig. It is read each time an engine is made, so a changed setting applies."""
+def engine_factory(voice, say: Optional[Callable[[str], bytes]] = None) -> Callable:
+    """``voice`` is the UI's VoiceConfig. It is read each time an engine is made, so a changed setting applies. ``say``: the service's
+    reading aloud (``client.say``), used when ``voice.output_where`` is online; never instead of a local voice that fails."""
     def make(name: str = ""):
         """``name``: of a Piper voice for another language; "" = the voice of the settings."""
+        if voice.output_where == "online":
+            if say is None:
+                raise RuntimeError("Reading aloud online needs the service; it is not connected.")
+            from .online_speech import OnlineEngine
+            return OnlineEngine(say)
         choice = voice.output_engine.lower()
         if choice == "system":
             return _system_engine()

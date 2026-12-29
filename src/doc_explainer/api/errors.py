@@ -50,6 +50,7 @@ ERRORS = {
     "paper_not_opened":       ErrorSpec(409, -32036),
     "news_not_found":         ErrorSpec(404, -32037),
     "news_not_due":           ErrorSpec(409, -32038),
+    "speech_unavailable":     ErrorSpec(503, -32039),
 }
 
 

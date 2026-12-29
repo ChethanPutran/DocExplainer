@@ -44,6 +44,7 @@ from .errors import ServiceError
 from .jobs import CANCELLED, FAILED, INTERRUPTED, PAUSED, QUEUED, RUNNING, SUCCEEDED, JobStore, now
 from .learning import LearningApi
 from .llm_settings import LlmSettings
+from .speech import OnlineSpeech
 from .lab import LabApi
 from .library import LibraryApi
 from .regions import RegionsApi
@@ -168,6 +169,7 @@ class DocumentApiService:
         self.lab = LabApi(system, self._owned, self._guard)
         self.llm = LlmSettings(system, settings.llm_config_path)
         self.usage = UsageApi(system, self._registry.list, self.llm)
+        self.speech = OnlineSpeech(system, self.llm)
 
     def close(self) -> None:
         """Stop accepting work. A running job ends at its next step and is kept as paused: its pages do not count as processed."""

@@ -14,6 +14,7 @@ waiting after your own program restarts).
 """
 from __future__ import annotations
 import asyncio
+import base64
 import os
 import time
 from pathlib import Path
@@ -540,6 +541,18 @@ class DocExplainerClient(_Base):
     def llm_models(self, provider: str) -> List[m.LlmModel]:
         """The models a provider offers, with prices where it lists them."""
         return [m.LlmModel.model_validate(x) for x in self._call("llm_models", provider=provider)["models"]]
+
+    def speech_info(self) -> m.SpeechInfo:
+        """Speech to text and reading aloud through the chat model's provider: the models and their prices."""
+        return m.SpeechInfo.model_validate(self._call("speech_info"))
+
+    def transcribe(self, audio: bytes, language: Optional[str] = None) -> str:
+        """The text of a recorded question (a WAV file, at most two minutes), by the provider. ``language``: ISO 639-1, None = found out."""
+        return self._call("transcribe", audio_b64=base64.b64encode(audio).decode(), language=language)["text"]
+
+    def say(self, text: str, voice: Optional[str] = None) -> bytes:
+        """``text`` read aloud by the provider, as a WAV file."""
+        return base64.b64decode(self._call("say", text=text, voice=voice)["audio_b64"])
 
     def usage(self, days: int = 0, time_zone: Optional[str] = None) -> m.UsageReport:
         """What the language model cost: in total and by day, document, conversation, activity and model. ``days``: today and
@@ -1212,6 +1225,18 @@ class AsyncDocExplainerClient(_Base):
         """Switch the server's model (None = the provider's default). Fails, changing nothing, if it does not answer."""
         return m.LlmInfo.model_validate(await self._call("set_llm", provider=provider, model=model, vision_model=vision_model,
                                                          reasoning_level=reasoning_level))
+
+    async def speech_info(self) -> m.SpeechInfo:
+        """Speech to text and reading aloud through the chat model's provider: the models and their prices."""
+        return m.SpeechInfo.model_validate(await self._call("speech_info"))
+
+    async def transcribe(self, audio: bytes, language: Optional[str] = None) -> str:
+        """The text of a recorded question (a WAV file, at most two minutes), by the provider. ``language``: ISO 639-1, None = found out."""
+        return (await self._call("transcribe", audio_b64=base64.b64encode(audio).decode(), language=language))["text"]
+
+    async def say(self, text: str, voice: Optional[str] = None) -> bytes:
+        """``text`` read aloud by the provider, as a WAV file."""
+        return base64.b64decode((await self._call("say", text=text, voice=voice))["audio_b64"])
 
     async def llm_models(self, provider: str) -> List[m.LlmModel]:
         """The models a provider offers, with prices where it lists them."""

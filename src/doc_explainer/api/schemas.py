@@ -178,6 +178,42 @@ class LlmModels(_Response):
     models: List[LlmModel] = Field(default_factory=list)
 
 
+class SpeechInfo(_Response):
+    """Speech through the chat model's provider (D27): what it offers, and the prices from its list (None = not offered or not known)."""
+    provider: str
+    transcription_model: Optional[str] = None
+    speech_model: Optional[str] = None
+    voice: Optional[str] = None
+    price_per_hour: Optional[float] = None                  # US dollars for an hour of recorded sound
+    price_per_million_characters: Optional[float] = None    # US dollars for a million characters read aloud
+
+
+class TranscribeBody(_Request):
+    audio_b64: str = Field(min_length=8, max_length=8_000_000)       # a WAV file, base64 (two minutes of 16 kHz mono fit)
+    language: Optional[str] = Field(default=None, min_length=2, max_length=5, pattern=r"^[a-z]{2,3}$")   # ISO 639-1; None = found out
+
+
+class Transcript(_Response):
+    text: str
+
+
+class SayBody(_Request):
+    text: str = Field(min_length=1, max_length=4000)
+    voice: Optional[str] = Field(default=None, max_length=80)        # a voice of the provider's speech model; None = the configured one
+
+
+class SpeechSound(_Response):
+    audio_b64: str                                          # a WAV file, base64
+
+
+def decode_b64(value: str, name: str) -> bytes:
+    try:
+        return base64.b64decode(value, validate=True)
+    except (binascii.Error, ValueError):
+        from .errors import ServiceError
+        raise ServiceError("invalid_params", f"{name} is not valid base64.")
+
+
 class BalanceBody(_Request):
     amount: Optional[float] = Field(default=None, ge=0, le=1_000_000)  # US dollars left now; None = forget it
 

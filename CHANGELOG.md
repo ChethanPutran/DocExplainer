@@ -4,6 +4,7 @@ Versions follow [PEP 440](https://peps.python.org/pep-0440/). Dev versions (`.de
 
 ## Unreleased
 
+- Speech to text and reading aloud can go through the chat model's provider (Settings > Voice; asks first, with the price). Service: `/v1/speech`, `/v1/speech/transcribe`, `/v1/speech/say`.
 - Settings > Voice has a voice picker: 43 Piper voices in 11 languages, by language, accent and female or male, with Play; a voice downloads when asked.
 - `scripts/build_binary.py` builds a program that runs without Python (a folder and an AppImage, 276 MB, without the web view).
 - torch is no longer installed by default: only `embeddings.engine: torch` needs it (`pip install 'doc-explainer[torch]'`).

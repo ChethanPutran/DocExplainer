@@ -197,7 +197,10 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [ ] **Y2** Embeddings: the index records its embedder, `OnlineEmbedder`, re-embedding after a switch as a job. Done when: tested with a fake endpoint.
 - [ ] **Y3** OCR by the vision model. Done when: tested with the scripted model, and the page count is shown before processing.
 - [ ] **Y4** Speech to text online (`POST /v1/speech/transcribe`). Done when: tested, and tried live with the microphone.
+  Built 2026-12-29 (`api/speech.py`, `widgets/voice/online_speech.py`, Settings > Voice "Speech to text"); tested with a fake provider. NOT tried live: that
+  is a paid call and needs the owner's permission.
 - [ ] **Y5** Reading aloud online (`POST /v1/speech/say`). Done when: tested, and tried live; the words still follow the voice.
+  Built 2026-12-29 with Y4 (`OnlineEngine` plays like Piper, so `on_audio` still times the words). NOT tried live.
 - [ ] **Y6** Settings page "Models on this computer", with the dialogs. Done when: tried in the app; a cancelled dialog changes nothing.
 
 ## Voices ([D28](docs/design/d28-voices.md))

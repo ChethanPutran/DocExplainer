@@ -185,7 +185,10 @@ class VoiceInput(BaseWidget):
     recording_changed = Signal(bool)     # the microphone was switched on or off (also when it failed)
     status_changed = Signal(str)         # what the microphone is doing, for whoever shows it
 
-    def __init__(self, parent=None, signals=None, voice_config=None):
+    def __init__(self, parent=None, signals=None, voice_config=None, transcribe=None):
+        """``transcribe(wav, language)``: the service's speech to text (``client.transcribe``), used when ``voice.input_where`` is
+        online; the Whisper model on this computer is then never loaded."""
+        self._online = transcribe
         self._voice_config = voice_config
         self.listening_thread = None
         self.is_recording = False
@@ -198,10 +201,21 @@ class VoiceInput(BaseWidget):
         cache = get_model_cache()
         if voice_config is not None:
             cache.configure(idle_unload_s=voice_config.model_idle_unload_s)
-            if voice_config.preload_model:  # load in the background now: even the first use is instant
+            if voice_config.preload_model and voice_config.input_where != "online":  # load now: even the first use is instant
                 cache.start_loading(voice_config.whisper_model)
 
         logger.info("VoiceInput widget initialized")
+
+    def _is_online(self) -> bool:
+        return bool(self._voice_config and self._voice_config.input_where == "online")
+
+    def _models(self):
+        if not self._is_online():
+            return None                                  # the shared Whisper cache
+        if self._online is None:
+            raise RuntimeError("Speech to text online needs the service; it is not connected.")
+        from .online_speech import OnlineModels
+        return OnlineModels(self._online)
 
     def _model_name(self) -> str:
         return self._voice_config.whisper_model if self._voice_config else "base"
@@ -278,7 +292,8 @@ class VoiceInput(BaseWidget):
 
         logger.info("Starting voice input")
         try:
-            thread = ListeningThread(self._model_name())
+            models = self._models()
+            thread = ListeningThread(self._model_name(), cache=models)
             thread.device = self._microphone = choose_microphone(self._voice_config.input_device if self._voice_config else "auto")
             thread.no_words.connect(self._on_no_words)
             thread.text_recognized.connect(self._on_text_recognized)
@@ -291,7 +306,7 @@ class VoiceInput(BaseWidget):
             self.listening_thread = thread
             self.is_recording = True
             self._mic_ready = False
-            self._model_ready = get_model_cache().is_ready(self._model_name())
+            self._model_ready = (models or get_model_cache()).is_ready(self._model_name())
             self.record_button.setText("Stop Listening")
             self.record_button.setIcon(icon("stop", ALERT))
             self._refresh_status()  # "Starting microphone..." until the thread says it is capturing

@@ -96,6 +96,7 @@ class LlmSettings:
         self._path = Path(config_path).expanduser() if config_path else None
         self._lock = threading.Lock()
         self._prices: Dict[str, Tuple[float, dict]] = {}       # provider -> (when to ask again, {model: (in, out)})
+        self._lists: Dict[str, Tuple[float, Dict[str, dict]]] = {}   # provider -> (when to ask again, {id: entry})
 
     @property
     def path(self) -> Path:
@@ -119,8 +120,8 @@ class LlmSettings:
                                "key_set": not p.get("api_key_env") or bool(os.getenv(p["api_key_env"]))}
                               for name, p in cfg.providers.items()]}
 
-    def models(self, provider: str) -> List[dict]:
-        """What the provider says it offers (only providers with a listed endpoint can be asked)."""
+    def _listed(self, provider: str) -> List[dict]:
+        """The provider's list as it sends it (only providers with a listed endpoint can be asked)."""
         profile = self._profile(provider)
         url = profile.get("models_url") or (profile.get("base_url") and profile["base_url"].rstrip("/") + "/models")
         if not url:
@@ -130,10 +131,29 @@ class LlmSettings:
             response = httpx.get(url, timeout=15,
                                  headers={"Authorization": f"Bearer {key}"} if key else {})
             response.raise_for_status()
-            listed = [_model(m, profile) for m in response.json()["data"]]
-            return sorted((m for m in listed if m), key=lambda m: m["id"])
+            data = response.json()["data"]
+            if not isinstance(data, list):
+                raise TypeError("data is not a list")
+            return data
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as e:
             raise ServiceError("processing_failed", f"Could not get the model list of {provider}: {str(e)[:200]}")
+
+    def models(self, provider: str) -> List[dict]:
+        """The models of the provider that can chat."""
+        profile = self._profile(provider)
+        try:
+            listed = [_model(m, profile) for m in self._listed(provider)]
+        except (KeyError, TypeError, AttributeError) as e:
+            raise ServiceError("processing_failed", f"Could not get the model list of {provider}: {str(e)[:200]}")
+        return sorted((m for m in listed if m), key=lambda m: m["id"])
+
+    def listing(self, provider: str) -> Dict[str, dict]:
+        """Every entry of the provider's list by id, speech and embeddings too, kept for some hours (prices of speech are read here)."""
+        until, entries = self._lists.get(provider, (0.0, {}))
+        if time.monotonic() >= until:
+            entries = {str(m.get("id")): m for m in self._listed(provider) if isinstance(m, dict)}
+            self._lists[provider] = time.monotonic() + _PRICES_KEPT, entries
+        return entries
 
     def price_of(self, provider: str, model: str) -> Optional[Tuple[float, float]]:
         """US dollars for a million tokens in and out, from the provider's list; None = not known. Lists are kept for some hours."""
