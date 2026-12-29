@@ -74,6 +74,9 @@ explanation:
   background: ""       # about you, e.g. "Physics student, comfortable with linear algebra"; sent with each question to the tutor's model
 
 # Cache settings
+addons:
+  location: "~/.doc_explainer/addons"   # parts downloaded on request: the web view of the program without Python (D26)
+
 cache:
   enabled: true
   size_mb: 500

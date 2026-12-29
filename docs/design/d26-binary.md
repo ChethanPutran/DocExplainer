@@ -92,6 +92,11 @@ only when the reader asks for it (section 3, item 5). Source installs keep WebEn
 Risk: loading Qt libraries that are not next to the program is the least certain part of this plan. Step 1 of section 7 tries it first; if it
 cannot be made reliable, the fallback is a second AppImage with WebEngine inside (about 230 MB), and the reader chooses one to download.
 
+## 5a. Built: the web view pack (2026-12-30, X6)
+`gui/utils/web_pack.py` and `widgets/common/web_pack_bar.py`; the build writes `webengine-<qt>-x86_64.tar.xz` (85 MB; xz, as zstd needs a
+package and was 97 MB) and `web_pack.json` (address, size, SHA-256) into the program. The pack also needs `libQt6PrintSupport` and
+`libpyside6qml` (found on the first frozen try). Loading from outside the bundle works: the frozen folder loaded the pack and showed a live page.
+
 ## 6. Other systems
 Windows and macOS need their own runners: a GitHub Actions workflow on a version tag builds there and attaches the files to the release.
 macOS needs signing to open without warnings (Apple developer account: owner's decision). Not part of 0.1.0.dev2.

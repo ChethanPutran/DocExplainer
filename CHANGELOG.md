@@ -4,6 +4,7 @@ Versions follow [PEP 440](https://peps.python.org/pep-0440/). Dev versions (`.de
 
 ## Unreleased
 
+- The program without Python can download the live web view (85 MB) with one button above a web page; it starts with the next start.
 - Moonshine as a second engine for the microphone, English only (Settings > Voice, `pip install 'doc-explainer-ui[moonshine]'`). For other languages Whisper listens, and the app says so.
 - Kokoro voices for reading aloud (46, in 8 languages; `pip install 'doc-explainer-ui[kokoro]'`). More natural than Piper, slower: the picker times it on your computer and says when answers would start late. Piper stays the default.
 - Scanned pages can be read by the vision model (Settings > Learning). Before a new PDF with scanned pages is processed that way, the app says how many there are and what they cost. Service: `GET|PUT /v1/ocr`.

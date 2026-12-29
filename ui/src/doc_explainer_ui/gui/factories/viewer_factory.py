@@ -36,6 +36,13 @@ class ViewerFactory:
             from ..widgets.viewers import web_viewer
             if web_viewer.available():
                 return web_viewer.WebViewer(signals=signals)
+            from ..utils import web_pack
+            pack = web_pack.offered()                                # the program without Python: offer the web view
+            if pack is not None:
+                from ..widgets.common.web_pack_bar import WebPackBar
+                viewer = viewer_class(signals=signals)
+                viewer.layout().insertWidget(0, WebPackBar(pack, viewer))
+                return viewer
         if viewer_class:
             return viewer_class(signals=signals)
         

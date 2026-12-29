@@ -5,12 +5,15 @@
     python3 scripts/build_binary.py --out /tmp/b --no-appimage
 
 Everything comes from a clean virtual environment made here (uv if it is there, else venv and pip), never from the developer's `.venv`,
-so the result depends only on the repository. The web view (Qt WebEngine) is left out: it is a pack downloaded later (D26 section 5).
+so the result depends only on the repository. The web view (Qt WebEngine) is left out: it is a pack built here too, for the same Qt, to attach
+to the same release (``webengine-<qt>-x86_64.tar.xz``); its address, size and SHA-256 go into the program (D26 section 3 item 5).
 After building, the service is started from the bundle and must answer and stop again (the smoke test).
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
+import importlib.util
 import json
 import os
 import shutil
@@ -48,6 +51,7 @@ PRUNE = [
     "libgtk-3.so.0", "libgdk-3.so.0", "libgdk_pixbuf-2.0.so.0", "libatk-1.0.so.0", "libatk-bridge-2.0.so.0",
     "libcairo-gobject.so.2", "libcairo.so.2", "libpango-1.0.so.0", "libpangocairo-1.0.so.0", "libpangoft2-1.0.so.0",
 ]
+RELEASES = "https://github.com/ChethanPutran/DocExplainer/releases/download"
 APPIMAGETOOL = "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
 
 
@@ -102,6 +106,58 @@ def freeze(python: Path, out: Path) -> Path:
         elif target.exists():
             target.unlink()
     return folder
+
+
+def _web_pack_module():
+    """The app's own lists of what the pack holds (``gui/utils/web_pack.py``), loaded without importing the app or Qt."""
+    path = ROOT / "ui" / "src" / "doc_explainer_ui" / "gui" / "utils" / "web_pack.py"
+    spec = importlib.util.spec_from_file_location("web_pack_lists", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def web_pack(python: Path, folder: Path, out: Path) -> Path:
+    """Copy WebEngine and what only it needs out of the build venv's PySide6 into a .tar.xz, take any copy of them out of the program, and
+    write the pack's address, size and SHA-256 into the program, which checks a download against them."""
+    lists = _web_pack_module()
+    found = subprocess.run([str(python), "-c", "import os, PySide6; from PySide6 import QtCore; "
+                            "print(os.path.dirname(PySide6.__file__)); print(QtCore.qVersion())"],
+                           capture_output=True, text=True, check=True).stdout.split()
+    pyside, qt = Path(found[0]), found[1]
+    staging = out / "webengine"
+    shutil.rmtree(staging, ignore_errors=True)
+    parts = [(pyside / "Qt" / "lib" / name, staging / "lib" / name) for name in lists.LIBRARIES]
+    parts += [(pyside / f"{name}.abi3.so", staging / "PySide6" / f"{name}.abi3.so") for name in lists.BINDINGS]
+    parts += [(found, staging / "PySide6" / found.name) for pattern in lists.HELPERS for found in sorted(pyside.glob(pattern))]
+    parts += [(pyside / "Qt" / "libexec" / "QtWebEngineProcess", staging / "libexec" / "QtWebEngineProcess"),
+              (pyside / "Qt" / "resources", staging / "resources"),
+              (pyside / "Qt" / "translations" / "qtwebengine_locales", staging / "translations" / "qtwebengine_locales")]
+    for source, target in parts:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        (shutil.copytree if source.is_dir() else shutil.copy2)(source, target)
+    bundled = folder / "_internal" / "PySide6"
+    for source, _target in parts:                       # never twice: what the pack brings is not in the program
+        twin = bundled / source.relative_to(pyside)
+        if twin.is_dir():
+            shutil.rmtree(twin)
+        elif twin.exists():
+            twin.unlink()
+    archive = out / lists.ARCHIVE.format(qt=qt)
+    archive.unlink(missing_ok=True)
+    print(f"web view pack: compressing {size(staging) / 2 ** 20:.0f} MB (xz -9e, a few minutes)", flush=True)
+    with open(archive, "wb") as f:
+        tar = subprocess.Popen(["tar", "-C", str(staging), "-cf", "-", "."], stdout=subprocess.PIPE)
+        subprocess.run(["xz", "-9e", "-T0"], stdin=tar.stdout, stdout=f, check=True)
+        if tar.wait() != 0:
+            raise SystemExit("tar failed while packing the web view")
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    info = {"qt": qt, "url": f"{RELEASES}/v{version()}/{archive.name}", "size": archive.stat().st_size, "sha256": digest}
+    target = folder / "_internal" / "doc_explainer_ui" / "gui" / "utils" / "web_pack.json"     # where the module's __file__ points
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(info, indent=1), encoding="utf-8")
+    print(f"web view pack: {archive} ({info['size'] / 2 ** 20:.0f} MB), attach it to release v{version()}")
+    return archive
 
 
 def size(path: Path) -> int:
@@ -167,6 +223,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=ROOT / "build" / "binary", help="where everything goes (default: build/binary)")
     parser.add_argument("--keep-venv", action="store_true", help="reuse the virtual environment of an earlier build")
     parser.add_argument("--no-appimage", action="store_true", help="stop after the folder and the smoke test")
+    parser.add_argument("--no-web-pack", action="store_true", help="build no web view pack (the program then never offers one)")
     parser.add_argument("--appimagetool", default="", help="path of appimagetool (downloaded into --out when missing)")
     args = parser.parse_args()
     if not sys.platform.startswith("linux"):
@@ -177,6 +234,8 @@ def main() -> int:
     if not (args.keep_venv and python.exists()):
         python = environment(out)
     folder = freeze(python, out)
+    if not args.no_web_pack:
+        web_pack(python, folder, out)
     print(f"folder: {folder} ({size(folder) / 2 ** 20:.0f} MB)")
     smoke_test(folder)
     if not args.no_appimage:

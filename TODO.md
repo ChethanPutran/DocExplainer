@@ -186,6 +186,8 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
   Done 2026-12-29: `scripts/frozen_entry.py` (the bundle's entry point), `local_server.server_command()`; tests in both suites, the launcher started the real service.
 - [ ] **X6** The web view as a pack downloaded on request, checked, loaded at the next start. Done when: tested with the import blocked and a
   wrong checksum, and tried by hand on the AppImage.
+  Built 2026-12-30 (`gui/utils/web_pack.py`, `widgets/common/web_pack_bar.py`, the pack in `scripts/build_binary.py`): pack 85 MB (.tar.xz), AppImage 272 MB.
+  The frozen folder loaded the real pack and showed a live page (local server). Left: tried by the owner on the AppImage; the full UI suite.
 - [ ] **X7** Models downloaded on first use, with their size shown. Done when: no network gives a clear message.
 - [ ] **X8** `scripts/build_binary.py` and the AppImage. Done when: it runs on a clean machine and the download is under 200 MB.
   The script exists (2026-12-29): clean venv, PyInstaller, trimming, smoke test, AppImage of 276 MB that starts. Left: local OCR as a pack (~40 MB),

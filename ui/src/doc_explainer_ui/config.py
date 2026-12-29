@@ -155,6 +155,11 @@ class ExplanationConfig:
 
 
 @dataclass
+class AddonsConfig:
+    location: str = _D["addons"]["location"]
+
+
+@dataclass
 class CacheConfig:
     enabled: bool = _D["cache"]["enabled"]
     size_mb: int = _D["cache"]["size_mb"]
@@ -219,7 +224,7 @@ class ServerConfig:
 
 
 _SECTIONS = {"window": WindowConfig, "theme": ThemeConfig, "sidebar": SidebarConfig, "time": TimeConfig, "voice": VoiceConfig,
-             "documents": DocumentConfig, "indexing": IndexingConfig, "reading": ReadingConfig, "explanation": ExplanationConfig, "cache": CacheConfig, "news": NewsConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "lab": LabConfig, "logging": LoggingConfig, "system": SystemConfig,
+             "documents": DocumentConfig, "indexing": IndexingConfig, "reading": ReadingConfig, "explanation": ExplanationConfig, "cache": CacheConfig, "addons": AddonsConfig, "news": NewsConfig, "startup": StartupConfig, "knowledge": KnowledgeConfig, "lab": LabConfig, "logging": LoggingConfig, "system": SystemConfig,
              "server": ServerConfig}
 
 
@@ -234,6 +239,7 @@ class UIConfig:
     indexing: IndexingConfig = field(default_factory=IndexingConfig)
     explanation: ExplanationConfig = field(default_factory=ExplanationConfig)
     cache: CacheConfig = field(default_factory=CacheConfig)
+    addons: AddonsConfig = field(default_factory=AddonsConfig)
     reading: ReadingConfig = field(default_factory=ReadingConfig)
     news: NewsConfig = field(default_factory=NewsConfig)
     startup: StartupConfig = field(default_factory=StartupConfig)

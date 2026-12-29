@@ -413,6 +413,14 @@ def main() -> int:
         return 1
 
     # ------------------------------------------------------------------
+    # The web view pack of the program without Python (D26): loaded before any QApplication exists, as Qt requires
+    # ------------------------------------------------------------------
+
+    from doc_explainer_ui.gui.utils import web_pack
+    if web_pack.load_at_start(UIConfig.load().addons.location):
+        logger.info("The live view of web pages comes from the downloaded pack")
+
+    # ------------------------------------------------------------------
     # Start GUI application
     # ------------------------------------------------------------------
 

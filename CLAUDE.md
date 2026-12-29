@@ -268,6 +268,9 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 - Voice picker (D28): Settings > Voice lists `defaults/voices.yaml` (engine, language, accent, gender, files with size and SHA-256) and voices put
   into the folder by hand; `gui/utils/voice_catalog.py` downloads one only when Play or "Use this voice" is pressed, and keeps it only if every file
   matches (`widgets/voice/voice_picker.py`, `piper_engine.sample_speaker`).
+- Web view pack (D26, X6): the program without Python has no WebEngine; `gui/utils/web_pack.py` (lists of the pack, `download` checked against the SHA-256 in
+  `web_pack.json` that `scripts/build_binary.py` writes into the program, `load` before `QApplication` in `main.py`), `widgets/common/web_pack_bar.py` (the offer above
+  a web page's saved copy, then Restart now). Pack folder: `addons.location`. A source install never sees any of it.
 - Splash (`widgets/common/splash.py`) is drawn in code, one branch for each start-up step; the app icon is `assets/icons/app_icon.svg`.
 - No emojis in the UI: use `gui/styles/icons.py` (`icon(name)`, small inline SVGs; add a shape there for a new one).
 
