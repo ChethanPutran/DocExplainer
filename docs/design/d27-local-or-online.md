@@ -93,6 +93,17 @@ scanned page.
   that asks for the text only. Each page is one request; the dialog shows how many pages a scanned document has before it is processed.
 - New operations go into REST, JSON-RPC and both SDK clients, `api/schemas.py`, `api/errors.py` (+ SDK `_BY_CODE`), as every operation does.
 
+### Built (2026-12-29): speech online, Y4 and Y5
+- `GET /v1/speech` (models and prices from the provider's list: `audio_second`, `character`), `POST /v1/speech/transcribe` (`audio_b64`: a WAV, at
+  most 120 s; `language`), `POST /v1/speech/say` (`text`, at most 4000 characters; `voice`) returning `audio_b64` (WAV). RPC `speech.get|transcribe|say`,
+  SDK `speech_info`, `transcribe`, `say`. Error `speech_unavailable` (503): the provider offers none, has no endpoint here, or its key is not set.
+- The models are `transcription_model`, `speech_model`, `speech_voice` in the `providers:` table (AIRouter: `openai/whisper-1`, `openai/tts-1`,
+  `alloy`: the OpenAI form of request). Only the chat model's provider is ever asked.
+- Metered as activity `speech`, tokens 0, cost = listed price times seconds or characters.
+- App: `voice.input_where` / `voice.output_where` (Settings > Voice, `widgets/voice/where_box.py`: going online asks first, with what is sent and the price).
+  `OnlineModels` has the shape of the Whisper cache, so the noise filter still drops silence before anything is sent; `OnlineEngine` plays like Piper.
+  The speech rate setting does not change the provider's voice.
+
 ## 5. Tests (no network, no real models)
 - Fake HTTP endpoints for `/embeddings`, `/audio/transcriptions`, `/audio/speech`; the scripted `Brain` for OCR. Batching, metering, the body
   of each request, errors with their message.

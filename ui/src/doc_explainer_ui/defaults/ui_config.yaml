@@ -30,11 +30,13 @@ voice:
   enabled: true
   input_device: auto           # auto = the Bluetooth headset sound plays through, else the system's; default = always the system's; or an id
   whisper_model: "base"        # speech-to-text model (tiny / base / small / medium)
+  input_where: local           # local = Whisper on this computer; online = the recorded question goes to the chat model's provider (D27)
   model_idle_unload_s: 600     # keep the model in memory; free it after this many idle seconds (0 = never)
   preload_model: false         # true = load it at start-up (uses ~150 MB and some CPU right away)
   output_enabled: true
   output_rate: 150
   output_volume: 0.9
+  output_where: local          # local = the voice below; online = each sentence of an answer goes to the provider, which reads it (D27)
   output_engine: piper         # piper = the Piper neural voice; system = the computer's (eSpeak on Linux); auto = Piper if it works
   piper_voice: en_US-lessac-medium   # a Piper voice name; its .onnx file lives in piper_voices_dir
   piper_voices: {}             # for answers in other languages, e.g. {German: de_DE-thorsten-medium}; without an entry, an installed voice of

@@ -95,7 +95,7 @@ def test_one_choice_is_for_the_whole_app(qapp):
 def voice(tmp_path):
     for name in ("en_US-lessac-medium", "de_DE-thorsten-medium", "tlh-own"):
         (tmp_path / f"{name}.onnx").write_bytes(b"")
-    return SimpleNamespace(output_engine="piper", piper_voice="en_US-lessac-medium", piper_voices={"klingon": "tlh-own", "French": "fr_FR-x"}, piper_voices_dir=str(tmp_path))
+    return SimpleNamespace(output_where="local", output_engine="piper", piper_voice="en_US-lessac-medium", piper_voices={"klingon": "tlh-own", "French": "fr_FR-x"}, piper_voices_dir=str(tmp_path))
 
 
 def test_the_voice_of_a_language(voice):

@@ -1,5 +1,6 @@
 """REST protocol: resource-style routes under ``/v1``. Thin: parse, call the service, return."""
 from __future__ import annotations
+import base64
 import hmac
 import json
 import re
@@ -11,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
+from .schemas import SayBody, SpeechInfo, SpeechSound, TranscribeBody, Transcript, decode_b64
 from .schemas import (BalanceBody, IndexBody, LlmBody, LlmInfo, LlmModels, UsageReport,
     Ack, ChatBody, ChatResult, ExportOut, HistoryOut, DailyReviewOut, ReviewExportOut, ReviewOut, ReviewQuestionsBody, SearchBody, SearchOut, TermsOut, LiteratureReviewBody, LiteratureReviewChanges, LiteratureReviewFile, LiteratureReviewList, LiteratureReviewOut, OutlineBody, SectionText, WriteBody, CardBody, CardChanges, CardOut, ComparisonBody, ComparisonChanges, ComparisonFile, ComparisonList, ComparisonOut, RegionExplainBody, RegionExplanationOut, RegionsOut, NoteBody, NoteOut, SessionCreateBody, SessionDetail, SessionList, SessionOut, SessionRenameBody,
     AnswerBody, AnswerOut, AskBody, ConceptResult, ContextOut, DiagnosticBody, DiagnosticOut, DocumentInfo, DocumentList,
@@ -285,6 +287,18 @@ def build_rest_router() -> APIRouter:
     @router.get("/llm/models", response_model=LlmModels, tags=["system"])
     def llm_models(provider: str = Query(min_length=1, max_length=40), svc: DocumentApiService = Depends(get_service)):
         return {"models": svc.llm.models(provider)}
+
+    @router.get("/speech", response_model=SpeechInfo, tags=["system"], summary="Speech the chat model's provider offers, with prices")
+    def speech_info(user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.speech.describe()
+
+    @router.post("/speech/transcribe", response_model=Transcript, tags=["system"], summary="The text of a recorded question (WAV)")
+    def transcribe(body: TranscribeBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return {"text": svc.speech.transcribe(user, decode_b64(body.audio_b64, "audio_b64"), body.language)}
+
+    @router.post("/speech/say", response_model=SpeechSound, tags=["system"], summary="A sentence read aloud (WAV)")
+    def say(body: SayBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return {"audio_b64": base64.b64encode(svc.speech.say(user, body.text, body.voice)).decode()}
 
     @router.delete("/documents/{doc_id}/knowledge", status_code=204, tags=["knowledge"],
                    summary="Drop the knowledge graph and this reader's tracking; the document stays")

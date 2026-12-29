@@ -117,8 +117,11 @@ class MainWindow(QMainWindow):
         # Voice: the microphone and the speaker live in the chat box (like a chat app). The recogniser itself is a
         # hidden widget that owns the microphone; the chat panel's mic button switches it, its words land in the input.
         voice = self.config.voice
-        self.speaker = SentenceSpeaker(engine_factory=engine_factory(voice), rate=voice.output_rate, volume=voice.output_volume) if voice.output_enabled else None
-        self.voice_input = VoiceInput(self, signals=self.signals, voice_config=voice)
+        wm = self.window_manager                                         # online speech goes through the service (D27); its client of the moment
+        say = (lambda text: wm.client.say(text)) if getattr(wm, "client", None) is not None else None
+        heard = (lambda wav, language: wm.client.transcribe(wav, language)) if getattr(wm, "client", None) is not None else None
+        self.speaker = SentenceSpeaker(engine_factory=engine_factory(voice, say), rate=voice.output_rate, volume=voice.output_volume) if voice.output_enabled else None
+        self.voice_input = VoiceInput(self, signals=self.signals, voice_config=voice, transcribe=heard)
         self.voice_input.hide()
 
         # Sidebar

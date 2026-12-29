@@ -87,6 +87,7 @@ _BY_CODE = {
     "paper_not_opened": InvalidRequestError,
     "news_not_found": NotFoundError,
     "news_not_due": InvalidRequestError,
+    "speech_unavailable": ServerUnavailableError,
     "empty_summary": ProcessingError,
     "paper_not_found": NotFoundError,
     "collection_not_found": NotFoundError,

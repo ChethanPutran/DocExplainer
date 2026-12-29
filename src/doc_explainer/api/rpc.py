@@ -4,6 +4,7 @@ Supports named params, notifications (no ``id`` -> no response) and batches. Met
 once in ``METHODS`` and call the same service methods as the REST routes.
 """
 from __future__ import annotations
+import base64
 import json
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Type
@@ -16,6 +17,7 @@ from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
 from .rest import authorize, current_user, get_service
+from .schemas import SayBody, TranscribeBody, decode_b64
 from .schemas import (BalanceBody, IndexParams, LlmBody, LlmModelsParams, UsageParams,
     Ack, ChatParams, NoteEditParams, NoteIdParams, NoteParams, SessionCreateParams, SessionExportParams, SessionIdParams, SessionRenameParams, TimeZoneParams,
     AnswerParams, AskParams, ConceptParams, ContextParams, DiagnosticParams, DocIdParams, ExplainParams, FeedbackParams,
@@ -59,6 +61,10 @@ METHODS: Dict[str, RpcMethod] = {
     "usage.set_balance":    RpcMethod(BalanceBody, lambda s, u, p: (s.usage.set_balance(p.amount), Ack())[1]),
     "usage.get":            RpcMethod(UsageParams, lambda s, u, p: s.usage.report(u, p.days, p.time_zone)),
     "llm.models":           RpcMethod(LlmModelsParams, lambda s, u, p: {"models": s.llm.models(p.provider)}),
+    "speech.get":           RpcMethod(NoParams, lambda s, u, p: s.speech.describe()),
+    "speech.transcribe":    RpcMethod(TranscribeBody, lambda s, u, p: {"text": s.speech.transcribe(u, decode_b64(p.audio_b64, "audio_b64"),
+                                                                                              p.language)}),
+    "speech.say":           RpcMethod(SayBody, lambda s, u, p: {"audio_b64": base64.b64encode(s.speech.say(u, p.text, p.voice)).decode()}),
     "document.index":       RpcMethod(IndexParams, lambda s, u, p: s.index_pages(u, p.doc_id, p.up_to_page)),
     "document.list":        RpcMethod(NoParams, lambda s, u, p: s.list_documents(u)),
     "job.get":              RpcMethod(JobIdParams, lambda s, u, p: s.get_job(u, p.job_id)),

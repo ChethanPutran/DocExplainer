@@ -36,6 +36,9 @@ providers:
   airouter:                   # list the models your key can use: GET https://api.airouter.in/v1/models
     model: deepseek/deepseek-v4-flash-0731
     vision_model: tencent/hy4-flash   # for pictures; the model above is asked for text only
+    transcription_model: openai/whisper-1   # speech to text online (voice.input_where: online); OpenAI form, POST /audio/transcriptions
+    speech_model: openai/tts-1              # reading aloud online (voice.output_where: online); OpenAI form, POST /audio/speech
+    speech_voice: alloy                     # a voice of the speech model
     base_url: https://api.airouter.in/v1
     listed_price_tokens: 1000000
     credits_url: https://www.airouter.in/settings/credits     # links in Settings > Usage: balance, and every request

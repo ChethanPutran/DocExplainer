@@ -92,6 +92,15 @@ class LlmProvider(_Model):
     key_set: bool = False
 
 
+class SpeechInfo(_Model):
+    provider: str
+    transcription_model: Optional[str] = None
+    speech_model: Optional[str] = None
+    voice: Optional[str] = None
+    price_per_hour: Optional[float] = None                  # US dollars for an hour of recorded sound; None = not offered or not known
+    price_per_million_characters: Optional[float] = None
+
+
 class LlmModel(_Model):
     id: str
     input_price: Optional[float] = None      # US dollars for a million tokens; None = the provider does not say

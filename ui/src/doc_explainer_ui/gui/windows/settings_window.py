@@ -17,6 +17,7 @@ from ..widgets.voice.audio_devices import microphones
 from ..widgets.common.language_box import LanguageBox
 from ..widgets.voice.piper_engine import sample_speaker
 from ..widgets.voice.voice_picker import VoicePicker
+from ..widgets.voice.where_box import WhereBox
 from .usage_page import UsagePage
 from doc_explainer_ui.config import UIConfig
 from ..widgets.common.buttons import plain
@@ -274,6 +275,9 @@ class SettingsWindow(QDialog):
         if self.microphone.findData(c.voice.input_device) < 0:
             self.microphone.addItem("The one chosen before (not connected)", c.voice.input_device)
         self.microphone.setCurrentIndex(self.microphone.findData(c.voice.input_device))
+        info = (lambda: client.speech_info()) if client is not None else None
+        self.stt_where = WhereBox("input", c.voice.input_where, "On this computer (Whisper)", info)
+        self.tts_where = WhereBox("output", c.voice.output_where, "On this computer (the voice chosen below)", info)
         self.whisper = QComboBox()
         self.whisper.addItems(sorted({"tiny", "base", "small", "medium", c.voice.whisper_model}))
         self.whisper.setCurrentText(c.voice.whisper_model)
@@ -321,8 +325,9 @@ class SettingsWindow(QDialog):
         tabs = QTabWidget()
         tabs.addTab(_page(("Theme", self.theme), ("Font size", self.font_size), ("Language of the answers", self.language), ("Time zone", self.time_zone), ("News of my field", self.news), ("", self.sidebar_visible),
                           ("Default zoom", self.default_zoom), ("Recent files", self.max_recent), ("Documents kept in memory", self.live_viewers), ("", self.open_last)), "General")
-        tabs.addTab(_page(("", self.voice_enabled), ("Microphone", self.microphone), ("Speech model", self.whisper), ("", self.preload),
-                          ("Unload when idle", self.idle_unload), ("", self.tts_enabled),
+        tabs.addTab(_page(("", self.voice_enabled), ("Microphone", self.microphone), ("Speech to text", self.stt_where),
+                          ("Speech model", self.whisper), ("", self.preload),
+                          ("Unload when idle", self.idle_unload), ("", self.tts_enabled), ("Reading aloud", self.tts_where),
                           ("Speaking voice", self.tts_voice), ("Speech rate", self.tts_rate), ("Volume", self.tts_volume)), "Voice")
         tabs.addTab(_page(("Process PDFs and slides", self.index_mode), ("Pages at a time", self.pages_step),
                           ("Knowledge graph", self.graph_mode), ("", note)), "Learning")
@@ -382,6 +387,7 @@ class SettingsWindow(QDialog):
         c.voice.output_enabled, c.voice.output_rate = self.tts_enabled.isChecked(), self.tts_rate.value()
         c.voice.output_volume = self.tts_volume.value()
         c.voice.input_device = self.microphone.currentData()
+        c.voice.input_where, c.voice.output_where = self.stt_where.where(), self.tts_where.where()
         voice = self.tts_voice.chosen()
         if voice.engine == "system" or c.voice.output_engine == "system":   # ("auto" in the file stays)
             c.voice.output_engine = voice.engine
