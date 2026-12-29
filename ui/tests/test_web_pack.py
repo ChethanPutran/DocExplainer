@@ -127,3 +127,56 @@ def test_the_bar_downloads_on_a_press_then_offers_a_restart(qapp, pump, tmp_path
     assert pump(lambda: bar.button.text() == "Restart now", timeout=5) and not restarted
     bar.button.click()
     assert restarted == [1] and calls == [str(tmp_path)] * 2
+
+
+def ocr_pack(data, **kw):
+    return {"name": "ocr", "version": "0.1.0", "url": "https://example.invalid/ocr.tar.xz", "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(), "needs": "rapidocr_onnxruntime", **kw}
+
+
+def test_a_pack_of_packages_goes_into_its_own_folder_and_must_hold_its_package(tmp_path):
+    data = archive({"rapidocr_onnxruntime/__init__.py": b"", "cv2/__init__.py": b""})
+    where = web_pack.download(ocr_pack(data), str(tmp_path), chunks(data))
+    assert where == tmp_path / "ocr" / "0.1.0" and (where / "cv2" / "__init__.py").exists()
+    bad = archive({"cv2/__init__.py": b""})
+    with pytest.raises(web_pack.WebPackError, match="incomplete"):
+        web_pack.download(ocr_pack(bad, version="0.2"), str(tmp_path), chunks(bad))
+    assert not (tmp_path / "ocr" / "0.2").exists()
+
+
+def test_the_service_is_told_where_packs_go(tmp_path, monkeypatch):
+    import json
+    from doc_explainer_ui.gui.utils import local_server
+    listed = tmp_path / "packs.json"
+    listed.write_text(json.dumps({"ocr": ocr_pack(b"x")}))
+    assert web_pack.pack_folders(str(tmp_path / "addons"), listed) == [str(tmp_path / "addons" / "ocr" / "0.1.0")]
+    monkeypatch.setattr(web_pack, "PACKS", listed)
+    assert local_server._pack_folders()[0].endswith("/ocr/0.1.0")
+    monkeypatch.setattr(web_pack, "PACKS", tmp_path / "missing.json")                 # a source install
+    assert local_server._pack_folders() == []
+
+
+def test_the_ocr_bar_needs_no_restart(qapp, pump, tmp_path):
+    from doc_explainer_ui.gui.widgets.common.web_pack_bar import WebPackBar
+    restarted = []
+    bar = WebPackBar(ocr_pack(b"x" * 46_000_000), addons=str(tmp_path), download=lambda *a, **k: None,
+                     restart_now=lambda: restarted.append(1))
+    assert bar.button.text() == "Download local OCR (46 MB)" and "Scanned pages" in bar.label.text()
+    bar.button.click()
+    assert pump(lambda: "is ready" in bar.label.text(), timeout=5)
+    assert bar.button.isHidden() and not restarted
+
+
+def test_settings_offers_the_ocr_pack_only_when_the_service_lacks_local_ocr(qapp, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from doc_explainer_ui.config import UIConfig
+    from doc_explainer_ui.gui.widgets.common.web_pack_bar import WebPackBar
+    from doc_explainer_ui.gui.windows.settings_window import SettingsWindow
+    window = SettingsWindow(UIConfig(), MagicMock(get_theme_names=lambda: []))
+    monkeypatch.setattr(web_pack, "packs", lambda path=None: {"ocr": ocr_pack(b"x")})
+    window._offer_ocr_pack(SimpleNamespace(local_ready=True))
+    assert window.ocr_pack.findChild(WebPackBar) is None
+    window._offer_ocr_pack(SimpleNamespace(local_ready=False))
+    window._offer_ocr_pack(SimpleNamespace(local_ready=False))
+    assert len(window.ocr_pack.findChildren(WebPackBar)) == 1

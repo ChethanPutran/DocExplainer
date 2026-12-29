@@ -63,11 +63,23 @@ def scanned_pages_declined(window, path: str, quiet: bool) -> str:
     """While the vision model reads scanned pages, a PDF never processed before that has some is processed only after the reader
     saw how many and said yes (D27, Y3). "" = go on; else why it was not sent."""
     info = getattr(window.window_manager, "ocr_info", None)
-    if getattr(info, "where", None) != "online" or path in window.window_manager.recents.linked_paths():
+    where = getattr(info, "where", None)
+    no_local = where == "local" and getattr(info, "local_ready", True) is False      # the program without Python, before the OCR pack (D26 X8)
+    if (where != "online" and not no_local) or path in window.window_manager.recents.linked_paths():
         return ""
     scanned, pages = scanned_pages(path)
     if not scanned:
         return ""
+    if no_local:
+        why = (f"{scanned} of its {pages} pages are scanned, and this computer cannot read them yet: download local OCR, or choose the "
+               "vision model, in Settings > Learning (Text of scanned pages). Then open it again.")
+        if quiet:
+            return why
+        answer = QMessageBox.question(window, "Scanned pages",
+                                      f"{scanned} of the {pages} pages of {os.path.basename(path)} are scanned (only a picture). This program "
+                                      "reads them after a one-time download of local OCR, or with the vision model (Settings > Learning).\n\n"
+                                      "Process it now without the text of those pages?")
+        return "" if answer == QMessageBox.StandardButton.Yes else why
     why = (f"{scanned} of its {pages} pages are scanned, and scanned pages are read by the vision model only after you agree. Open it "
            "again to be asked, or have them read on this computer (Settings > Learning).")
     if quiet:

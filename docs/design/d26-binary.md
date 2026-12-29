@@ -102,6 +102,14 @@ The microphone's status says "downloading the speech model Whisper base, 148 MB,
 `ui/.../defaults/models.yaml`; the cache is asked without a network call). Without a network: Whisper, Moonshine and the embedding model each
 say what is missing, and to connect once or choose the online model (D27). Voices show their size in the picker (D28).
 
+## 5c. Built: local OCR as a pack (2026-12-30, X8 step 1)
+RapidOCR, OpenCV, shapely and pyclipper (only RapidOCR uses the other three) leave the program: `ocr-<version>-x86_64.tar.xz`, 56 MB,
+listed in `packs.json` with its SHA-256. The app passes the pack folders to the service it starts (`DOC_EXPLAINER_PACKS`); the service
+puts a downloaded pack on its import path the next time a scanned page is read (`orchestrator/packs.py`), so no restart. `GET /v1/ocr` says
+`local_ready`; Settings > Learning offers the download, and opening a PDF with scanned pages asks first. The modules the pack imports from
+outside (numpy.core, ...) are given to PyInstaller as hidden imports (`pack_imports`; the first frozen try failed without them).
+Measured: folder 829 -> 648 MB, AppImage 272 -> 218 MB. The frozen service read a scanned page word for word with the downloaded pack.
+
 ## 6. Other systems
 Windows and macOS need their own runners: a GitHub Actions workflow on a version tag builds there and attaches the files to the release.
 macOS needs signing to open without warnings (Apple developer account: owner's decision). Not part of 0.1.0.dev2.

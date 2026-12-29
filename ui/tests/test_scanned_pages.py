@@ -71,3 +71,14 @@ def test_the_settings_row_asks_before_scanned_pages_go_online_and_switches_the_s
     assert pump(lambda: box.where() == "online", timeout=5) and applied == ["online"]
     assert "picture of every scanned page" in asked[0] and "about 0.0006 $ a page" in asked[0]
     assert ocr_question("online", SimpleNamespace(**{**vars(ONLINE), "vision_model": None})) == ""
+
+
+def test_without_local_ocr_the_reader_chooses_before_pages_without_text_are_processed(tmp_path, monkeypatch):
+    """D26 X8: the program without Python before its OCR pack is downloaded."""
+    path = pdf(tmp_path / "scan.pdf", scanned=2, text=1)
+    no_local = SimpleNamespace(where="local", local_ready=False)
+    why, asked = ask(monkeypatch, path, info=no_local)
+    assert "download local OCR" in why and "2 of the 3 pages" in asked[0]
+    assert ask(monkeypatch, path, info=no_local, answer="Yes")[0] == ""
+    assert "download local OCR" in ask(monkeypatch, path, info=no_local, quiet=True)[0]
+    assert ask(monkeypatch, path, info=SimpleNamespace(where="local", local_ready=True)) == ("", [])

@@ -9,6 +9,8 @@ from typing import Any, Optional
 
 from .errors import ServiceError
 from .user_file import save_section
+from ..core.document import ocr
+from ..orchestrator import packs
 
 TOKENS_PER_PAGE = 1500           # a page picture and its text, roughly: for the estimate the app shows before a scanned document
 
@@ -28,7 +30,9 @@ class OcrApi:
         model = info.get("vision_model") or info.get("model")
         price = self._llm.price_of(info["provider"], model) if model else None
         per_page = None if price is None else (price[0] + price[1]) * TOKENS_PER_PAGE / 2 / 1e6
-        return {"where": self._sys.scanned.where, "provider": info["provider"], "vision_model": model, "price_per_page": per_page}
+        packs.activate()                                  # a pack downloaded since the service started
+        return {"where": self._sys.scanned.where, "provider": info["provider"], "vision_model": model, "price_per_page": per_page,
+                "local_ready": ocr.installed()}
 
     def choose(self, where: str) -> dict:
         if where not in ("local", "online"):

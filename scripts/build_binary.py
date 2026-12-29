@@ -39,7 +39,12 @@ EXCLUDE = [
     "uvloop",                # uvicorn takes asyncio's own loop without it
     "pymupdf.layout",        # loaded only by Page.get_layout, which the parser does not call
     "hf_xet",                # huggingface_hub downloads without it
+    "rapidocr_onnxruntime", "cv2", "shapely", "pyclipper",    # local OCR: a pack (D26 X8), only RapidOCR uses the other three
 ]
+# Packs of Python packages downloaded on request (D26 X8): the folders copied from site-packages, side by side (each finds its
+# libraries in the .libs folder next to it), and the package that must be there.
+PACKS = {"ocr": {"folders": ["rapidocr_onnxruntime", "cv2", "opencv_python_headless.libs", "shapely", "shapely.libs", "pyclipper"],
+                 "needs": "rapidocr_onnxruntime"}}
 COLLECT = ["--collect-data", "doc_explainer", "--collect-data", "doc_explainer_ui", "--collect-submodules", "doc_explainer",
            "--collect-submodules", "doc_explainer_ui", "--collect-submodules", "chromadb", "--collect-data", "chromadb"]
 # Files and folders taken out after PyInstaller: data of features the app does not use, and desktop libraries every Linux desktop has.
@@ -92,11 +97,26 @@ def environment(out: Path) -> Path:
     return python
 
 
+def pack_imports(python: Path) -> list:
+    """The modules outside the packs that their packages import (numpy.core, ...): the program must hold them, though it never imports
+    them itself, or a pack fails to load (found on the first frozen try: No module named 'numpy.core.multiarray')."""
+    own = tuple(p.split(".")[0] for pack in PACKS.values() for p in pack["folders"] if not p.endswith(".libs"))
+    script = ("import sys; before = set(sys.modules)\n"
+              + "".join(f"import {p}\n" for pack in PACKS.values() for p in pack["folders"] if not p.endswith(".libs"))
+              + f"own = {own!r}\n"
+              "print('\\n'.join(sorted(m for m in set(sys.modules) - before if not m.startswith(own) "
+              "and getattr(sys.modules[m], '__file__', None))))")
+    found = subprocess.run([str(python), "-c", script], capture_output=True, text=True, check=True, cwd=tempfile.gettempdir())
+    return found.stdout.split()
+
+
 def freeze(python: Path, out: Path) -> Path:
     args = [str(python), "-m", "PyInstaller", "--noconfirm", "--onedir", "--name", NAME, "--distpath", str(out / "dist"),
             "--workpath", str(out / "work"), "--specpath", str(out), *COLLECT]
     for module in EXCLUDE:
         args += ["--exclude-module", module]
+    for module in pack_imports(python):
+        args += ["--hidden-import", module]
     run(*args, str(ROOT / "scripts" / "frozen_entry.py"))
     folder = out / "dist" / NAME
     for part in PRUNE:
@@ -144,13 +164,7 @@ def web_pack(python: Path, folder: Path, out: Path) -> Path:
         elif twin.exists():
             twin.unlink()
     archive = out / lists.ARCHIVE.format(qt=qt)
-    archive.unlink(missing_ok=True)
-    print(f"web view pack: compressing {size(staging) / 2 ** 20:.0f} MB (xz -9e, a few minutes)", flush=True)
-    with open(archive, "wb") as f:
-        tar = subprocess.Popen(["tar", "-C", str(staging), "-cf", "-", "."], stdout=subprocess.PIPE)
-        subprocess.run(["xz", "-9e", "-T0"], stdin=tar.stdout, stdout=f, check=True)
-        if tar.wait() != 0:
-            raise SystemExit("tar failed while packing the web view")
+    _compress(staging, archive)
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     info = {"qt": qt, "url": f"{RELEASES}/v{version()}/{archive.name}", "size": archive.stat().st_size, "sha256": digest}
     target = folder / "_internal" / "doc_explainer_ui" / "gui" / "utils" / "web_pack.json"     # where the module's __file__ points
@@ -158,6 +172,39 @@ def web_pack(python: Path, folder: Path, out: Path) -> Path:
     target.write_text(json.dumps(info, indent=1), encoding="utf-8")
     print(f"web view pack: {archive} ({info['size'] / 2 ** 20:.0f} MB), attach it to release v{version()}")
     return archive
+
+
+def _compress(staging: Path, archive: Path) -> None:
+    archive.unlink(missing_ok=True)
+    print(f"compressing {archive.name}: {size(staging) / 2 ** 20:.0f} MB (xz -9e, a few minutes)", flush=True)
+    with open(archive, "wb") as f:
+        tar = subprocess.Popen(["tar", "-C", str(staging), "-cf", "-", "."], stdout=subprocess.PIPE)
+        subprocess.run(["xz", "-9e", "-T0"], stdin=tar.stdout, stdout=f, check=True)
+        if tar.wait() != 0:
+            raise SystemExit(f"tar failed while packing {archive.name}")
+
+
+def python_packs(python: Path, folder: Path, out: Path) -> None:
+    """Each pack of PACKS as ``<name>-<version>-x86_64.tar.xz``, and ``packs.json`` in the program: its address, size and SHA-256."""
+    site = Path(subprocess.run([str(python), "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"],
+                               capture_output=True, text=True, check=True).stdout.strip())
+    known = {}
+    for name, pack in PACKS.items():
+        staging = out / f"pack-{name}"
+        shutil.rmtree(staging, ignore_errors=True)
+        staging.mkdir(parents=True)
+        for part in pack["folders"]:
+            shutil.copytree(site / part, staging / part, symlinks=True)
+            twin = folder / "_internal" / part              # never twice
+            shutil.rmtree(twin, ignore_errors=True)
+        archive = out / f"{name}-{version()}-x86_64.tar.xz"
+        _compress(staging, archive)
+        known[name] = {"name": name, "version": version(), "url": f"{RELEASES}/v{version()}/{archive.name}", "size": archive.stat().st_size,
+                       "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(), "needs": pack["needs"]}
+        print(f"pack {name}: {archive} ({known[name]['size'] / 2 ** 20:.0f} MB), attach it to release v{version()}")
+    target = folder / "_internal" / "doc_explainer_ui" / "gui" / "utils" / "packs.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(known, indent=1), encoding="utf-8")
 
 
 def size(path: Path) -> int:
@@ -236,6 +283,7 @@ def main() -> int:
     folder = freeze(python, out)
     if not args.no_web_pack:
         web_pack(python, folder, out)
+    python_packs(python, folder, out)
     print(f"folder: {folder} ({size(folder) / 2 ** 20:.0f} MB)")
     smoke_test(folder)
     if not args.no_appimage:

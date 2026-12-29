@@ -33,6 +33,18 @@ def available() -> bool:
     return _get_engine() is not None
 
 
+def installed() -> bool:
+    """Whether the engine can be imported, without loading it."""
+    import importlib.util
+    return importlib.util.find_spec("rapidocr_onnxruntime") is not None
+
+
+def retry() -> None:
+    """Look for the engine again at the next page (it may have been installed meanwhile)."""
+    global _unavailable
+    _unavailable = False
+
+
 def ocr_page(page) -> List[Line]:
     """Text lines on a rendered PDF page, top to bottom. Empty when OCR is unavailable or finds nothing."""
     engine = _get_engine()
