@@ -22,6 +22,14 @@ logger = logging.getLogger(__name__)
 
 START_TIMEOUT_S = 90            # the first start loads the embedding model from disk
 COMMAND = "doc-explainer-server"
+SERVE = "--serve"               # the frozen app's one executable plays the service with it (scripts/frozen_entry.py, D26)
+
+
+def server_command() -> List[str]:
+    """How to start the service: installed, its script beside Python; frozen, the app's own executable as the service."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, SERVE]
+    return [str(Path(sys.executable).parent / COMMAND)]
 
 
 def can_start(url: str) -> bool:
@@ -49,7 +57,7 @@ class LocalServer:
     def __init__(self, url: str, log_file: Path, api_key: Optional[str] = None, command: Optional[List[str]] = None):
         parts = urlsplit(url)
         self.log_file, self.api_key = Path(log_file), api_key
-        self.command = [*(command or [str(Path(sys.executable).parent / COMMAND)]), "--host", parts.hostname, "--port", str(parts.port or 80),
+        self.command = [*(command or server_command()), "--host", parts.hostname, "--port", str(parts.port or 80),
                         "--stop-with-parent"]
         self.process: Optional[subprocess.Popen] = None
 
