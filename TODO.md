@@ -217,6 +217,9 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [ ] **Z2** `voices.yaml` and the voice picker (language, accent, male or female, Play). Done when: tested and tried in the app.
   Built 2026-12-29 with the Piper voices (tests pass; a real download was checked and synthesised). NOT tried in the running app, so still open.
 - [ ] **Z3** `KokoroEngine` and an engine-neutral `voice_for`; old Piper settings keep working. Done when: tested and heard live.
+  Built 2026-12-29 (`widgets/voice/kokoro_engine.py`, 46 Kokoro voices in `voices.yaml`, extra `[kokoro]`), tested with a fake model. Run with
+  the real model on this computer (sound made, English and French; 0.57x, so the picker's warning shows); not yet heard through the speakers.
+  Left: pieces of a sentence instead of whole ones (section 6a), to start sooner.
 - [ ] **Z4** Owner: the default engines (reading aloud, microphone), after trying them.
 - [ ] **Z5** Moonshine v2 as a microphone engine beside Whisper (D28 section 7). Done when: tested with fakes and tried live with the microphone.
 

@@ -96,6 +96,19 @@ words of an answer come 6 to 7 s late; with the computer busy (processing a docu
 - To start sooner, Kokoro is given pieces of a sentence (at commas, at most about 12 words) instead of whole sentences. `spoken_so_far`
   already works with any piece.
 
+## 6b. Built: Kokoro (2026-12-29, Z3)
+- `widgets/voice/kokoro_engine.py` (`KokoroEngine`, a `SoundPlayer` like Piper's; model kept loaded; `speed()`), extra `[kokoro]` (`kokoro-onnx`,
+  which brings espeak-ng; no torch). Without the package, Kokoro voices are not offered (`voice_catalog.engine_ready`).
+- `voices.yaml`: 46 Kokoro voices (English American and British, Spanish, French, Hindi, Italian, Portuguese, Chinese), each with `lang`, its
+  language code. All share the two files (int8 model 92 MB, voices 28 MB, SHA-256 computed 2026-12-29), so one download installs them all.
+  Left out: `*_santa` and the Japanese voices (espeak-ng reads Japanese badly).
+- Settings: `voice.kokoro_voice` (default `af_heart`) with `output_engine: kokoro`; `piper_voice` is untouched, so going back to Piper finds it.
+  A voice for another language may be `kokoro:<name>` in `voice.piper_voices`; a plain name stays a Piper voice (old settings work).
+- `voice_for` is engine-neutral: the language's chosen voice, else the engine's own voice when it speaks that language, else a Piper voice of the
+  language, else a Kokoro one; none = silence and the message. The factory makes the engine a name asks for.
+- The picker times a Kokoro voice when it is chosen; below 1.5x it shows the warning of section 6a. On this computer: 0.57x.
+- Not yet: pieces of a sentence for Kokoro (section 6a); heard through the speakers by the owner.
+
 ## 7. Speech to text: Whisper or Moonshine
 Settings > Voice, part "Microphone", gets an engine next to the model size:
 

@@ -261,6 +261,8 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   another one is embedded again before it is searched. Switch: `PUT /v1/embeddings` (Settings > Learning), which embeds every document again on a thread.
 - OCR online (D27, Y3): `ocr.where: local|online` (`backend_config.yaml`, `PUT /v1/ocr`). The PDF parser gets `System.scanned` (`ScannedPages`); online
   each scanned page is one vision request (`orchestrator/ocr_online.py`). The app asks before a new PDF with scanned pages is processed online.
+- Kokoro (D28 6b): `widgets/voice/kokoro_engine.py`, optional extra `[kokoro]`; `voice.kokoro_voice` with `output_engine: kokoro`. A voice for another language is
+  `kokoro:<name>` or a Piper name (`voice_for`, `engine_factory`, `kokoro_engine` in `piper_engine.py`); language codes come from `voices.yaml`, never from names.
 - Voice picker (D28): Settings > Voice lists `defaults/voices.yaml` (engine, language, accent, gender, files with size and SHA-256) and voices put
   into the folder by hand; `gui/utils/voice_catalog.py` downloads one only when Play or "Use this voice" is pressed, and keeps it only if every file
   matches (`widgets/voice/voice_picker.py`, `piper_engine.sample_speaker`).
