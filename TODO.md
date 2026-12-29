@@ -179,7 +179,8 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [x] **X2** Embeddings on onnxruntime (`embeddings.engine`). Done when: torch is not imported with `onnx`, and old indexes are kept or re-embedded.
 - [ ] **X3** Whisper on faster-whisper. Done when: tests pass and the microphone was tried live.
 - [x] **X4** The rumble filter without scipy. Done when: a test compares it with the old one.
-- [ ] **X5** The frozen app starts itself as the service (`--serve`). Done when: tested with `sys.frozen`.
+- [x] **X5** The frozen app starts itself as the service (`--serve`). Done when: tested with `sys.frozen`.
+  Done 2026-12-29: `scripts/frozen_entry.py` (the bundle's entry point), `local_server.server_command()`; tests in both suites, the launcher started the real service.
 - [ ] **X6** The web view as a pack downloaded on request, checked, loaded at the next start. Done when: tested with the import blocked and a
   wrong checksum, and tried by hand on the AppImage.
 - [ ] **X7** Models downloaded on first use, with their size shown. Done when: no network gives a clear message.

@@ -124,3 +124,13 @@ def test_the_logs_open_in_a_terminal_that_closes_with_the_app(monkeypatch, tmp_p
     assert run[0][0] == "gnome-terminal" and f"--pid={ls.os.getpid()}" in run[0] and str(tmp_path / "server.log") in run[0]
     monkeypatch.setattr(ls.shutil, "which", lambda name: None)
     assert not ls.show_logs([tmp_path / "server.log"])
+
+
+def test_a_frozen_app_starts_its_own_executable_as_the_service(monkeypatch, tmp_path):
+    """D26 X5: a frozen app has no doc-explainer-server beside Python; it starts itself with --serve."""
+    monkeypatch.setattr(sys, "executable", "/opt/doc-explainer/doc-explainer")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    server = ls.LocalServer("http://127.0.0.1:8123", tmp_path / "server.log")
+    assert server.command == ["/opt/doc-explainer/doc-explainer", "--serve", "--host", "127.0.0.1", "--port", "8123", "--stop-with-parent"]
+    monkeypatch.delattr(sys, "frozen")
+    assert ls.LocalServer("http://127.0.0.1:8123", tmp_path / "server.log").command[0] == "/opt/doc-explainer/doc-explainer-server"
