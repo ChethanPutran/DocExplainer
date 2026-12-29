@@ -12,6 +12,8 @@ import threading
 import warnings
 from typing import List, Optional, Sequence
 
+from .onnx_embedder import EmbeddingModelError
+
 logger = logging.getLogger(__name__)
 
 
@@ -66,7 +68,12 @@ class SentenceTransformerEmbedder:
     def _load(self):
         with self._lock:
             if self._model is None:
-                from sentence_transformers import SentenceTransformer
+                try:
+                    from sentence_transformers import SentenceTransformer
+                except ImportError as e:
+                    raise EmbeddingModelError(
+                        "embeddings.engine: torch needs sentence-transformers and torch, which are not installed. Install them with "
+                        "pip install 'doc-explainer[torch]', or use embeddings.engine: onnx (the default).") from e
                 device = self._device or pick_device()
                 logger.info("Loading embedding model %s on %s", self.name, device)
                 self._model = self._open(SentenceTransformer, device)

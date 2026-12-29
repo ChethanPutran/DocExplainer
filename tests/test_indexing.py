@@ -273,8 +273,18 @@ def test_pick_device_falls_back_to_cpu_for_an_unsupported_gpu(monkeypatch):
     fake((8, 6), ["sm_86"]);                          assert embedder_module.pick_device() == "cpu"
 
 
+def test_without_the_torch_extra_the_torch_engine_says_what_to_install(monkeypatch):
+    """D26: torch is an optional extra; the default engine (onnx) does not need it."""
+    import sys
+
+    from doc_explainer.core.indexing import EmbeddingModelError
+    monkeypatch.setitem(sys.modules, "sentence_transformers", None)                 # not installed
+    with pytest.raises(EmbeddingModelError, match=r"doc-explainer\[torch\].*embeddings.engine: onnx"):
+        SentenceTransformerEmbedder("anything").embed(["text"])
+
+
 def test_a_model_that_cannot_load_fails_loudly_never_silently(monkeypatch):
-    import sentence_transformers
+    sentence_transformers = pytest.importorskip("sentence_transformers")
 
     def boom(*a, **k):
         raise OSError("model files missing")
@@ -303,7 +313,7 @@ def test_the_real_model_retrieves_by_meaning_not_just_words(tmp_path, structure)
     ((7, 0), ["sm_75", "sm_80"], "cpu"),
 ])
 def test_the_gpu_is_used_only_when_the_build_can_run_on_it(monkeypatch, card, built_for, device):
-    import torch
+    torch = pytest.importorskip("torch")
 
     from doc_explainer.core.indexing.embedder import pick_device
     monkeypatch.delenv("DOC_EXPLAINER_EMBED_DEVICE", raising=False)
