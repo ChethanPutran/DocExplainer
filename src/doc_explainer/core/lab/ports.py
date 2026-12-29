@@ -20,7 +20,19 @@ class PaperText(Protocol):
 
 
 class ModelStudio(Protocol):
-    """Modelwright. Each method raises ``LabError`` with ``lab_unavailable``, ``lab_unsupported`` or ``lab_failed``."""
+    """Modelwright. Each method raises ``LabError`` with ``lab_unavailable``, ``lab_unsupported`` or ``lab_failed``.
+
+    Every request goes to one Modelwright project: ``project`` (``modelwright.project``) unless the studio came from ``within``."""
+
+    project: str
+
+    def within(self, project: str) -> "ModelStudio":
+        """The same Modelwright, with every request sent to ``project`` (D09 §5a)."""
+        ...
+
+    def projects(self) -> List[Dict[str, Any]]:
+        """The projects the token can open: ``[{id, name, role, can_build, can_train}]``."""
+        ...
 
     def status(self) -> Dict[str, Any]:
         """``{reachable, url, message, capabilities, auth}``; never raises. ``auth``: ``{ok, enabled, project, role, can_build, can_train,

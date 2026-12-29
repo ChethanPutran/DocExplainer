@@ -80,6 +80,36 @@ These calls are synchronous, like summaries: a build is one to four model calls.
   Studio" and "Add my idea", and experiments (seeds, dataset, metric) with mean, interval and the paper's numbers.
 - Clicking a fact's page opens the passage (D08's `show_passage`).
 
+## 5a. Projects: each paper chooses (decided by the owner 2026-12-29)
+Modelwright keeps graphs, runs and datasets in projects (`X-Project-Id`). Until now one setting, `modelwright.project`, held for every
+paper, and no model remembered where it was made: changing the setting made every earlier model "not found".
+
+- **Each paper has a project.** A paper without a choice gets the project the reader chose last for any paper, else `modelwright.project`.
+  Table `paper_projects (user_id, doc_id, project, chosen_at)` in `lab.db`.
+- **Each model and experiment remembers its project** (`models.project`, `experiments.project`). Every later call about it (its graph,
+  a variant of it, an experiment with it, its Studio link `?project=`) is sent to that project, whatever the paper's project is now.
+  Rows from before have no project: they were made in `modelwright.project`, and are read so.
+- **An experiment's models must share one project** (Modelwright compares within a project). Otherwise `invalid_params`: "These
+  models are in different Modelwright projects (A, B); an experiment compares models of one project."
+- **A variant is built in the project of its baseline**, so the two can be compared.
+- **Choosing a project** checks it with Modelwright: it must be in the reader's list, with a role that may build (`write`). Otherwise
+  `invalid_params` with the role the reader has and what is needed. Moving a paper to another project moves nothing already built.
+- The adapter sends the project with each request (`X-Project-Id` per call); `modelwright.project` stays the default for new papers.
+
+API (REST, JSON-RPC, both SDK clients):
+
+| Operation | REST | What |
+|---|---|---|
+| `lab_projects` | `GET /lab/projects` | The Modelwright projects the token can open: id, name, role, `can_build`, `can_train` |
+| `lab_project` | `GET /documents/{id}/lab/project` | The paper's project, and whether the reader chose it (`chosen`) or it is the default |
+| `set_lab_project` | `PUT /documents/{id}/lab/project` | `{project}`; checked as above |
+
+App: the Model tab shows "Project: <name> (<role>)" with a list of the reader's projects; projects where the reader cannot build are shown
+but not chosen. A model of another project says so beside its name.
+
+Later (owner 2026-12-29): the adapter stays on Modelwright's REST API. Its SDK (`modelwright-sdk`) could replace it once it is on PyPI,
+runs on Python 3.10, takes a project per call, and lists projects and capabilities.
+
 ## 6. Phases
 1. Backend, SDK, tests with a scripted model and a fake Modelwright (this branch).
 2. The Lab panel in the app.

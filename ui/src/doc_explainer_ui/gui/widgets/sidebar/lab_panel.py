@@ -10,7 +10,7 @@ import math
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSpinBox,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSpinBox,
                                QVBoxLayout, QWidget)
 
 from ...styles.icons import icon
@@ -127,6 +127,7 @@ class LabPanel(QWidget):
     experiment_requested = Signal(dict)          # model_ids, dataset, metric, seeds, data_seed
     experiment_opened = Signal(str)              # experiment id
     source_requested = Signal(dict)              # {page, passage, section}: show it in the document
+    project_chosen = Signal(str)                 # the Modelwright project of this paper's new models (D09 §5a)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -140,6 +141,8 @@ class LabPanel(QWidget):
         self._chosen: Dict[str, QCheckBox] = {}
         self._busy = False
         self._default_metric = ""
+        self._projects: List[Dict[str, Any]] = []        # what the token can open, with its role in each
+        self._project: Dict[str, Any] = {}               # the paper's: {project, chosen}
 
         root = QVBoxLayout(self)
         head = QHBoxLayout()
@@ -155,6 +158,14 @@ class LabPanel(QWidget):
         root.addLayout(head)
         self.status_label = _label("", muted=True)
         root.addWidget(self.status_label)
+        row = QHBoxLayout()
+        self.project_label = _label("Project:", muted=True)
+        self.project_box = QComboBox()
+        self.project_box.setToolTip("Where this paper's new models go in Modelwright. Models built before stay in their project.")
+        self.project_box.activated.connect(self._project_picked)
+        row.addWidget(self.project_label)
+        row.addWidget(self.project_box, 1)
+        root.addLayout(row)
         self.busy_label = _label("")
         self.busy_label.hide()
         root.addWidget(self.busy_label)
@@ -217,6 +228,7 @@ class LabPanel(QWidget):
         if doc_id != self.doc_id:
             self.doc_id = str(doc_id)
             self._spec, self._models, self._experiments, self._detail = None, [], [], None
+            self._project = {}
             self.idea_edit.clear()
             self.show_error("")
             self._render()
@@ -230,8 +242,16 @@ class LabPanel(QWidget):
         self._status = dict(status or {})
         self._render()
 
-    def set_data(self, spec: Optional[Dict[str, Any]], models: List[Dict[str, Any]], experiments: List[Dict[str, Any]]) -> None:
+    def set_projects(self, projects: List[Dict[str, Any]]) -> None:
+        """Empty when Modelwright could not list them (an older one, or the token was refused)."""
+        self._projects = list(projects or [])
+        self._render()
+
+    def set_data(self, spec: Optional[Dict[str, Any]], models: List[Dict[str, Any]], experiments: List[Dict[str, Any]],
+                 project: Optional[Dict[str, Any]] = None) -> None:
         self._spec, self._models, self._experiments = spec, list(models or []), list(experiments or [])
+        if project is not None:
+            self._project = dict(project)
         known = {e["id"] for e in self._experiments}
         if self._detail and self._detail["experiment"]["id"] not in known:
             self._detail = None
@@ -257,10 +277,21 @@ class LabPanel(QWidget):
         self.error_label.setVisible(bool(text))
 
     # ------------------------------------------------------------------ what Modelwright allows
+    def _paper_project(self) -> Optional[Dict[str, Any]]:
+        """The paper's project as Modelwright listed it, None when unknown."""
+        current = self._project.get("project")
+        return next((p for p in self._projects if p.get("id") == current), None)
+
+    def _project_name(self, project_id: str) -> str:
+        return next((p.get("name") or project_id for p in self._projects if p.get("id") == project_id), project_id)
+
     def _can(self, what: str) -> bool:
         status = self._status
         if not status.get("reachable"):
             return False
+        listed = self._paper_project()
+        if listed is not None:                               # the role in the paper's own project, not in the setting's
+            return bool(listed.get("can_build" if what == "build" else "can_train"))
         auth = status.get("auth")
         if not auth:                                         # an older Modelwright that does not say: let it answer itself
             return True
@@ -270,6 +301,12 @@ class LabPanel(QWidget):
         status = self._status
         if not status:
             return "Asking Modelwright..."
+        listed = self._paper_project()
+        if listed is not None and status.get("reachable"):
+            if listed.get("can_build") and listed.get("can_train"):
+                return "Modelwright is ready."
+            return (f"In project '{listed.get('name')}' your role is {listed.get('role') or 'none'}; building and training models need "
+                    "developer or above. Choose another project, or ask an admin of this one.")
         auth = status.get("auth") or {}
         who = ""
         if auth.get("ok") and auth.get("enabled"):
@@ -297,6 +334,7 @@ class LabPanel(QWidget):
         _clear(self.body)
         self._edits, self._chosen = {}, {}
         self.status_label.setText(self._status_text())
+        self._render_project()
         if not self.doc_id:
             self.body.addWidget(_label("Open a paper to build the model it describes.", muted=True))
             self._enable()
@@ -309,6 +347,32 @@ class LabPanel(QWidget):
             if w.parent() is not None:
                 w.show()                                 # a new parent leaves a widget hidden
         self._enable()
+
+    def _render_project(self) -> None:
+        box, current = self.project_box, self._project.get("project", "")
+        box.blockSignals(True)
+        box.clear()
+        items = list(self._projects)
+        if current and current not in {p.get("id") for p in items}:
+            items.insert(0, {"id": current, "name": current, "role": "", "can_build": True})      # not listed: still where models go
+        for p in items:
+            role = f" ({p['role']})" if p.get("role") else ""
+            box.addItem(f"{p.get('name') or p['id']}{role}", p["id"])
+            if not p.get("can_build", True):
+                box.model().item(box.count() - 1).setEnabled(False)
+                box.setItemData(box.count() - 1, "You may only look at this project: building needs developer or above",
+                                Qt.ItemDataRole.ToolTipRole)
+        box.setCurrentIndex(box.findData(current))
+        box.blockSignals(False)
+        shown = bool(self.doc_id and current)
+        self.project_label.setVisible(shown)
+        box.setVisible(shown)
+
+    def _project_picked(self, index: int) -> None:
+        chosen = self.project_box.itemData(index)
+        if chosen and chosen != self._project.get("project"):
+            self.project_chosen.emit(chosen)
+        self._render_project()                           # shows the paper's project until the service has taken the new one
 
     def _source_widget(self, source: Dict[str, Any], heading: str = "") -> QWidget:
         if source.get("by_reader"):
@@ -427,6 +491,8 @@ class LabPanel(QWidget):
         box.addLayout(top)
         if model.get("idea"):
             box.addWidget(_label(f"Idea: {model['idea']}", muted=True))
+        if model.get("project") and self._project.get("project") and model["project"] != self._project["project"]:
+            box.addWidget(_label(f"In Modelwright project {self._project_name(model['project'])}", muted=True))
         if model.get("valid"):
             box.addWidget(_label("Valid in Modelwright.", muted=True))
         else:

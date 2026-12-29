@@ -327,6 +327,7 @@ class MainWindow(QMainWindow):
         lab.experiment_opened.connect(lambda exp_id: self._with_doc(wm.open_lab_experiment, exp_id))
         lab.studio_requested.connect(lambda url: QDesktopServices.openUrl(QUrl(url)))
         lab.source_requested.connect(self._show_citation)
+        lab.project_chosen.connect(lambda project: self._with_doc(wm.choose_lab_project, project))
         self.sidebar.tab_widget.currentChanged.connect(lambda _i: self.sidebar.tab_widget.currentWidget() is lab
                                                        and self._current_doc_id() and wm.refresh_lab(self._current_doc_id()))
         self.sidebar.again_requested.connect(self._ask_again)

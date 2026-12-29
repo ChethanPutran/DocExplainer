@@ -5,6 +5,7 @@ because the graph carries short quotes of the reader's paper. A token, when Mode
 """
 from __future__ import annotations
 
+import copy
 import ipaddress
 import logging
 import os
@@ -18,6 +19,7 @@ from ..core.lab import LabError
 logger = logging.getLogger(__name__)
 _LOCAL_NAMES = {"localhost", "localhost.localdomain"}
 _ROUTE_MISSING = "Not Found"        # FastAPI's answer for a path it has no route for
+_MAY_BUILD = ("developer", "maintainer", "admin")    # Modelwright's roles allowed write and run (its ACTION_ROLE)
 
 
 def is_local(url: str) -> bool:
@@ -59,6 +61,18 @@ class HttpModelStudio:
     def close(self) -> None:
         self._http.close()
 
+    @property
+    def project(self) -> str:
+        return self._project
+
+    def within(self, project: str) -> "HttpModelStudio":
+        """Shares the connection; only the project of each request changes (D09 §5a)."""
+        if project == self._project:
+            return self
+        other = copy.copy(self)
+        other._project = project
+        return other
+
     # ------------------------------------------------------------------ requests
     def _request(self, method: str, path: str, body: Any = None, missing: str = "", ok_statuses: Sequence[int] = ()) -> httpx.Response:
         """The response, or ``LabError``. ``missing``: what to tell the reader when this Modelwright has no such route."""
@@ -66,7 +80,7 @@ class HttpModelStudio:
             raise LabError("lab_unavailable", f"Modelwright's address {self.url} is not on this computer. The graph carries quotes of your "
                                               "paper, so set modelwright.allow_remote: true if you really mean to send it there.")
         try:
-            response = self._http.request(method, path, json=body)
+            response = self._http.request(method, path, json=body, headers={"X-Project-Id": self._project})
         except httpx.HTTPError as e:
             raise LabError("lab_unavailable", f"Modelwright does not answer at {self.url} ({type(e).__name__}). Start it, for example "
                                               "with MW_PORT=8100 scripts/start_backend.sh in the Modelwright folder.") from e
@@ -113,7 +127,7 @@ class HttpModelStudio:
             what = "build or train models" if not auth["can_build"] else "train models"
             want = needed.get("write" if not auth["can_build"] else "run", "developer")
             auth["message"] = (f"In Modelwright project '{auth['project']}' this token's role is {role or 'none'}; to {what} it needs "
-                               f"{want}. Ask an admin of the project, or use another token or modelwright.project.")
+                               f"{want}. Ask an admin of the project, or choose another project in the Model tab.")
         return auth
 
     def status(self) -> Dict[str, Any]:
@@ -144,6 +158,16 @@ class HttpModelStudio:
             out["message"] = out["auth"]["message"]                  # what the role does not allow matters more than readiness
         return out
 
+    def projects(self) -> List[Dict[str, Any]]:
+        answer = self._request("GET", "/projects", missing="This Modelwright cannot list projects (GET /projects).").json()
+        out = []
+        for p in answer if isinstance(answer, list) else []:
+            if isinstance(p, dict) and p.get("id"):
+                role = str(p.get("role") or "")
+                out.append({"id": str(p["id"]), "name": str(p.get("name") or p["id"]), "role": role,
+                            "can_build": role in _MAY_BUILD, "can_train": role in _MAY_BUILD})
+        return out
+
     def components(self) -> List[Dict[str, Any]]:
         return list(self._request("GET", "/model-studio/components").json().get("components") or [])
 
@@ -165,7 +189,7 @@ class HttpModelStudio:
 
     def open_url(self, graph_id: str) -> str:
         """``{project}`` names the project the graph was made in: Studio otherwise opens it in the project the browser had open, and
-        says "not found" (ISS-0087; Modelwright reads ``?project=`` since its ISS-0680)."""
+        says "not found" (ISS-0087; Modelwright reads ``?project=`` since its PR #490)."""
         return self._studio_url.format(graph_id=quote(graph_id, safe=""), project=quote(self._project, safe=""))
 
     def start_experiment(self, body: Dict[str, Any]) -> Dict[str, Any]:

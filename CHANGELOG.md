@@ -4,6 +4,7 @@ Versions follow [PEP 440](https://peps.python.org/pep-0440/). Dev versions (`.de
 
 ## Unreleased
 
+- Each paper chooses its Modelwright project in the Model tab; models and comparisons stay in the project they were made in.
 - "Open in Studio" links name the graph's Modelwright project (`{project}` in `modelwright.studio_url`).
 - Embeddings run on onnxruntime by default, with the same vectors as before (`embeddings.engine: onnx`; `torch` keeps the old way).
   Existing indexes stay as they are.

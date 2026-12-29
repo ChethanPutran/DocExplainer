@@ -1450,7 +1450,22 @@ class WindowManager:
                 raise
             spec = None
         return (spec, [m.model_dump(mode="json") for m in self.client.lab_models(d)],
-                [e.model_dump(mode="json") for e in self.client.lab_experiments(d)])
+                [e.model_dump(mode="json") for e in self.client.lab_experiments(d)], self.client.lab_project(d).model_dump(mode="json"))
+
+    def _ask_modelwright(self):
+        """Its status, and the projects the token can open: none when it cannot list them (an older Modelwright, a refused token)."""
+        status, projects = self.client.lab_status().model_dump(mode="json"), []
+        if status.get("reachable"):
+            try:
+                projects = [p.model_dump(mode="json") for p in self.client.lab_projects()]
+            except DocExplainerError as e:
+                self.logger.info("Modelwright did not list its projects: %s", getattr(e, "code", e))
+        return status, projects
+
+    def _modelwright_known(self, answer) -> None:
+        self._lab_status, self._lab_projects = answer
+        self._lab().set_status(answer[0])
+        self._lab().set_projects(answer[1])
 
     def refresh_lab(self, doc_id: str, ask_modelwright: bool = False) -> None:
         """Fill the Paper to model tab. Modelwright is asked once per run of the app (and again on Refresh): it may be off."""
@@ -1462,8 +1477,12 @@ class WindowManager:
         panel.set_document(d)
         ask = ask_modelwright or getattr(self, "_lab_status", None) is None
         self._lab_call(d, "Loading the paper's models",
-                       lambda: self.client.lab_status().model_dump(mode="json") if ask else self._lab_status,
-                       then=lambda status: (setattr(self, "_lab_status", status), panel.set_status(status)))
+                       lambda: self._ask_modelwright() if ask else (self._lab_status, getattr(self, "_lab_projects", [])),
+                       then=self._modelwright_known)
+
+    def choose_lab_project(self, doc_id: str, project: str) -> None:
+        """Where the paper's new models go; models built before stay in their project."""
+        self._lab_call(doc_id, "Choosing the Modelwright project", lambda: self.client.set_lab_project(str(doc_id), project))
 
     def read_paper(self, doc_id: str) -> None:
         self._lab_call(doc_id, "Reading the paper (one model call, up to a few minutes)", lambda: self.client.extract_spec(str(doc_id)))

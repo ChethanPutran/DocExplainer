@@ -108,6 +108,35 @@ def test_building_is_offered_only_when_the_modelwright_token_may_build(panel, au
     assert not panel.build_button.isEnabled() and "does not answer" in panel.status_label.text()
 
 
+PROJECTS = [{"id": "default", "name": "Default", "role": "viewer", "can_build": False, "can_train": False},
+            {"id": "p_ssm", "name": "SSM papers", "role": "admin", "can_build": True, "can_train": True}]
+
+
+def test_the_papers_project_decides_what_may_be_built_and_another_can_be_chosen(panel):
+    """D09 §5a: the role that counts is the one in the paper's project; a project the reader may only look at is listed, not chosen."""
+    chosen = []
+    panel.project_chosen.connect(chosen.append)
+    panel.set_status(READY)
+    panel.set_projects(PROJECTS)
+    panel.set_data(SPEC, [dict(model("m1"), project="p_ssm")], [], {"project": "default", "chosen": False})
+    box = panel.project_box
+    assert box.isVisibleTo(panel) and [box.itemText(i) for i in range(box.count())] == ["Default (viewer)", "SSM papers (admin)"]
+    assert box.currentData() == "default" and not box.model().item(0).isEnabled()
+    assert not panel.build_button.isEnabled() and "your role is viewer" in panel.status_label.text()
+    assert "In Modelwright project SSM papers" in texts(panel)                    # a model made elsewhere says so
+
+    box.activated.emit(1)
+    assert chosen == ["p_ssm"] and box.currentData() == "default"                 # until the service took it
+    panel.set_data(SPEC, [dict(model("m1"), project="p_ssm")], [], {"project": "p_ssm", "chosen": True})
+    assert box.currentData() == "p_ssm" and panel.build_button.isEnabled() and panel.status_label.text() == "Modelwright is ready."
+    assert "In Modelwright project" not in texts(panel)
+
+    panel.set_projects([])                                                        # Modelwright could not list them
+    assert [box.itemText(i) for i in range(box.count())] == ["p_ssm"] and panel.build_button.isEnabled()
+    panel.set_document("d2")
+    assert not box.isVisibleTo(panel)
+
+
 def test_an_idea_is_built_on_the_papers_model(panel):
     panel.set_status(READY)
     panel.set_data(SPEC, [model("m1", valid=False)], [])
@@ -181,6 +210,19 @@ class FakeClient:
         self.calls.append("status")
         return SimpleNamespace(model_dump=lambda mode=None: READY)
 
+    project = "default"
+
+    def lab_projects(self):
+        self.calls.append("projects")
+        return [SimpleNamespace(model_dump=lambda mode=None, p=p: p) for p in PROJECTS]
+
+    def lab_project(self, d):
+        return SimpleNamespace(model_dump=lambda mode=None: {"project": self.project, "chosen": self.project != "default"})
+
+    def set_lab_project(self, d, project):
+        self.calls.append(("project", d, project))
+        self.project = project
+
     def get_spec(self, d):
         if self.spec is None:
             raise NotFoundError("No spec yet", code="spec_not_found")
@@ -230,6 +272,17 @@ def test_the_tab_loads_reads_and_builds_through_the_service(wm, pump):
     assert pump(lambda: len(panel._models) == 2 and not panel._busy) and panel.idea_edit.text() == ""
     wm.refresh_lab("d1")
     assert pump(lambda: not panel._busy) and wm.client.calls.count("status") == 1      # Modelwright is asked again only on Refresh
+
+
+def test_the_tab_lists_the_projects_once_and_a_chosen_one_is_saved_for_the_paper(wm, pump):
+    panel = wm._lab()
+    wm.refresh_lab("d1")
+    assert pump(lambda: panel._projects == PROJECTS and panel._project.get("project") == "default" and not panel._busy)
+    wm.choose_lab_project("d1", "p_ssm")
+    assert pump(lambda: panel.project_box.currentData() == "p_ssm" and not panel._busy)
+    assert ("project", "d1", "p_ssm") in wm.client.calls
+    wm.refresh_lab("d1")
+    assert pump(lambda: not panel._busy) and wm.client.calls.count("projects") == 1   # listed again only on Refresh
 
 
 def test_a_failure_is_shown_on_the_tab_and_an_answer_for_another_paper_is_dropped(wm, pump):

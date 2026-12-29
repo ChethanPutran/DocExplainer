@@ -265,8 +265,12 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 - Experiments go to Modelwright's `POST /experiments` (its F2, not built yet). Tests: `tests/test_lab.py` (scripted model, fake Modelwright).
 - Modelwright sign-in: the server sends `Authorization: Bearer $MODELWRIGHT_TOKEN` (variable named by `modelwright.token_env`, kept in `.env`)
   and `X-Project-Id: modelwright.project`. `modelwright.studio_url` may hold `{project}`: Studio opens a link in the project it names
-  (Modelwright ISS-0680), else in the project the browser had open, where the graph is "not found" (ISS-0087). `lab_status` asks `GET /auth/capabilities` and says whether the token is missing, refused or
+  (Modelwright PR #490), else in the project the browser had open, where the graph is "not found" (ISS-0087). `lab_status` asks `GET /auth/capabilities` and says whether the token is missing, refused or
   too weak (building needs `write`, experiments `run`: role developer). One token serves every reader of this server.
+- Projects (D09 §5a): each paper has a Modelwright project (`paper_projects` in `lab.db`; none chosen = the last one chosen, else
+  `modelwright.project`); each model and experiment keeps the project it was made in (`""` from before = `modelwright.project`) and every
+  later call goes there (`ModelStudio.within(project)`). A variant goes beside its baseline; an experiment takes models of one project.
+  `lab_projects`, `lab_project`, `set_lab_project` (checked: the token must be allowed to build there). App: the Project row of the Model tab.
 - App: sidebar tab "Model" (`widgets/sidebar/lab_panel.py`, calls in `WindowManager._lab_call`, which reloads spec, models and
   comparisons after each change). Modelwright's status is asked once per run and on Refresh. Page links go through `_show_citation`.
   Defaults for comparisons: `lab:` in `ui_config.yaml`.
