@@ -171,7 +171,7 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [x] **X0** Owner: the live view of web pages is kept, downloaded later as a pack (decided 2026-12-29, D26 section 5).
 - [ ] **X1** Measure a PyInstaller build of today's app with CPU torch, and try loading WebEngine from outside the bundle. Done when: the
   sizes and the result are in D26 sections 4 and 5.
-- [ ] **X2** Embeddings on onnxruntime (`embeddings.engine`). Done when: torch is not imported with `onnx`, and old indexes are kept or re-embedded.
+- [x] **X2** Embeddings on onnxruntime (`embeddings.engine`). Done when: torch is not imported with `onnx`, and old indexes are kept or re-embedded.
 - [ ] **X3** Whisper on faster-whisper. Done when: tests pass and the microphone was tried live.
 - [ ] **X4** The rumble filter without scipy. Done when: a test compares it with the old one.
 - [ ] **X5** The frozen app starts itself as the service (`--serve`). Done when: tested with `sys.frozen`.

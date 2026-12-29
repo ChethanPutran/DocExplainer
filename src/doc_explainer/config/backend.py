@@ -21,6 +21,7 @@ class KnowledgeGraphConfig:
 @dataclass
 class EmbeddingConfig:
     model: str = _D["embeddings"]["model"]
+    engine: str = _D["embeddings"]["engine"]
     check_for_updates: bool = _D["embeddings"]["check_for_updates"]
 
 

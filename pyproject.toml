@@ -53,6 +53,9 @@ dependencies = [
     "lxml>=4.9.0",
     "rapidocr-onnxruntime>=1.3.0",    # OCR for scanned PDF pages (optional at run time: without it they stay empty)
     # Embeddings and vector index
+    "onnxruntime>=1.16",               # embeddings without PyTorch (embeddings.engine: onnx), and OCR
+    "tokenizers>=0.15",
+    "huggingface-hub>=0.20",           # fetches the model files once, then reads the local copy
     "sentence-transformers>=2.2.0",
     "transformers>=4.35.0",
     "torch>=2.0.0",

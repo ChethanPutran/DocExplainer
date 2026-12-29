@@ -41,7 +41,8 @@ def test_asking_for_update_checks_goes_online_directly():
 
 def test_the_real_model_loads_from_the_local_copy_without_touching_the_hub(monkeypatch):
     pytest.importorskip("sentence_transformers")
-    monkeypatch.setenv("HF_HUB_OFFLINE", "1")                              # any network attempt would now fail loudly
+    # HF_HUB_OFFLINE would not help: huggingface_hub reads it once, at its first import (ISS-0084). Only the cache is allowed.
+    monkeypatch.setattr(SentenceTransformerEmbedder, "_open", lambda self, factory, device: factory(self.name, device=device, local_files_only=True))
     try:
         e = SentenceTransformerEmbedder("all-MiniLM-L6-v2", device="cpu")
         assert e.dimension == 384

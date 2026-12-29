@@ -5,6 +5,8 @@ knowledge_graph:
 
 embeddings:
   model: all-MiniLM-L6-v2             # sentence-transformers model
+  # onnx = the model's ONNX export on onnxruntime (no PyTorch; same vectors). torch = sentence-transformers, which can use a GPU.
+  engine: onnx
   # false = use the copy already on this computer without asking HuggingFace anything (faster start, no network noise);
   # it is downloaded only when it is not there yet. true = check for a newer version on every start.
   check_for_updates: false

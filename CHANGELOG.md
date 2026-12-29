@@ -2,6 +2,11 @@
 
 Versions follow [PEP 440](https://peps.python.org/pep-0440/). Dev versions (`.devN`) are previews: data formats and the API may still change.
 
+## Unreleased
+
+- Embeddings run on onnxruntime by default, with the same vectors as before (`embeddings.engine: onnx`; `torch` keeps the old way).
+  Existing indexes stay as they are.
+
 ## 0.1.0.dev1 (2026-12-29)
 
 The first preview: the four packages (`doc-explainer`, `doc-explainer-sdk`, `doc-explainer-ui`, `doc-explainer-mcp`) are released together.
