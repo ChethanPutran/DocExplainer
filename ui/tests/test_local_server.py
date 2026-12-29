@@ -62,6 +62,8 @@ def test_an_open_app_keeps_saying_that_it_is_there(qapp, pump):
 
 def test_it_does_not_pass_on_what_the_app_read_from_dotenv(tmp_path, monkeypatch):
     """The service would use another data folder than when it is started by hand, or not start at all."""
+    # the environment the app was started in may hold it too (a shell that loads .env, ISS-0083): not what this test is about
+    monkeypatch.delitem(ls.OWN_ENVIRONMENT, "DOC_EXPLAINER_DATA_DIR", raising=False)
     monkeypatch.setenv("DOC_EXPLAINER_DATA_DIR", "/from/dotenv")
     server = _server(tmp_path, "import os; print('dir', os.environ.get('DOC_EXPLAINER_DATA_DIR'), flush=True)")
     server.start(lambda: False, timeout=20)

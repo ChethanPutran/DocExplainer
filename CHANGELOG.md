@@ -1,0 +1,17 @@
+# Changelog
+
+Versions follow [PEP 440](https://peps.python.org/pep-0440/). Dev versions (`.devN`) are previews: data formats and the API may still change.
+
+## 0.1.0.dev1 (2026-12-29)
+
+The first preview: the four packages (`doc-explainer`, `doc-explainer-sdk`, `doc-explainer-ui`, `doc-explainer-mcp`) are released together.
+
+- Desktop app for PDF, EPUB, HTML and web pages, DOCX, PPTX, TXT and Markdown, with a chat tutor that answers only from what
+  the reader has reached, with citations to the page and sentence.
+- A knowledge graph for each document, a learner model, quizzes and a daily review across documents.
+- Research tools: reading queue, collections, comparing papers, literature review drafts, placing a paper, a news digest, quick pass.
+- Search across texts, notes and messages; highlights and notes; definitions on hover; equations and figures explained.
+- Voice input (Whisper) and spoken answers (Piper).
+- Backend service with REST `/v1` and JSON-RPC `/rpc`, a Python SDK, and an MCP server for a personal assistant.
+
+Known problems are listed in [`docs/design/ISSUES.md`](docs/design/ISSUES.md).

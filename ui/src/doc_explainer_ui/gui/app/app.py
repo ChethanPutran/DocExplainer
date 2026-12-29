@@ -4,6 +4,7 @@ Doc Explainer Application
 Main entry point for the GUI application
 """
 
+from doc_explainer_ui.version import app_version
 import os
 import sys
 import logging
@@ -102,7 +103,7 @@ class DocExplainerApp:
         # Set application attributes
         QApplication.setApplicationName("Doc Explainer")
         QApplication.setOrganizationName("DocExplainer")
-        QApplication.setApplicationVersion("1.0.0")
+        QApplication.setApplicationVersion(app_version())
         QApplication.setDesktopFileName("doc-explainer")        # Linux docks find the icon through doc-explainer.desktop
         
         self.app.setWindowIcon(app_icon())

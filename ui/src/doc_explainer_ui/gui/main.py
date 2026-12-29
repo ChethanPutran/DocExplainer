@@ -4,6 +4,7 @@ Doc Explainer Application
 Main entry point for the GUI application
 """
 
+from doc_explainer_ui.version import app_version
 import sys
 import argparse
 import logging
@@ -73,7 +74,7 @@ def create_parser() -> argparse.ArgumentParser:
         '--version',
         '-v',
         action='version',
-        version='Doc Explainer 1.0.0'
+        version=f'Doc Explainer {app_version()}'
     )
 
     parser.add_argument(

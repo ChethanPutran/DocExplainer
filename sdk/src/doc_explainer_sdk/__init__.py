@@ -1,4 +1,5 @@
 """Doc Explainer SDK: a typed client for the Doc Explainer service (REST or JSON-RPC)."""
+from importlib.metadata import PackageNotFoundError as _NotInstalled, version as _package_version
 from .client import AsyncDocExplainerClient, DocExplainerClient
 from .errors import (AuthenticationError, DocExplainerError, InvalidRequestError, JobCancelledError, JobTimeoutError,
                      NotFoundError, ProcessingError, ProtocolError, ServerBusyError, ServerError,
@@ -19,4 +20,7 @@ __all__ = [
     "StreamEvent", "JobCancelledError", "LlmModel", "UsageReport",
     "Paper", "PaperDetail", "PaperGraph", "Dependency", "QueueItem", "Collection", "GroupSuggestions", "SuggestedGroup", "ResearchProgress",
 ]
-__version__ = "1.0.0"
+try:
+    __version__ = _package_version("doc-explainer-sdk")
+except _NotInstalled:       # run from a source tree that was never installed
+    __version__ = "unknown"
