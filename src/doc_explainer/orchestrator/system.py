@@ -13,7 +13,7 @@ from ..core.chat import ChatService, SqliteChatStore
 from ..core.llm.factories.llm_factory import LLMFactory
 from ..core.common.ports import Embedder, JsonLLM
 from ..core.common.structure import DocumentStructure
-from ..core.indexing import (ChromaVectorIndex, Indexer, JsonContentStore, SentenceTransformerEmbedder, SqliteStructureStore)
+from ..core.indexing import (ChromaVectorIndex, Indexer, JsonContentStore, OnnxEmbedder, SentenceTransformerEmbedder, SqliteStructureStore)
 from ..core.knowledge import (Canonicalizer, ConceptExtractor, KnowledgeView, SqliteKnowledgeStore, TemporalKnowledgeBuilder)
 from ..core.learner import LearnerTracker, SqliteLearnerStore
 from ..core.lab import LabService, ModelStudio, SqliteLabStore
@@ -42,6 +42,7 @@ class SystemConfig:
     llm_vision_model: Optional[str] = None                       # for pictures; None or llm_model = the same one
     embedding_model: Optional[str] = None
     embedding_check_for_updates: Optional[bool] = None
+    embedding_engine: Optional[str] = None                         # onnx | torch
     knowledge_enabled: bool = True
     # The lab's settings (``config.backend.LabConfig``); None = the packaged defaults. Not imported here: importing the configuration
     # loads .env, which must not happen before the server has read its own settings (ISS-0004, ISS-0054).
@@ -50,6 +51,17 @@ class SystemConfig:
     research: Optional[Any] = None                               # ``config.backend.ResearchConfig``; None = the packaged defaults
     learner: Optional[Any] = None                                # ``config.backend.LearnerConfig``; None = the packaged defaults
     review: Optional[Any] = None                                 # ``config.backend.ReviewConfig``; None = the packaged defaults
+
+
+ENGINES = {"onnx": OnnxEmbedder, "torch": SentenceTransformerEmbedder}
+
+
+def make_embedder(config: SystemConfig) -> Embedder:
+    """The configured engine; an unknown name is an error, never a quiet choice of another engine."""
+    engine = (config.embedding_engine or "").strip().lower()
+    if engine not in ENGINES:
+        raise ValueError(f"embeddings.engine is {config.embedding_engine!r}; use one of: {', '.join(ENGINES)}")
+    return ENGINES[engine](config.embedding_model, check_for_updates=bool(config.embedding_check_for_updates))
 
 
 class System:
@@ -62,7 +74,7 @@ class System:
             raise ValueError("SystemConfig.embedding_model is required when no embedder is given")
         if llm is None and not (config.llm_provider and config.llm_model):
             raise ValueError("SystemConfig.llm_provider and llm_model are required when no llm is given")
-        self.embedder = embedder or SentenceTransformerEmbedder(config.embedding_model, check_for_updates=bool(config.embedding_check_for_updates))
+        self.embedder = embedder or make_embedder(config)
         def create(model):
             kwargs = dict(config.llm_kwargs)
             if model != config.llm_model:               # the level was chosen for the main model; another may refuse it

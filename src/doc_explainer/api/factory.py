@@ -52,5 +52,6 @@ def build_system(settings: ApiSettings):
         data_dir=settings.data_dir / "system", llm_provider=llm.provider, llm_model=llm.resolved_model,
         llm_kwargs=llm_kwargs(llm), llm_vision_model=llm.resolved_vision_model,
         embedding_model=backend.embeddings.model, embedding_check_for_updates=backend.embeddings.check_for_updates,
+        embedding_engine=backend.embeddings.engine,
         knowledge_enabled=backend.knowledge_graph.enabled, learner=backend.learner, review=backend.review, lab=backend.lab, synthesis=backend.synthesis, research=backend.research),
         studio=HttpModelStudio.from_config(backend.modelwright))
