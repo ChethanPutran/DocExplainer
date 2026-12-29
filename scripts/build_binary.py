@@ -40,11 +40,13 @@ EXCLUDE = [
     "pymupdf.layout",        # loaded only by Page.get_layout, which the parser does not call
     "hf_xet",                # huggingface_hub downloads without it
     "rapidocr_onnxruntime", "cv2", "shapely", "pyclipper",    # local OCR: a pack (D26 X8), only RapidOCR uses the other three
+    "faster_whisper", "ctranslate2",                          # Whisper: a pack (D26 X8)
 ]
 # Packs of Python packages downloaded on request (D26 X8): the folders copied from site-packages, side by side (each finds its
 # libraries in the .libs folder next to it), and the package that must be there.
 PACKS = {"ocr": {"folders": ["rapidocr_onnxruntime", "cv2", "opencv_python_headless.libs", "shapely", "shapely.libs", "pyclipper"],
-                 "needs": "rapidocr_onnxruntime"}}
+                 "needs": "rapidocr_onnxruntime"},
+         "whisper": {"folders": ["faster_whisper", "ctranslate2", "ctranslate2.libs"], "needs": "faster_whisper"}}
 COLLECT = ["--collect-data", "doc_explainer", "--collect-data", "doc_explainer_ui", "--collect-submodules", "doc_explainer",
            "--collect-submodules", "doc_explainer_ui", "--collect-submodules", "chromadb", "--collect-data", "chromadb"]
 # Files and folders taken out after PyInstaller: data of features the app does not use, and desktop libraries every Linux desktop has.
@@ -53,6 +55,8 @@ PRUNE = [
     "speech_recognition/flac-linux-x86",
     "pymupdf/layout", "pymupdf/mupdf-devel",       # layout models (49 MB, hardly compressible) and C headers
     "PySide6/Qt/plugins/platformthemes/libqgtk3.so",
+    "PySide6/Qt/translations",                     # Qt's own words in other languages: the app is in English and loads no translator
+    "PySide6/Qt/plugins/imageformats/libqpdf.so", "PySide6/Qt/lib/libQt6Pdf.so.6",   # PDFs as Qt images: the app draws them with PyMuPDF
     "libgtk-3.so.0", "libgdk-3.so.0", "libgdk_pixbuf-2.0.so.0", "libatk-1.0.so.0", "libatk-bridge-2.0.so.0",
     "libcairo-gobject.so.2", "libcairo.so.2", "libpango-1.0.so.0", "libpangocairo-1.0.so.0", "libpangoft2-1.0.so.0",
 ]
@@ -104,10 +108,24 @@ def pack_imports(python: Path) -> list:
     script = ("import sys; before = set(sys.modules)\n"
               + "".join(f"import {p}\n" for pack in PACKS.values() for p in pack["folders"] if not p.endswith(".libs"))
               + f"own = {own!r}\n"
+              f"left_out = {tuple(EXCLUDE)!r}\n"
               "print('\\n'.join(sorted(m for m in set(sys.modules) - before if not m.startswith(own) "
+              "and m.split('.')[0] not in left_out "
               "and getattr(sys.modules[m], '__file__', None))))")
     found = subprocess.run([str(python), "-c", script], capture_output=True, text=True, check=True, cwd=tempfile.gettempdir())
     return found.stdout.split()
+
+
+def refresh(python: Path) -> None:
+    """A kept environment gets this repository's three packages again (their dependencies stay): else the program would hold the code
+    of the build that made the environment (found 2026-12-30: a build without the Whisper pack's changes)."""
+    own = [str(ROOT / "sdk"), str(ROOT), str(ROOT / "ui")]
+    if shutil.which("uv"):
+        run("uv", "pip", "install", "-q", "--python", str(python), "--no-deps", "--reinstall", *own)
+    else:
+        run(str(python), "-m", "pip", "install", "-q", "--no-deps", "--force-reinstall", *own)
+    for folder in (ROOT / "build" / "lib", ROOT / "ui" / "build", ROOT / "sdk" / "build"):
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def freeze(python: Path, out: Path) -> Path:
@@ -268,7 +286,8 @@ def appimage(folder: Path, out: Path, tool: str) -> Path:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, default=ROOT / "build" / "binary", help="where everything goes (default: build/binary)")
-    parser.add_argument("--keep-venv", action="store_true", help="reuse the virtual environment of an earlier build")
+    parser.add_argument("--keep-venv", action="store_true", help="reuse the virtual environment of an earlier build (its dependencies; "
+                        "this repository's packages are installed again)")
     parser.add_argument("--no-appimage", action="store_true", help="stop after the folder and the smoke test")
     parser.add_argument("--no-web-pack", action="store_true", help="build no web view pack (the program then never offers one)")
     parser.add_argument("--appimagetool", default="", help="path of appimagetool (downloaded into --out when missing)")
@@ -280,6 +299,8 @@ def main() -> int:
     python = out / "venv" / "bin" / "python"
     if not (args.keep_venv and python.exists()):
         python = environment(out)
+    else:
+        refresh(python)
     folder = freeze(python, out)
     if not args.no_web_pack:
         web_pack(python, folder, out)

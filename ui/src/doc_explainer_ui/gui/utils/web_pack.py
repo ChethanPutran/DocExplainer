@@ -39,7 +39,10 @@ ARCHIVE = "webengine-{qt}-x86_64.tar.xz"             # the release asset, built 
 # Packs of Python packages the program leaves out (D26 X8), e.g. local OCR: {"ocr": {"name", "version", "url", "size", "sha256", "needs"}},
 # "needs" = the package the pack must hold. Put on the service's import path (DOC_EXPLAINER_PACKS, ``orchestrator/packs.py``).
 PACKS = Path(__file__).with_name("packs.json")
-PACK_NAMES = {"ocr": "local OCR"}                     # what the reader is told
+PACK_NAMES = {"ocr": "local OCR", "whisper": "Whisper"}         # what the reader is told
+PACK_OFFERS = {"ocr": "Scanned pages are read on this computer after a one-time download of local OCR",
+               "whisper": "Speech to text on this computer needs a one-time download of Whisper"}
+VARIABLE = "DOC_EXPLAINER_PACKS"                      # the folders of packs, for the service and this process (orchestrator/packs.py)
 
 
 def packs(path: Path = PACKS) -> dict:
@@ -54,6 +57,20 @@ def pack_folder(addons: str, pack: dict) -> Path:
 def pack_folders(addons: str, path: Path = PACKS) -> list:
     """Where the service looks for packs (whether downloaded yet or not)."""
     return [str(pack_folder(addons, pack)) for pack in packs(path).values()]
+
+
+def take_up(env=os.environ, path=sys.path) -> bool:
+    """This process's side of ``orchestrator/packs.activate`` (the app cannot import the service): the packs downloaded by now on the import
+    path. True = one was added."""
+    import importlib
+    added = False
+    for folder in filter(None, env.get(VARIABLE, "").split(os.pathsep)):
+        if Path(folder).is_dir() and folder not in path:
+            path.append(folder)
+            added = True
+    if added:
+        importlib.invalidate_caches()
+    return added
 
 
 class WebPackError(RuntimeError):
@@ -109,7 +126,11 @@ def load(where: Path, qt_lib: Optional[Path] = None, cdll: Callable = ctypes.CDL
 
 
 def load_at_start(addons: str) -> bool:
-    """At start, in the frozen program only: load the pack of this Qt version if it was downloaded. Never fails the start."""
+    """At start, in the frozen program only: load the pack of this Qt version if it was downloaded, and note where packs of packages go
+    (``take_up``). Never fails the start."""
+    if PACKS.exists():
+        os.environ.setdefault(VARIABLE, os.pathsep.join(pack_folders(addons)))
+        take_up()
     if not getattr(sys, "frozen", False) or available():
         return False
     try:

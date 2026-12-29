@@ -103,9 +103,22 @@ def without_pyav() -> None:
         sys.modules["av"] = types.ModuleType("av")
 
 
+class WhisperMissing(ModelLoadError):
+    """The program without Python before its Whisper pack is downloaded (D26 X8)."""
+
+
 def _load(name: str, device: str) -> SpeechModel:
     without_pyav()
-    from faster_whisper import WhisperModel   # imported here: ctranslate2 loads native libraries
+    from ...utils import web_pack
+    web_pack.take_up()                        # a pack downloaded since the start
+    try:
+        from faster_whisper import WhisperModel   # imported here: ctranslate2 loads native libraries
+    except ImportError as e:
+        pack = web_pack.packs().get("whisper")
+        if pack is None:
+            raise
+        raise WhisperMissing(f"Whisper is not in this program until it is downloaded once ({round(pack['size'] / 1e6)} MB): Settings > Voice. "
+                             "Or choose speech to text online there.") from e
 
     model = SpeechModel(WhisperModel(name, device=device, compute_type=compute_type(device)), device)
     if device == "cuda":                      # missing CUDA libraries, or a card too old, fail only on the first run
@@ -205,7 +218,7 @@ def _default_loader(name: str) -> Any:
     try:
         return _load_model(name)
     except Exception as e:
-        if here:
+        if here or isinstance(e, WhisperMissing):
             raise
         raise _not_downloaded(name, e) from e
 
@@ -221,7 +234,7 @@ def _load_model(name: str) -> Any:
     try:
         model = _load(name, device)
     except Exception as e:
-        if device != "cuda" or not downloaded(name):                    # (a failed download is no GPU problem)
+        if device != "cuda" or not downloaded(name) or isinstance(e, WhisperMissing):     # (a failed download is no GPU problem)
             raise
         logger.warning("Voice input could not use the GPU (%s); using the CPU.", e)
         device, model = "cpu", _load(name, "cpu")

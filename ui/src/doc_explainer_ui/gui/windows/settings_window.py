@@ -291,6 +291,7 @@ class SettingsWindow(QDialog):
                 self.stt_engine.addItem(f"Moonshine {size} (English only, less work; Whisper for other languages)", f"moonshine:{size}")
         chosen = f"moonshine:{c.voice.moonshine_model}" if c.voice.input_engine == "moonshine" else "whisper"
         self.stt_engine.setCurrentIndex(max(0, self.stt_engine.findData(chosen)))
+        self.whisper_pack = self._pack_offer("whisper", "faster_whisper")      # the program without Python (D26 X8)
         self.preload = QCheckBox("Load the speech model at start-up")
         self.preload.setChecked(c.voice.preload_model)
         self.idle_unload = _spin(0, 86400, int(c.voice.model_idle_unload_s))
@@ -367,7 +368,7 @@ class SettingsWindow(QDialog):
         tabs.addTab(_page(("Theme", self.theme), ("Font size", self.font_size), ("Language of the answers", self.language), ("Time zone", self.time_zone), ("News of my field", self.news), ("", self.sidebar_visible),
                           ("Default zoom", self.default_zoom), ("Recent files", self.max_recent), ("Documents kept in memory", self.live_viewers), ("", self.open_last)), "General")
         tabs.addTab(_page(("", self.voice_enabled), ("Microphone", self.microphone), ("Speech to text", self.stt_where),
-                          ("Listening engine", self.stt_engine), ("Whisper model", self.whisper), ("", self.preload),
+                          ("Listening engine", self.stt_engine), ("Whisper model", self.whisper), ("", self.whisper_pack), ("", self.preload),
                           ("Unload when idle", self.idle_unload), ("", self.tts_enabled), ("Reading aloud", self.tts_where),
                           ("Speaking voice", self.tts_voice), ("Speech rate", self.tts_rate), ("Volume", self.tts_volume)), "Voice")
         tabs.addTab(_page(("Process PDFs and slides", self.index_mode), ("Pages at a time", self.pages_step),
@@ -445,6 +446,20 @@ class SettingsWindow(QDialog):
         c.indexing.mode, c.indexing.pages_step = self.index_mode.currentData(), self.pages_step.value()
         c.server.url, c.server.protocol = self.server_url.text().strip(), self.protocol.currentText()
         c.server.timeout_s, c.server.user_id = float(self.timeout.value()), self.user_id.text().strip()
+
+    def _pack_offer(self, name: str, package: str) -> QWidget:
+        """The download of a pack this process needs, when the program was built with it and it is not here yet; hidden otherwise."""
+        from ..utils import web_pack
+        from ..widgets.common.web_pack_bar import WebPackBar
+        holder = QWidget()
+        QVBoxLayout(holder).setContentsMargins(0, 0, 0, 0)
+        pack = web_pack.packs().get(name)
+        web_pack.take_up()
+        if pack is not None and importlib.util.find_spec(package) is None:
+            holder.layout().addWidget(WebPackBar(pack, holder, addons=self.config.addons.location))
+        else:
+            holder.hide()
+        return holder
 
     def _offer_ocr_pack(self, info) -> None:
         from ..utils import web_pack
