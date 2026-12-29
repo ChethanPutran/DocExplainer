@@ -4,6 +4,7 @@ Versions follow [PEP 440](https://peps.python.org/pep-0440/). Dev versions (`.de
 
 ## Unreleased
 
+- `scripts/build_binary.py` builds a program that runs without Python (a folder and an AppImage, 276 MB, without the web view).
 - torch is no longer installed by default: only `embeddings.engine: torch` needs it (`pip install 'doc-explainer[torch]'`).
 - Speech recognition runs on faster-whisper (ctranslate2) instead of openai-whisper and torch; its model downloads once on first use.
 - A frozen (bundled) app starts its own executable as the service (`--serve`).

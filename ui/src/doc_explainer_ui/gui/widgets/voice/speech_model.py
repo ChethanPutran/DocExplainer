@@ -15,6 +15,7 @@ import os
 import sys
 import threading
 import time
+import types
 from contextlib import contextmanager
 from typing import Any, Callable, Iterator, Optional
 
@@ -89,7 +90,19 @@ class SpeechModel:
         return {"text": "".join(p["text"] for p in parts), "segments": parts}
 
 
+def without_pyav() -> None:
+    """faster-whisper imports PyAV only for its decoder, which the app does not use (``read_wav``). The bundle leaves PyAV out (105 MB,
+    D26), so an empty module stands in for it; nothing of it is ever called."""
+    if sys.modules.get("av") is not None:
+        return
+    try:
+        import av  # noqa: F401
+    except ImportError:
+        sys.modules["av"] = types.ModuleType("av")
+
+
 def _load(name: str, device: str) -> SpeechModel:
+    without_pyav()
     from faster_whisper import WhisperModel   # imported here: ctranslate2 loads native libraries
 
     model = SpeechModel(WhisperModel(name, device=device, compute_type=compute_type(device)), device)

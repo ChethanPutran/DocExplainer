@@ -66,12 +66,24 @@ After these, torch, transformers and sentence-transformers move to an optional e
 - `scripts/build_binary.py` does all of it from a clean virtual environment, so the result does not depend on the developer's `.venv`.
 - Smoke test after building, without a model key: start, open a PDF from `tests/`, close; the service must stop with it.
 
-Estimated (to be measured in step 1 of section 7):
+Estimated before building: 350 to 400 MB on disk, a 130 to 160 MB download. **Measured 2026-12-29** (`scripts/build_binary.py`, PyInstaller 6,
+Python 3.12, without WebEngine), each step on top of the one before:
 
-| Build | On disk | Download |
+| Build | Folder | AppImage |
 |---|---|---|
-| without WebEngine | 350 to 400 MB | 130 to 160 MB |
-| web view pack (separate download) | ~250 MB | ~90 MB |
+| first build (only our own data collected; Chroma needed all its submodules) | 1.2 GB | |
+| PyAV left out (`speech_model.without_pyav`), OpenCV headless (no Qt 5, no X11) | 978 MB | 303 MB (tar + zstd-19) |
+| speech_recognition's pocketsphinx data and foreign flac programs, GTK theme libraries, uvloop, hf_xet, Chroma's tests | 896 MB | 336 MB (zstd-19, 128 KB blocks) |
+| PyMuPDF's layout models and C headers (49 MB, hardly compressible); 1 MB blocks | 844 MB | **276 MB** |
+
+Each run passed the smoke test (the bundle as the service answers and stops). By hand: the AppImage's service answered after 20 s; the frozen app
+started its own service with `--serve`, which stopped 3 minutes after the app was gone (`api/parent.py`); a PDF was processed and searchable
+(the embedding model was downloaded on first use). Kept although large: gRPC (Chroma's telemetry imports it at start), Qt Multimedia (lists the
+sound devices). The current AppImage runtime reads only zstd, so xz (292 MB in a test) is not available.
+
+What is left above 200 MB, compressed: local OCR (OpenCV and its libraries, ~40 MB), PySide6 (38 MB: translations and unused plugins can go),
+ctranslate2 (16 MB), Chroma (12 MB). The way under 200 MB: local OCR becomes a pack downloaded on first use, as the web view is, with OCR by the
+vision model (D27 Y3) as the other choice; then trim Qt. Not done yet (X8 stays open).
 
 ## 5. The live view of web pages
 Decided by the owner 2026-12-29: keep it, but download it later. The binary is about 150 MB; the web view pack about 90 MB more, downloaded

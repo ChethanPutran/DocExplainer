@@ -176,6 +176,7 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [x] **X0** Owner: the live view of web pages is kept, downloaded later as a pack (decided 2026-12-29, D26 section 5).
 - [ ] **X1** Measure a PyInstaller build of today's app with CPU torch, and try loading WebEngine from outside the bundle. Done when: the
   sizes and the result are in D26 sections 4 and 5.
+  Sizes measured 2026-12-29 (D26 section 4: 844 MB folder, 276 MB AppImage, without torch at all). Loading WebEngine from outside: NOT tried yet (with X6).
 - [x] **X2** Embeddings on onnxruntime (`embeddings.engine`). Done when: torch is not imported with `onnx`, and old indexes are kept or re-embedded.
 - [ ] **X3** Whisper on faster-whisper. Done when: tests pass and the microphone was tried live.
   Built 2026-12-29 (`speech_model.py`: `SpeechModel`, `read_wav`, GPU tried with a warm-up, CPU otherwise; tests pass; a sentence spoken by Piper
@@ -187,6 +188,8 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
   wrong checksum, and tried by hand on the AppImage.
 - [ ] **X7** Models downloaded on first use, with their size shown. Done when: no network gives a clear message.
 - [ ] **X8** `scripts/build_binary.py` and the AppImage. Done when: it runs on a clean machine and the download is under 200 MB.
+  The script exists (2026-12-29): clean venv, PyInstaller, trimming, smoke test, AppImage of 276 MB that starts. Left: local OCR as a pack (~40 MB),
+  trimming Qt, a try on a clean machine.
 
 ## Local or online models ([D27](docs/design/d27-local-or-online.md))
 - [x] **Y1** Find which providers offer embeddings, transcription and speech (checked 2026-12-29, D27 section 1). Done when: in the

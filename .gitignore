@@ -8,3 +8,6 @@ __pycache__
 /output/
 *.egg-info/
 .idea
+
+# Built program (scripts/build_binary.py)
+/build/
