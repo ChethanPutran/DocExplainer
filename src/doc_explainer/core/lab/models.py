@@ -39,6 +39,7 @@ class LabModel:
     problems: List[str]
     changes: List[str]
     created_at: float
+    project: str = ""           # the Modelwright project it was made in; "" = made before projects were kept: modelwright.project
 
 
 @dataclass
@@ -49,6 +50,7 @@ class LabExperiment:
     name: str
     model_ids: List[str]
     created_at: float
+    project: str = ""           # as LabModel.project
 
 
 # ----------------------------------------------------------------------------- the spec

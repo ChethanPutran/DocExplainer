@@ -8,7 +8,7 @@ from doc_explainer.core.usage import charged_to
 
 from .research import arxiv_id_of
 from .schemas import (BuildModelBody, ExperimentBody, LabExperimentDetail, LabExperimentList, LabExperimentOut, LabModelList, LabModelOut,
-                      LabStatus, Spec)
+                      LabProjectList, LabStatus, PaperProject, Spec)
 
 
 class LabApi:
@@ -21,6 +21,17 @@ class LabApi:
 
     def status(self) -> LabStatus:
         return LabStatus.model_validate(self._guard(self._lab.status))
+
+    def projects(self) -> LabProjectList:
+        return LabProjectList(projects=self._guard(self._lab.projects))
+
+    def paper_project(self, user_id: str, doc_id: str) -> PaperProject:
+        self._owned(user_id, doc_id)
+        return PaperProject.model_validate(self._guard(lambda: self._lab.paper_project(user_id, doc_id)))
+
+    def set_paper_project(self, user_id: str, doc_id: str, project: str) -> PaperProject:
+        self._owned(user_id, doc_id)
+        return PaperProject.model_validate(self._guard(lambda: self._lab.set_paper_project(user_id, doc_id, project)))
 
     def extract_spec(self, user_id: str, doc_id: str) -> Spec:
         self._owned(user_id, doc_id)

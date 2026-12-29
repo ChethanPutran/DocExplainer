@@ -959,6 +959,7 @@ class LabModel(_Model):
     problems: List[str] = Field(default_factory=list)       # left for the reader to fix in the Studio
     changes: List[str] = Field(default_factory=list)        # what was chosen or changed, in words
     created_at: float
+    project: str = ""                                       # the Modelwright project it was made in
     open_url: str = ""
 
 
@@ -969,7 +970,22 @@ class LabExperiment(_Model):
     name: str
     model_ids: List[str]
     created_at: float
+    project: str = ""
     status: str = ""
+
+
+class LabProject(_Model):
+    """A Modelwright project the server's token can open (D09 §5a)."""
+    id: str
+    name: str
+    role: str = ""
+    can_build: bool = False
+    can_train: bool = False
+
+
+class PaperProject(_Model):
+    project: str                                            # where the paper's new models go
+    chosen: bool = False                                    # chosen for this paper; else the last chosen, or the server's setting
 
 
 class LabExperimentDetail(_Model):

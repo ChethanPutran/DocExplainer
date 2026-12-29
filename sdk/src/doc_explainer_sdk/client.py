@@ -702,6 +702,18 @@ class DocExplainerClient(_Base):
         """Whether Modelwright answers, and what it can train."""
         return m.LabStatus.model_validate(self._call("lab_status"))
 
+    def lab_projects(self) -> List[m.LabProject]:
+        """The Modelwright projects the server's token can open, with its role in each."""
+        return [m.LabProject.model_validate(x) for x in (self._call("lab_projects"))["projects"]]
+
+    def lab_project(self, doc_id: str) -> m.PaperProject:
+        """Where the paper's new models go."""
+        return m.PaperProject.model_validate(self._call("lab_project", doc_id=doc_id))
+
+    def set_lab_project(self, doc_id: str, project: str) -> m.PaperProject:
+        """Choose the paper's Modelwright project; the token must be allowed to build there. Models built before stay where they are."""
+        return m.PaperProject.model_validate(self._call("set_lab_project", doc_id=doc_id, project=project))
+
     def extract_spec(self, doc_id: str, *, timeout: float = LAB_TIMEOUT) -> m.Spec:
         """Read the model a paper proposes into a spec (a model call). Each fact has the page and quote it rests on, or is marked not stated."""
         return m.Spec.model_validate(self._call("extract_spec", _timeout=timeout, doc_id=doc_id))
@@ -1366,6 +1378,18 @@ class AsyncDocExplainerClient(_Base):
     async def lab_status(self) -> m.LabStatus:
         """Whether Modelwright answers, and what it can train."""
         return m.LabStatus.model_validate(await self._call("lab_status"))
+
+    async def lab_projects(self) -> List[m.LabProject]:
+        """The Modelwright projects the server's token can open, with its role in each."""
+        return [m.LabProject.model_validate(x) for x in (await self._call("lab_projects"))["projects"]]
+
+    async def lab_project(self, doc_id: str) -> m.PaperProject:
+        """Where the paper's new models go."""
+        return m.PaperProject.model_validate(await self._call("lab_project", doc_id=doc_id))
+
+    async def set_lab_project(self, doc_id: str, project: str) -> m.PaperProject:
+        """Choose the paper's Modelwright project; the token must be allowed to build there. Models built before stay where they are."""
+        return m.PaperProject.model_validate(await self._call("set_lab_project", doc_id=doc_id, project=project))
 
     async def extract_spec(self, doc_id: str, *, timeout: float = LAB_TIMEOUT) -> m.Spec:
         """Read the model a paper proposes into a spec (a model call). Each fact has the page and quote it rests on, or is marked not stated."""

@@ -21,7 +21,7 @@ from .schemas import (AreaListOut, AreasBody, CompareBody, GlanceOut, NewsBody, 
 from .schemas import (CollectionBody, CollectionChanges, CollectionList, CollectionOut, DependencyBody, DependencyOut, GroupSuggestions, ReferencesBody, ReferencesOut, ReferencesRead, LibraryChatBody, LibrarySessionCreateBody, PaperBody, PaperChanges,
                       PaperDetail, PaperGraph, PaperList, PaperOut, QueueBody, QueueOut, ReadingTimeBody, ResearchProgress, Status)
 from .schemas import (BuildModelBody, ExperimentBody, LabExperimentDetail, LabExperimentList, LabExperimentOut, LabModelList, LabModelOut,
-                      LabStatus, Spec, SpecBody)
+                      LabProjectList, LabStatus, PaperProject, PaperProjectBody, Spec, SpecBody)
 from .service import DocumentApiService
 
 _USER_RE = re.compile(r"^[A-Za-z0-9_.@-]{1,64}$")
@@ -516,6 +516,19 @@ def build_rest_router() -> APIRouter:
     @router.get("/lab/status", response_model=LabStatus, tags=["lab"], summary="Whether Modelwright answers and what it can do")
     def lab_status(user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
         return svc.lab.status()
+
+    @router.get("/lab/projects", response_model=LabProjectList, tags=["lab"], summary="The Modelwright projects the server's token can open")
+    def lab_projects(user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.lab.projects()
+
+    @router.get("/documents/{doc_id}/lab/project", response_model=PaperProject, tags=["lab"], summary="Where the paper's new models go")
+    def lab_project(doc_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.lab.paper_project(user, doc_id)
+
+    @router.put("/documents/{doc_id}/lab/project", response_model=PaperProject, tags=["lab"],
+                summary="Choose the paper's Modelwright project (models built before stay where they are)")
+    def lab_set_project(doc_id: str, body: PaperProjectBody, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):
+        return svc.lab.set_paper_project(user, doc_id, body.project)
 
     @router.post("/documents/{doc_id}/lab/spec", response_model=Spec, tags=["lab"], summary="Read the paper's model into a spec (a model call)")
     def lab_extract_spec(doc_id: str, user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):

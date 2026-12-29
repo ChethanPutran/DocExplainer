@@ -26,7 +26,7 @@ from .schemas import (ReferencesBody, CollectionBody, CollectionChangesParams, C
                       PaperChangesParams, PaperFilterParams, PaperGraphParams, PaperIdParams, QueueBody, ReadingTimeParams)
 from .schemas import (LibraryChatBody, LibraryExportParams, LibraryNoteEditParams, LibraryNoteIdParams, LibraryNoteParams, LibraryScopeParams,
                       LibrarySessionCreateBody, LibrarySessionParams, LibrarySessionRenameParams)
-from .schemas import BuildModelParams, ExperimentIdParams, ExperimentParams, LabModelIdParams, SpecParams
+from .schemas import BuildModelParams, ExperimentIdParams, ExperimentParams, LabModelIdParams, PaperProjectParams, SpecParams
 from .schemas import (CardChangesParams, CardParams, ComparisonBody, ComparisonChangesParams, ComparisonExportParams, ComparisonIdParams)
 from .schemas import (LiteratureReviewBody, LiteratureReviewChangesParams, LiteratureReviewExportParams, LiteratureReviewIdParams, OutlineParams, SectionTextParams,
                       WriteParams)
@@ -176,6 +176,9 @@ METHODS: Dict[str, RpcMethod] = {
     "research.delete_collection": RpcMethod(CollectionIdParams, lambda s, u, p: (s.research.delete_collection(u, p.collection_id), Ack())[1]),
     "research.progress":    RpcMethod(TimeZoneParams, lambda s, u, p: s.research.progress(u, p.time_zone)),
     "lab.status":           RpcMethod(NoParams, lambda s, u, p: s.lab.status()),
+    "lab.projects":         RpcMethod(NoParams, lambda s, u, p: s.lab.projects()),
+    "lab.project":          RpcMethod(DocIdParams, lambda s, u, p: s.lab.paper_project(u, p.doc_id)),
+    "lab.set_project":      RpcMethod(PaperProjectParams, lambda s, u, p: s.lab.set_paper_project(u, p.doc_id, p.project)),
     "lab.extract_spec":     RpcMethod(DocIdParams, lambda s, u, p: s.lab.extract_spec(u, p.doc_id)),
     "lab.spec":             RpcMethod(DocIdParams, lambda s, u, p: s.lab.spec(u, p.doc_id)),
     "lab.update_spec":      RpcMethod(SpecParams, lambda s, u, p: s.lab.update_spec(u, p.doc_id, p.spec)),

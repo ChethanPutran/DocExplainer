@@ -67,6 +67,11 @@ side: `../modelwright/feature-work/paper-models-2026-12-26/01-requirements.md` (
 - [ ] **M4** Try three real papers (one vision, one tabular, one language model) with a live model, with the owner's permission; review the
   specs and graphs, and tune the prompts.
 - [ ] **M5** Make extract and build background jobs if they outgrow a request (ISS-0053).
+- [ ] **M6** A Modelwright project for each paper (D09 §5a): models and experiments remember theirs, `lab_projects`, `lab_project`,
+  `set_lab_project`, the project list in the Model tab. Done when: tested over both protocols and with the fake Modelwright, and tried in the app.
+  Built 2026-12-29 (`tests/test_lab.py`, `ui/tests/test_lab_panel.py`, looked at offscreen); NOT yet tried in the running app, so still open.
+- [ ] **M7** Replace the REST adapter (`orchestrator/modelwright.py`) with Modelwright's SDK once it is on PyPI, runs on Python 3.10, takes a
+  project per call, and lists projects and capabilities (owner 2026-12-29: REST until then).
 
 ## Documents for a personal assistant (MCP)
 Asked for by the owner 2026-12-26. Design: [D10](docs/design/d10-mcp-server.md).

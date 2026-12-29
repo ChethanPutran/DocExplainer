@@ -110,12 +110,32 @@ class LabLLM(Brain):
 
 
 class FakeStudio:
-    def __init__(self, invalid=0, experiments=True):
+    """Like Modelwright, a graph belongs to the project it was made in; ``within`` shares everything but the project."""
+    project = "default"
+
+    def __init__(self, invalid=0, experiments=True, roles=None):
         self.invalid, self.experiments_ok = invalid, experiments
         self.validated, self.graphs, self.started = [], {}, []
+        self.graph_project, self.started_in, self.asked = {}, [], []
+        self.roles = roles if roles is not None else {"default": "developer", "p_ssm": "admin", "p_look": "viewer"}
+
+    def within(self, project):
+        view = copy.copy(self)
+        view.project = project
+        return view
+
+    def projects(self):
+        may = ("developer", "maintainer", "admin")
+        return [{"id": p, "name": p.upper(), "role": r, "can_build": r in may, "can_train": r in may} for p, r in self.roles.items()]
 
     def status(self):
-        return {"reachable": True, "url": "http://127.0.0.1:8100/api/v1", "message": "ready", "capabilities": {"programs": ["supervised"]}}
+        self.asked.append(self.project)
+        role = self.roles.get(self.project)
+        auth = ({"ok": False, "message": f"Modelwright refused this token for project '{self.project}': No such project"} if role is None else
+                {"ok": True, "enabled": True, "project": self.project, "role": role, "can_build": role != "viewer",
+                 "can_train": role != "viewer", "message": ""})
+        return {"reachable": True, "url": "http://127.0.0.1:8100/api/v1", "message": "ready", "capabilities": {"programs": ["supervised"]},
+                "auth": auth}
 
     def components(self):
         return COMPONENTS
@@ -130,18 +150,22 @@ class FakeStudio:
     def create_graph(self, pkg):
         gid = f"mg_{len(self.graphs) + 1}"
         self.graphs[gid] = copy.deepcopy(pkg)
+        self.graph_project[gid] = self.project
         return {"id": gid, "revision": "sha256:0"}
 
     def get_graph(self, gid):
+        if self.graph_project.get(gid) != self.project:
+            raise LabError("lab_failed", f"The graph {gid} is no longer in Modelwright (it was deleted there).")
         return {"id": gid, "package": copy.deepcopy(self.graphs[gid])}
 
     def open_url(self, gid):
-        return f"http://127.0.0.1:3000/studio/models/{gid}"
+        return f"http://127.0.0.1:3000/studio/models/{gid}" + ("" if self.project == "default" else f"?project={self.project}")
 
     def start_experiment(self, body):
         if not self.experiments_ok:
             raise LabError("lab_unsupported", "This Modelwright cannot run experiments yet (POST /experiments). Update Modelwright.")
         self.started.append(body)
+        self.started_in.append(self.project)
         return {"id": "ex_1", "status": "queued"}
 
     def experiment(self, eid):
@@ -348,6 +372,85 @@ def test_an_experiment_compares_the_models_of_the_paper_with_the_paper_first(tmp
         lab.spec("u", "d")
 
 
+# ----------------------------------------------------------------------------- projects (D09 §5a)
+def test_each_paper_keeps_its_project_and_each_model_the_one_it_was_made_in(tmp_path):
+    lab, studio = service(tmp_path, llm=LabLLM(packages=[package()]))
+    assert lab.paper_project("u", "d") == {"project": "default", "chosen": False}          # nothing chosen: the setting
+    lab.extract_spec("u", "d")
+    base = lab.build_model("u", "d", {"title": "T"})
+    assert base["project"] == "default" and studio.graph_project[base["graph_id"]] == "default"
+
+    for project, words in (("p_look", "your role is viewer"), ("p_nowhere", "refused"), ("  ", "Name the")):
+        with pytest.raises(LabError, match=words) as e:
+            lab.set_paper_project("u", "d", project)
+        assert e.value.code == "invalid_params"
+    assert lab.paper_project("u", "d")["chosen"] is False                                  # a refused choice is not kept
+    assert lab.set_paper_project("u", "d", "p_ssm") == {"project": "p_ssm", "chosen": True}
+    assert lab.paper_project("u", "d2") == {"project": "p_ssm", "chosen": False}           # a new paper starts in the last one chosen
+    assert lab.paper_project("u2", "d2") == {"project": "default", "chosen": False}        # another reader's choice is theirs
+
+    idea = lab.build_model("u", "d", {"title": "T"}, role="variant", idea="wider", based_on=base["id"])
+    assert idea["project"] == "default" and studio.graph_project[idea["graph_id"]] == "default"   # beside its baseline
+    again = lab.build_model("u", "d", {"title": "T"})
+    assert again["project"] == "p_ssm" and studio.graph_project[again["graph_id"]] == "p_ssm"
+    assert again["open_url"].endswith("?project=p_ssm") and base["open_url"].endswith(base["graph_id"])
+    assert [m["project"] for m in lab.models("u", "d")] == ["default", "default", "p_ssm"]  # moving the paper moved nothing
+
+    with pytest.raises(LabError, match="different Modelwright projects") as e:
+        lab.start_experiment("u", "d", [base["id"], again["id"]], "ds", [0], "acc", {}, 0)
+    assert e.value.code == "invalid_params" and studio.started == []
+    started = lab.start_experiment("u", "d", [base["id"], idea["id"]], "ds", [0], "acc", {}, 0)
+    assert started["project"] == "default" and studio.started_in == ["default"]
+    assert lab.experiment("u", "d", started["id"])["experiment"]["project"] == "default"
+    assert lab.experiments("u", "d")[0]["project"] == "default"
+
+    lab.forget_document("d")
+    assert lab.paper_project("u", "d")["project"] == "default"
+
+
+def test_a_lab_db_from_before_projects_keeps_its_models_in_the_set_project(tmp_path):
+    import sqlite3
+    db = sqlite3.connect(tmp_path / "lab.db")
+    db.executescript("""
+CREATE TABLE models (user_id TEXT NOT NULL, id TEXT NOT NULL, doc_id TEXT NOT NULL, graph_id TEXT NOT NULL, name TEXT NOT NULL,
+    role TEXT NOT NULL, idea TEXT NOT NULL, based_on TEXT NOT NULL, valid INTEGER NOT NULL, problems TEXT NOT NULL, changes TEXT NOT NULL,
+    created_at REAL NOT NULL, PRIMARY KEY (user_id, id));
+CREATE TABLE experiments (user_id TEXT NOT NULL, id TEXT NOT NULL, doc_id TEXT NOT NULL, remote_id TEXT NOT NULL,
+    name TEXT NOT NULL, model_ids TEXT NOT NULL, created_at REAL NOT NULL, PRIMARY KEY (user_id, id));
+INSERT INTO models VALUES ('u', 'm1', 'd', 'mg_old', 'Old', 'baseline', '', '', 1, '[]', '[]', 5.0);
+INSERT INTO experiments VALUES ('u', 'e1', 'd', 'ex_old', 'Old run', '["m1"]', 6.0);""")
+    db.commit()
+    db.close()
+    lab, studio = service(tmp_path)
+    old = lab.models("u", "d")[0]
+    assert (old["id"], old["project"]) == ("m1", "default") and old["open_url"].endswith("mg_old")
+    assert lab.experiments("u", "d")[0]["project"] == "default"
+
+
+def test_the_adapter_sends_each_request_to_its_project_and_lists_projects():
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers["X-Project-Id"])
+        if request.url.path.endswith("/projects"):
+            return httpx.Response(200, json=[{"id": "default", "name": "Default", "role": "viewer", "stats": {}},
+                                             {"id": "p_1", "name": "SSM papers", "role": "maintainer"}, {"name": "no id"}])
+        return httpx.Response(200, json={"components": []})
+
+    studio = studio_over(handler)
+    other = studio.within("p_1")
+    other.components()
+    studio.components()
+    assert seen == ["p_1", "proj"] and studio.project == "proj" and other.project == "p_1" and studio.within("proj") is studio
+    assert studio.projects() == [
+        {"id": "default", "name": "Default", "role": "viewer", "can_build": False, "can_train": False},
+        {"id": "p_1", "name": "SSM papers", "role": "maintainer", "can_build": True, "can_train": True}]
+    old = studio_over(lambda r: httpx.Response(404, json={"detail": "Not Found"}))
+    with pytest.raises(LabError) as e:
+        old.projects()
+    assert e.value.code == "lab_unsupported"
+
+
 def test_an_old_modelwright_without_experiments_says_to_update_it(tmp_path):
     lab, _ = service(tmp_path, studio=FakeStudio(experiments=False))
     lab.extract_spec("u", "d")
@@ -496,7 +599,14 @@ def test_the_lab_through_the_sdk(tmp_path, protocol):
     assert client.get_spec(d).training[0].value == "AdamW"
 
     base = client.build_model(d)
-    assert base.role == "baseline" and base.valid and base.open_url.endswith(base.graph_id)
+    assert base.role == "baseline" and base.valid and base.open_url.endswith(base.graph_id) and base.project == "default"
+    assert {p.id: p.can_build for p in client.lab_projects()} == {"default": True, "p_ssm": True, "p_look": False}
+    assert client.lab_project(d).model_dump() == {"project": "default", "chosen": False}
+    with pytest.raises(sdk.InvalidRequestError) as e:
+        client.set_lab_project(d, "p_look")
+    assert "viewer" in str(e.value)
+    assert client.set_lab_project(d, "p_ssm").chosen is True and client.lab_project(d).project == "p_ssm"
+    client.set_lab_project(d, "default")
     stamp = system.studio.graphs[base.graph_id]["x-paper"]
     assert stamp["arxiv_id"] == "2501.00001" and stamp["title"] and stamp["doc_id"] == d
     with pytest.raises(sdk.InvalidRequestError):

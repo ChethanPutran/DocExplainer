@@ -1479,6 +1479,32 @@ class LabStatus(_Response):
     auth: Optional[LabAuth] = None
 
 
+class LabProject(_Response):
+    """A Modelwright project the server's token can open (D09 §5a)."""
+    id: str
+    name: str
+    role: str
+    can_build: bool
+    can_train: bool
+
+
+class LabProjectList(_Response):
+    projects: List[LabProject]
+
+
+class PaperProject(_Response):
+    project: str                                                       # where the paper's new models go
+    chosen: bool                                                       # the reader chose it for this paper (else: the last chosen, or the setting)
+
+
+class PaperProjectBody(_Request):
+    project: str = Field(min_length=1, max_length=64)
+
+
+class PaperProjectParams(PaperProjectBody, DocIdParams):
+    pass
+
+
 class LabModelOut(_Response):
     id: str
     doc_id: str
@@ -1491,6 +1517,7 @@ class LabModelOut(_Response):
     problems: List[str]
     changes: List[str]
     created_at: float
+    project: str                                                       # the Modelwright project it was made in
     open_url: str
 
 
@@ -1505,6 +1532,7 @@ class LabExperimentOut(_Response):
     name: str
     model_ids: List[str]
     created_at: float
+    project: str
     status: str
 
 
