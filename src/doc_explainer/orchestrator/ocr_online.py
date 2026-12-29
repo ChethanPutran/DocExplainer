@@ -13,6 +13,7 @@ from typing import Any, Callable, List
 from ..core.common.ports import JsonLLM
 from ..core.document import ocr
 from ..core.usage import charged_to, current_charge
+from . import packs
 
 logger = logging.getLogger(__name__)
 SCALE = 2.0                      # 144 dpi: small print stays readable, the picture stays small
@@ -60,10 +61,17 @@ class VisionPageReader:
         return as_lines(paragraphs_of(answer), page.rect.width, page.rect.height)
 
 
+def local_with_packs(page) -> List[List[ocr.Line]]:
+    """RapidOCR on this computer; in the program without Python it may come as a pack downloaded while the service runs."""
+    if not ocr.installed() and packs.activate():
+        ocr.retry()
+    return ocr.local_reader(page)
+
+
 class ScannedPages:
     """The reader the parser holds; ``where`` can change while the service runs (the next scanned page is read the new way)."""
 
-    def __init__(self, where: str, online: Callable[[Any], List[List[ocr.Line]]], local: Callable[[Any], List[List[ocr.Line]]] = ocr.local_reader):
+    def __init__(self, where: str, online: Callable[[Any], List[List[ocr.Line]]], local: Callable[[Any], List[List[ocr.Line]]] = local_with_packs):
         if where not in ("local", "online"):
             raise ValueError(f"ocr.where is {where!r}; use local or online")
         self.where, self._online, self._local = where, online, local

@@ -330,6 +330,9 @@ class SettingsWindow(QDialog):
 
             row._bg.run(lambda emit, cancel: client.embeddings(), on_done=known,
                         on_error=lambda e: isValid(row) and row.setEnabled(True))
+        self.ocr_pack = QWidget()                        # the offer of the local OCR pack, in the program without Python (D26 X8)
+        QVBoxLayout(self.ocr_pack).setContentsMargins(0, 0, 0, 0)
+        self.ocr_pack.hide()
         self.ocr_where = WhereBox("ocr", "local", "On this computer (RapidOCR)",
                                   (lambda: client.ocr()) if client is not None else None,
                                   title="Text of scanned pages", question=ocr_question,
@@ -338,7 +341,8 @@ class SettingsWindow(QDialog):
             known_ocr = self.ocr_where
             known_ocr.setEnabled(False)
             known_ocr._bg.run(lambda emit, cancel: client.ocr(),
-                              on_done=lambda info: isValid(known_ocr) and (known_ocr._settle(info.where), known_ocr.setEnabled(True)),
+                              on_done=lambda info: isValid(known_ocr) and (known_ocr._settle(info.where), known_ocr.setEnabled(True),
+                                                                           self._offer_ocr_pack(info)),
                               on_error=lambda e: isValid(known_ocr) and known_ocr.setEnabled(True))
         self.pages_step = QSpinBox()
         self.pages_step.setRange(1, 500)
@@ -368,7 +372,7 @@ class SettingsWindow(QDialog):
                           ("Speaking voice", self.tts_voice), ("Speech rate", self.tts_rate), ("Volume", self.tts_volume)), "Voice")
         tabs.addTab(_page(("Process PDFs and slides", self.index_mode), ("Pages at a time", self.pages_step),
                           ("Knowledge graph", self.graph_mode), ("Searching documents", self.search_where),
-                          ("Text of scanned pages", self.ocr_where), ("", note)), "Learning")
+                          ("Text of scanned pages", self.ocr_where), ("", self.ocr_pack), ("", note)), "Learning")
         tabs.addTab(_page(("Server URL", self.server_url), ("Protocol", self.protocol), ("Timeout (s)", self.timeout),
                           ("User id", self.user_id),
                           ("", QLabel("The language model is under the Model tab. Other server settings are in\n"
@@ -441,6 +445,15 @@ class SettingsWindow(QDialog):
         c.indexing.mode, c.indexing.pages_step = self.index_mode.currentData(), self.pages_step.value()
         c.server.url, c.server.protocol = self.server_url.text().strip(), self.protocol.currentText()
         c.server.timeout_s, c.server.user_id = float(self.timeout.value()), self.user_id.text().strip()
+
+    def _offer_ocr_pack(self, info) -> None:
+        from ..utils import web_pack
+        from ..widgets.common.web_pack_bar import WebPackBar
+        pack = web_pack.packs().get("ocr")
+        if pack is None or getattr(info, "local_ready", True) or not isValid(self.ocr_pack) or self.ocr_pack.layout().count():
+            return
+        self.ocr_pack.layout().addWidget(WebPackBar(pack, self.ocr_pack, addons=self.config.addons.location))
+        self.ocr_pack.show()
 
     def done(self, result: int) -> None:
         """However the window closes, a voice still downloading stops and leaves nothing behind."""

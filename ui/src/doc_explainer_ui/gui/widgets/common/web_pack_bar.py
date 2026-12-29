@@ -43,9 +43,12 @@ class WebPackBar(QFrame):
             addons = UIConfig.load().addons.location
         self._addons, self._cancel = addons, threading.Event()
         size = round(int(pack.get("size", 0)) / 1e6)
-        self.label = QLabel(f"This is the saved copy of the page. To see the live page, download the web view ({size} MB, once).")
+        self._what = web_pack.PACK_NAMES.get(pack.get("name", ""), "the web view")
+        self._restarts = "name" not in pack                # the web view starts with Qt; a pack of packages is taken up by the service at once
+        self.label = QLabel(f"This is the saved copy of the page. To see the live page, download the web view ({size} MB, once)." if self._restarts
+                            else f"Scanned pages are read on this computer after a one-time download of {self._what} ({size} MB).")
         self.label.setWordWrap(True)
-        self.button, self.stop = QPushButton(f"Download the web view ({size} MB)"), QPushButton("Cancel")
+        self.button, self.stop = QPushButton(f"Download {self._what} ({size} MB)"), QPushButton("Cancel")
         plain(self.stop)
         self.stop.hide()
         row = QHBoxLayout(self)
@@ -65,7 +68,7 @@ class WebPackBar(QFrame):
         self._cancel.clear()
         self.button.setEnabled(False)
         self.stop.show()
-        self.label.setText("Downloading the web view...")
+        self.label.setText(f"Downloading {self._what}...")
         hub = self._hub
 
         def work():
@@ -81,7 +84,7 @@ class WebPackBar(QFrame):
     def _on_progress(self, done: int, total: int) -> None:
         if isValid(self):
             share = f" ({100 * done // total} %)" if total else ""
-            self.label.setText(f"Downloading the web view: {done // 1_000_000} of {total // 1_000_000} MB{share}")
+            self.label.setText(f"Downloading {self._what}: {done // 1_000_000} of {total // 1_000_000} MB{share}")
 
     def _on_finished(self, error: str) -> None:
         if not isValid(self):
@@ -91,6 +94,10 @@ class WebPackBar(QFrame):
         if error:
             self.label.setText(error)
             self.button.setText("Try again")
+            return
+        if not self._restarts:
+            self.label.setText(f"{self._what[0].upper() + self._what[1:]} is ready: scanned pages are read on this computer from now on.")
+            self.button.hide()
             return
         self.label.setText("The web view is ready. It starts with the program: restart to see live pages (your tabs come back).")
         self.button.setText("Restart now")

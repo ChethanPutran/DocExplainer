@@ -112,6 +112,7 @@ class OcrInfo(_Model):
     provider: str = ""
     vision_model: Optional[str] = None
     price_per_page: Optional[float] = None                  # US dollars for one scanned page online, roughly; None = not known
+    local_ready: bool = True                                # False = RapidOCR is not here (the program without Python: a pack, D26 X8)
 
 
 class SpeechInfo(_Model):

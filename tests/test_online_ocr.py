@@ -1,5 +1,6 @@
 """Scanned pages read by the vision model (D27 section 4, Y3): one request a page with its picture, metered as OCR, a failure said and never
 replaced by the local engine, and the choice switchable while the service runs."""
+import os
 import base64
 
 import pymupdf
@@ -117,3 +118,28 @@ def test_the_choice_is_switched_and_saved_over_rest_rpc_and_the_sdk(env):
     assert client.put("/v1/ocr", json={"where": "cloud"}).status_code == 422
     sdk = DocExplainerClient(base_url="http://testserver", http_client=client)
     assert sdk.set_ocr("online").where == "online" and sdk.ocr().where == "online"
+
+
+def test_a_pack_downloaded_while_the_service_runs_is_taken_up_for_local_reading(tmp_path, monkeypatch):
+    """D26 X8: the program without Python has no RapidOCR until its pack is downloaded; the service finds the pack without a restart."""
+    from doc_explainer.core.document import ocr
+    from doc_explainer.orchestrator import ocr_online, packs
+    pack, path = tmp_path / "ocr" / "0.1", []
+    env = {packs.VARIABLE: f"{pack}{os.pathsep}{tmp_path / 'never'}"}
+    assert not packs.activate(env, path) and path == []                   # not downloaded yet
+    pack.mkdir(parents=True)
+    assert packs.activate(env, path) and path == [str(pack)] and not packs.activate(env, path)
+    retried = []
+    monkeypatch.setattr(ocr, "installed", lambda: False)
+    monkeypatch.setattr(packs, "activate", lambda: True)
+    monkeypatch.setattr(ocr, "retry", lambda: retried.append(1))
+    monkeypatch.setattr(ocr, "local_reader", lambda page: [[((0, 0, 1, 1), "read")]])
+    assert ocr_online.local_with_packs("page") == [[((0, 0, 1, 1), "read")]] and retried == [1]
+
+
+def test_the_service_says_whether_local_ocr_is_here(env, monkeypatch):
+    from doc_explainer.core.document import ocr
+    client, _service, _file = env
+    assert client.get("/v1/ocr").json()["local_ready"] is True
+    monkeypatch.setattr(ocr, "installed", lambda: False)
+    assert client.get("/v1/ocr").json()["local_ready"] is False

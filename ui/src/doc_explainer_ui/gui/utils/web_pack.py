@@ -36,6 +36,24 @@ BINDINGS = ("QtPrintSupport", "QtQml", "QtQuick", "QtQuickWidgets", "QtPositioni
 HELPERS = ("libpyside6qml.abi3.so.*",)               # PySide's own library of the QML bindings, found by them next to themselves ($ORIGIN)
 INFO = Path(__file__).with_name("web_pack.json")     # {"qt": "6.11.0", "url": "...", "size": n, "sha256": "..."}; absent in a source install
 ARCHIVE = "webengine-{qt}-x86_64.tar.xz"             # the release asset, built by scripts/build_binary.py
+# Packs of Python packages the program leaves out (D26 X8), e.g. local OCR: {"ocr": {"name", "version", "url", "size", "sha256", "needs"}},
+# "needs" = the package the pack must hold. Put on the service's import path (DOC_EXPLAINER_PACKS, ``orchestrator/packs.py``).
+PACKS = Path(__file__).with_name("packs.json")
+PACK_NAMES = {"ocr": "local OCR"}                     # what the reader is told
+
+
+def packs(path: Path = PACKS) -> dict:
+    """The packs the program was built with; none in a source install."""
+    return info(path) or {}
+
+
+def pack_folder(addons: str, pack: dict) -> Path:
+    return Path(addons).expanduser() / pack["name"] / pack["version"]
+
+
+def pack_folders(addons: str, path: Path = PACKS) -> list:
+    """Where the service looks for packs (whether downloaded yet or not)."""
+    return [str(pack_folder(addons, pack)) for pack in packs(path).values()]
 
 
 class WebPackError(RuntimeError):
@@ -122,35 +140,37 @@ def download(pack: dict, addons: str, fetch: Callable = fetch_chunks, progress: 
              cancelled: Callable[[], bool] = lambda: False) -> Path:
     """Download ``pack`` (from ``info()``), check its SHA-256 and unpack it. ``fetch(url)`` yields chunks of bytes. Only a press of the
     button calls this; nothing about the reader is sent. A pack that does not match is deleted and reported."""
-    where = folder(addons, pack["qt"])
+    where = pack_folder(addons, pack) if "name" in pack else folder(addons, pack["qt"])
+    complete = (lambda p: (p / pack["needs"]).is_dir()) if "needs" in pack else installed
+    what = PACK_NAMES.get(pack.get("name", ""), "the web view")
     where.parent.mkdir(parents=True, exist_ok=True)
-    part = where.parent / f"{pack['qt']}.tar.xz.part"
+    part = where.parent / f"{where.name}.tar.xz.part"
     digest, done = hashlib.sha256(), 0
     try:
         with open(part, "wb") as out:
             for chunk in fetch(pack["url"]):
                 if cancelled():
-                    raise WebPackError("The download of the web view was cancelled.")
+                    raise WebPackError(f"The download of {what} was cancelled.")
                 out.write(chunk)
                 digest.update(chunk)
                 done += len(chunk)
                 progress(done, int(pack.get("size", 0)))
         if digest.hexdigest() != pack["sha256"]:
-            raise WebPackError("The downloaded web view does not match the one built with this program, so it was deleted. Try again later.")
-        unpack(part, where)
+            raise WebPackError(f"The downloaded {what} does not match the one built with this program, so it was deleted. Try again later.")
+        unpack(part, where, complete)
         return where
     finally:
         part.unlink(missing_ok=True)
 
 
-def unpack(archive: Path, where: Path) -> None:
+def unpack(archive: Path, where: Path, complete: Callable[[Path], bool] = installed) -> None:
     staging = where.with_name(where.name + ".new")
     shutil.rmtree(staging, ignore_errors=True)
     try:
         with tarfile.open(archive, mode="r:xz") as tar:
             tar.extractall(staging, filter="data")      # no paths outside the folder, no device files
-        if not installed(staging):
-            raise WebPackError("The downloaded web view is incomplete, so it was not kept. Try again later.")
+        if not complete(staging):
+            raise WebPackError("The download is incomplete, so it was not kept. Try again later.")
         shutil.rmtree(where, ignore_errors=True)
         staging.rename(where)
     finally:
