@@ -4,6 +4,7 @@ Versions follow [PEP 440](https://peps.python.org/pep-0440/). Dev versions (`.de
 
 ## Unreleased
 
+- The program without Python downloads Whisper (18 MB) only when asked (Settings > Voice); with Qt trimmed, the AppImage is 194 MB.
 - The program without Python downloads local OCR (56 MB) only when asked (Settings > Learning); the AppImage is 218 MB instead of 272 MB.
 - Models downloaded the first time they are needed say so, with their size; without a network the message says what to do.
 - The program without Python can download the live web view (85 MB) with one button above a web page; it starts with the next start.

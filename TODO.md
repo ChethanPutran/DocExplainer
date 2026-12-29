@@ -194,7 +194,9 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [ ] **X8** `scripts/build_binary.py` and the AppImage. Done when: it runs on a clean machine and the download is under 200 MB.
   The script exists (2026-12-29): clean venv, PyInstaller, trimming, smoke test, AppImage of 276 MB that starts. Left: local OCR as a pack (~40 MB),
   trimming Qt, a try on a clean machine.
-  2026-12-30: local OCR is a pack (56 MB; `orchestrator/packs.py`, `PACKS` in the build): AppImage 272 -> 218 MB. Left: Whisper as a pack, Qt trims.
+  2026-12-30: local OCR is a pack (56 MB; `orchestrator/packs.py`, `PACKS` in the build): AppImage 272 -> 218 MB.
+  2026-12-30: Whisper as a pack (18 MB), Qt translations and the PDF plugin out: AppImage **194 MB** (MiB, as all sizes here; 203 MB in
+  decimal megabytes). Left: a try on a clean machine.
 
 ## Local or online models ([D27](docs/design/d27-local-or-online.md))
 - [x] **Y1** Find which providers offer embeddings, transcription and speech (checked 2026-12-29, D27 section 1). Done when: in the

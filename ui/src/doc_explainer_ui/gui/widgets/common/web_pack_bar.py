@@ -46,7 +46,7 @@ class WebPackBar(QFrame):
         self._what = web_pack.PACK_NAMES.get(pack.get("name", ""), "the web view")
         self._restarts = "name" not in pack                # the web view starts with Qt; a pack of packages is taken up by the service at once
         self.label = QLabel(f"This is the saved copy of the page. To see the live page, download the web view ({size} MB, once)." if self._restarts
-                            else f"Scanned pages are read on this computer after a one-time download of {self._what} ({size} MB).")
+                            else f"{web_pack.PACK_OFFERS.get(pack['name'], 'This needs a one-time download')} ({size} MB).")
         self.label.setWordWrap(True)
         self.button, self.stop = QPushButton(f"Download {self._what} ({size} MB)"), QPushButton("Cancel")
         plain(self.stop)
@@ -96,7 +96,8 @@ class WebPackBar(QFrame):
             self.button.setText("Try again")
             return
         if not self._restarts:
-            self.label.setText(f"{self._what[0].upper() + self._what[1:]} is ready: scanned pages are read on this computer from now on.")
+            self.label.setText(f"{self._what[0].upper() + self._what[1:]} is ready: it works on this computer from now on.")
+            web_pack.take_up()                                     # this process (Whisper); the service takes its own up when it needs it
             self.button.hide()
             return
         self.label.setText("The web view is ready. It starts with the program: restart to see live pages (your tabs come back).")

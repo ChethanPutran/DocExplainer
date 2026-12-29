@@ -180,3 +180,32 @@ def test_settings_offers_the_ocr_pack_only_when_the_service_lacks_local_ocr(qapp
     window._offer_ocr_pack(SimpleNamespace(local_ready=False))
     window._offer_ocr_pack(SimpleNamespace(local_ready=False))
     assert len(window.ocr_pack.findChildren(WebPackBar)) == 1
+
+
+def test_a_pack_for_this_process_is_taken_up_and_whisper_says_how_to_get_it(tmp_path, monkeypatch):
+    from doc_explainer_ui.gui.widgets.voice import speech_model
+    folder, path = tmp_path / "whisper" / "0.1.0", []
+    env = {web_pack.VARIABLE: str(folder)}
+    assert not web_pack.take_up(env, path)
+    folder.mkdir(parents=True)
+    assert web_pack.take_up(env, path) and path == [str(folder)] and not web_pack.take_up(env, path)
+    monkeypatch.setattr(web_pack, "packs", lambda path=None: {"whisper": ocr_pack(b"x" * 19_000_000, name="whisper", needs="faster_whisper")})
+    monkeypatch.setattr(web_pack, "take_up", lambda: False)
+    monkeypatch.setitem(__import__("sys").modules, "faster_whisper", None)              # not in this program
+    monkeypatch.setattr(speech_model, "downloaded", lambda name: False)
+    with pytest.raises(speech_model.WhisperMissing, match=r"downloaded once \(19 MB\): Settings > Voice"):
+        speech_model._default_loader("base")
+
+
+def test_settings_offers_whisper_only_when_it_is_missing(qapp, monkeypatch):
+    from unittest.mock import MagicMock
+    from doc_explainer_ui.config import UIConfig
+    from doc_explainer_ui.gui.widgets.common.web_pack_bar import WebPackBar
+    from doc_explainer_ui.gui.windows import settings_window
+    monkeypatch.setattr(web_pack, "packs", lambda path=None: {"whisper": ocr_pack(b"x" * 19_000_000, name="whisper", needs="faster_whisper")})
+    real = settings_window.importlib.util.find_spec
+    monkeypatch.setattr(settings_window.importlib.util, "find_spec", lambda name, *a: None if name == "faster_whisper" else real(name, *a))
+    bar = settings_window.SettingsWindow(UIConfig(), MagicMock(get_theme_names=lambda: [])).whisper_pack.findChild(WebPackBar)
+    assert bar is not None and bar.button.text() == "Download Whisper (19 MB)" and "Speech to text" in bar.label.text()
+    monkeypatch.setattr(settings_window.importlib.util, "find_spec", real)
+    assert settings_window.SettingsWindow(UIConfig(), MagicMock(get_theme_names=lambda: [])).whisper_pack.findChild(WebPackBar) is None

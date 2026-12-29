@@ -110,6 +110,15 @@ puts a downloaded pack on its import path the next time a scanned page is read (
 outside (numpy.core, ...) are given to PyInstaller as hidden imports (`pack_imports`; the first frozen try failed without them).
 Measured: folder 829 -> 648 MB, AppImage 272 -> 218 MB. The frozen service read a scanned page word for word with the downloaded pack.
 
+## 5d. Built: Whisper as a pack, Qt trimmed (2026-12-30, X8 step 2)
+faster-whisper and ctranslate2 are the `whisper` pack (18 MB). The app puts packs on its own import path at start and when Whisper is
+loaded (`web_pack.take_up`), so a pack downloaded from Settings > Voice works at the next press of the microphone. Without it the microphone
+says "Whisper is not in this program until it is downloaded once (19 MB): Settings > Voice". Qt's translations and its PDF image plugin
+(with `libQt6Pdf`) are left out. `--keep-venv` now installs this repository's packages again (a kept venv had built a program with old code).
+Measured (sizes in MiB, as the build prints them): folder 545 MB, **AppImage 194 MB** (203 MB decimal). Packs: web view 85, OCR 56,
+Whisper 18. The frozen app loaded Whisper from the pack (on the GPU, 2.8 s). One build failed its smoke test on a single flipped bit in a
+copied library (numpy's OpenBLAS); built again, it passed: if that recurs, check the computer's memory.
+
 ## 6. Other systems
 Windows and macOS need their own runners: a GitHub Actions workflow on a version tag builds there and attaches the files to the release.
 macOS needs signing to open without warnings (Apple developer account: owner's decision). Not part of 0.1.0.dev2.
