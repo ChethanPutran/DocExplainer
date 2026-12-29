@@ -119,6 +119,12 @@ Measured (sizes in MiB, as the build prints them): folder 545 MB, **AppImage 194
 Whisper 18. The frozen app loaded Whisper from the pack (on the GPU, 2.8 s). One build failed its smoke test on a single flipped bit in a
 copied library (numpy's OpenBLAS); built again, it passed: if that recurs, check the computer's memory.
 
+## 5e. Tried on a clean system (2026-12-30)
+A bare `ubuntu:24.04` container, nothing installed, the AppImage run with `APPIMAGE_EXTRACT_AND_RUN=1`: the service answered its health check
+(it refuses to listen on 0.0.0.0 without `DOC_EXPLAINER_API_KEY`, as it should). The app needs the desktop's own `libGL`; with
+`libgl1 libegl1 libfontconfig1 libxkbcommon0 libdbus-1-3` it started (offscreen) without errors. Release notes should name these for
+minimal systems.
+
 ## 6. Other systems
 Windows and macOS need their own runners: a GitHub Actions workflow on a version tag builds there and attaches the files to the release.
 macOS needs signing to open without warnings (Apple developer account: owner's decision). Not part of 0.1.0.dev2.
