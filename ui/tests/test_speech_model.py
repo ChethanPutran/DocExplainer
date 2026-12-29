@@ -290,3 +290,14 @@ def test_the_device_can_be_forced_and_no_gpu_means_the_cpu(fake_whisper, monkeyp
     monkeypatch.delenv("DOC_EXPLAINER_WHISPER_DEVICE")
     sys.modules["ctranslate2"].get_cuda_device_count = lambda: 0
     assert sm.pick_device() == "cpu" and sm._default_loader("tiny").device == "cpu"
+
+
+def test_faster_whisper_loads_without_pyav(monkeypatch):
+    """D26: the bundle leaves PyAV out; faster-whisper only imports it, for a decoder the app does not use."""
+    pytest.importorskip("faster_whisper")
+    for name in [m for m in sys.modules if m == "faster_whisper" or m.startswith("faster_whisper.")]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, "av", None)                                  # "import av" fails
+    sm.without_pyav()
+    import faster_whisper
+    assert faster_whisper.WhisperModel and sys.modules["av"].__name__ == "av"

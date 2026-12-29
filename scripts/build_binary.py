@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Build the program the reader runs without Python (D26): one folder by PyInstaller, then an AppImage.
+
+    python3 scripts/build_binary.py                    # build/binary/: venv, dist/doc-explainer/, the AppImage
+    python3 scripts/build_binary.py --out /tmp/b --no-appimage
+
+Everything comes from a clean virtual environment made here (uv if it is there, else venv and pip), never from the developer's `.venv`,
+so the result depends only on the repository. The web view (Qt WebEngine) is left out: it is a pack downloaded later (D26 section 5).
+After building, the service is started from the bundle and must answer and stop again (the smoke test).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+NAME = "doc-explainer"
+PYTHON = "3.12"
+
+# Modules the app never imports; PyInstaller would follow them from other packages.
+EXCLUDE = [
+    "torch", "tkinter", "pytest", "hypothesis",
+    "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick", "PySide6.QtWebChannel",   # the web view pack
+    "PySide6.QtQuick", "PySide6.QtQml", "PySide6.QtQuickWidgets", "PySide6.Qt3DCore", "PySide6.QtCharts", "PySide6.QtPdf",
+    "av",                    # faster-whisper's decoder; the app reads its WAV itself (speech_model.without_pyav)
+    "chromadb.test", "chromadb.db.impl.grpc",       # Chroma's tests and cluster client (its telemetry still imports grpc at start)
+    "uvloop",                # uvicorn takes asyncio's own loop without it
+    "pymupdf.layout",        # loaded only by Page.get_layout, which the parser does not call
+    "hf_xet",                # huggingface_hub downloads without it
+]
+COLLECT = ["--collect-data", "doc_explainer", "--collect-data", "doc_explainer_ui", "--collect-submodules", "doc_explainer",
+           "--collect-submodules", "doc_explainer_ui", "--collect-submodules", "chromadb", "--collect-data", "chromadb"]
+# Files and folders taken out after PyInstaller: data of features the app does not use, and desktop libraries every Linux desktop has.
+PRUNE = [
+    "speech_recognition/pocketsphinx-data", "speech_recognition/flac-mac", "speech_recognition/flac-win32.exe",
+    "speech_recognition/flac-linux-x86",
+    "pymupdf/layout", "pymupdf/mupdf-devel",       # layout models (49 MB, hardly compressible) and C headers
+    "PySide6/Qt/plugins/platformthemes/libqgtk3.so",
+    "libgtk-3.so.0", "libgdk-3.so.0", "libgdk_pixbuf-2.0.so.0", "libatk-1.0.so.0", "libatk-bridge-2.0.so.0",
+    "libcairo-gobject.so.2", "libcairo.so.2", "libpango-1.0.so.0", "libpangocairo-1.0.so.0", "libpangoft2-1.0.so.0",
+]
+APPIMAGETOOL = "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+
+
+def run(*cmd: str, **kw) -> None:
+    print("+", " ".join(cmd), flush=True)
+    subprocess.run(cmd, check=True, **kw)
+
+
+def version() -> str:
+    for line in (ROOT / "pyproject.toml").read_text(encoding="utf-8").splitlines():
+        if line.startswith("version"):
+            return line.split("=", 1)[1].strip().strip('"')
+    raise SystemExit("No version in pyproject.toml")
+
+
+def environment(out: Path) -> Path:
+    """A fresh virtual environment with the three packages (not editable) and PyInstaller; OpenCV without its GUI parts."""
+    venv = out / "venv"
+    python = venv / "bin" / "python"
+    shutil.rmtree(venv, ignore_errors=True)
+    packages = [str(ROOT / "sdk"), str(ROOT), str(ROOT / "ui"), "pyinstaller"]
+    if shutil.which("uv"):
+        run("uv", "venv", "-q", str(venv), "--python", PYTHON)
+        pip = ["uv", "pip", "install", "-q", "--python", str(python)]
+        uninstall = ["uv", "pip", "uninstall", "-q", "--python", str(python)]
+    else:
+        run(sys.executable, "-m", "venv", str(venv))
+        pip = [str(python), "-m", "pip", "install", "-q"]
+        uninstall = [str(python), "-m", "pip", "uninstall", "-y", "-q"]
+    run(*pip, *packages)
+    for folder in (ROOT / "build" / "lib", ROOT / "ui" / "build", ROOT / "sdk" / "build"):      # what setuptools leaves behind
+        shutil.rmtree(folder, ignore_errors=True)
+    # rapidocr asks for opencv-python, which brings Qt 5 and X11 libraries for windows OCR never opens (110 MB); same cv2 without them
+    cv = subprocess.run([str(python), "-c", "from importlib.metadata import version; print(version('opencv-python'))"],
+                        capture_output=True, text=True, check=True).stdout.strip()
+    run(*uninstall, "opencv-python")
+    run(*pip, f"opencv-python-headless=={cv}")
+    return python
+
+
+def freeze(python: Path, out: Path) -> Path:
+    args = [str(python), "-m", "PyInstaller", "--noconfirm", "--onedir", "--name", NAME, "--distpath", str(out / "dist"),
+            "--workpath", str(out / "work"), "--specpath", str(out), *COLLECT]
+    for module in EXCLUDE:
+        args += ["--exclude-module", module]
+    run(*args, str(ROOT / "scripts" / "frozen_entry.py"))
+    folder = out / "dist" / NAME
+    for part in PRUNE:
+        target = folder / "_internal" / part
+        if target.is_dir():
+            shutil.rmtree(target)
+        elif target.exists():
+            target.unlink()
+    return folder
+
+
+def size(path: Path) -> int:
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file() and not f.is_symlink())
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def smoke_test(folder: Path) -> None:
+    """The bundle as the service, in an empty home: it must answer /health, then end when told to."""
+    port = free_port()
+    with tempfile.TemporaryDirectory() as home:
+        env = dict(os.environ, HOME=home, DOC_EXPLAINER_DATA_DIR=str(Path(home) / "data"))
+        proc = subprocess.Popen([str(folder / NAME), "--serve", "--host", "127.0.0.1", "--port", str(port)], env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            for _ in range(120):
+                if proc.poll() is not None:
+                    raise SystemExit(f"The bundled service stopped at start:\n{proc.stdout.read()[-3000:]}")
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/health", timeout=2) as answer:
+                        health = json.load(answer)
+                    break
+                except OSError:
+                    time.sleep(1)
+            else:
+                raise SystemExit("The bundled service did not answer within 2 minutes")
+        finally:
+            proc.terminate()
+            proc.wait(30)
+    print(f"smoke test: the bundled service {health.get('version')} answered and stopped")
+
+
+def appimage(folder: Path, out: Path, tool: str) -> Path:
+    appdir = out / "AppDir"
+    shutil.rmtree(appdir, ignore_errors=True)
+    shutil.copytree(folder, appdir / "usr" / "lib" / NAME, symlinks=True)
+    (appdir / "AppRun").write_text(f'#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/lib/{NAME}/{NAME}" "$@"\n')
+    (appdir / "AppRun").chmod(0o755)
+    shutil.copy(ROOT / "ui" / "src" / "doc_explainer_ui" / "assets" / "icons" / "app_icon.svg", appdir / f"{NAME}.svg")
+    (appdir / f"{NAME}.desktop").write_text(
+        f"[Desktop Entry]\nType=Application\nName=Doc Explainer\nComment=Read documents with a tutor\nExec={NAME}\nIcon={NAME}\n"
+        "Categories=Education;Office;\nTerminal=false\n")
+    if not Path(tool).exists():
+        print(f"downloading appimagetool from {APPIMAGETOOL}")
+        urllib.request.urlretrieve(APPIMAGETOOL, tool)
+        Path(tool).chmod(0o755)
+    target = out / f"DocExplainer-{version()}-x86_64.AppImage"
+    # zstd, the only compressor of the current AppImage runtime; 1 MB blocks are 7 % smaller than its default (measured 2026-12-29).
+    # APPIMAGE_EXTRACT_AND_RUN: the tool runs without FUSE
+    run(tool, "--comp", "zstd", "--mksquashfs-opt", "-Xcompression-level", "--mksquashfs-opt", "19", "--mksquashfs-opt", "-b",
+        "--mksquashfs-opt", "1M", str(appdir), str(target),
+        env=dict(os.environ, ARCH="x86_64", APPIMAGE_EXTRACT_AND_RUN="1"))
+    return target
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--out", type=Path, default=ROOT / "build" / "binary", help="where everything goes (default: build/binary)")
+    parser.add_argument("--keep-venv", action="store_true", help="reuse the virtual environment of an earlier build")
+    parser.add_argument("--no-appimage", action="store_true", help="stop after the folder and the smoke test")
+    parser.add_argument("--appimagetool", default="", help="path of appimagetool (downloaded into --out when missing)")
+    args = parser.parse_args()
+    if not sys.platform.startswith("linux"):
+        raise SystemExit("Only the Linux build exists so far (D26 section 6)")
+    out = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    python = out / "venv" / "bin" / "python"
+    if not (args.keep_venv and python.exists()):
+        python = environment(out)
+    folder = freeze(python, out)
+    print(f"folder: {folder} ({size(folder) / 2 ** 20:.0f} MB)")
+    smoke_test(folder)
+    if not args.no_appimage:
+        image = appimage(folder, out, args.appimagetool or str(out / "appimagetool"))
+        print(f"AppImage: {image} ({image.stat().st_size / 2 ** 20:.0f} MB)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
