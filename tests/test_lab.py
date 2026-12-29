@@ -404,6 +404,15 @@ def test_the_adapter_speaks_modelwrights_api():
     assert studio.open_url("mg 1") == "http://127.0.0.1:3000/studio/models/mg%201"
 
 
+def test_the_studio_link_names_the_graphs_project():
+    """ISS-0087: without it Studio opened the graph in the project the browser had open, and said it was not found."""
+    studio = HttpModelStudio("http://127.0.0.1:8100/api/v1", "p_8 x", "https://mw.example/studio/models/{graph_id}?project={project}", 5,
+                             transport=httpx.MockTransport(lambda r: httpx.Response(200, json={})))
+    assert studio.open_url("mg_1") == "https://mw.example/studio/models/mg_1?project=p_8%20x"
+    from doc_explainer.config import BackendConfig
+    assert "{project}" in BackendConfig().modelwright.studio_url
+
+
 def test_the_adapter_reports_failures_in_words():
     def down(request):
         raise httpx.ConnectError("refused", request=request)

@@ -264,7 +264,8 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   `MW_PORT=8100`). Non-local addresses are refused unless `modelwright.allow_remote`. Missing routes become `lab_unsupported`.
 - Experiments go to Modelwright's `POST /experiments` (its F2, not built yet). Tests: `tests/test_lab.py` (scripted model, fake Modelwright).
 - Modelwright sign-in: the server sends `Authorization: Bearer $MODELWRIGHT_TOKEN` (variable named by `modelwright.token_env`, kept in `.env`)
-  and `X-Project-Id: modelwright.project`. `lab_status` asks `GET /auth/capabilities` and says whether the token is missing, refused or
+  and `X-Project-Id: modelwright.project`. `modelwright.studio_url` may hold `{project}`: Studio opens a link in the project it names
+  (Modelwright ISS-0680), else in the project the browser had open, where the graph is "not found" (ISS-0087). `lab_status` asks `GET /auth/capabilities` and says whether the token is missing, refused or
   too weak (building needs `write`, experiments `run`: role developer). One token serves every reader of this server.
 - App: sidebar tab "Model" (`widgets/sidebar/lab_panel.py`, calls in `WindowManager._lab_call`, which reloads spec, models and
   comparisons after each change). Modelwright's status is asked once per run and on Refresh. Page links go through `_show_citation`.

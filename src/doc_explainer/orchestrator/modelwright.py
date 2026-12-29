@@ -164,7 +164,9 @@ class HttpModelStudio:
         return response.json()
 
     def open_url(self, graph_id: str) -> str:
-        return self._studio_url.format(graph_id=quote(graph_id, safe=""))
+        """``{project}`` names the project the graph was made in: Studio otherwise opens it in the project the browser had open, and
+        says "not found" (ISS-0087; Modelwright reads ``?project=`` since its ISS-0680)."""
+        return self._studio_url.format(graph_id=quote(graph_id, safe=""), project=quote(self._project, safe=""))
 
     def start_experiment(self, body: Dict[str, Any]) -> Dict[str, Any]:
         return self._request("POST", "/experiments", body, missing="This Modelwright cannot run experiments yet (POST /experiments).").json()
