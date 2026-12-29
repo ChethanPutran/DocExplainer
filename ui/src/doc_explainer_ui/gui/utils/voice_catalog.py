@@ -6,6 +6,7 @@ its SHA-256 matches; otherwise the file is removed and the reader told. Nothing 
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import os
 import urllib.request
 from dataclasses import dataclass, field
@@ -50,6 +51,7 @@ class Voice:
     accent: str = ""
     gender: str = ""
     quality: str = ""
+    lang: str = ""            # Kokoro's code for the language it is spoken in (en-us, fr-fr, ...); "" for Piper
     files: tuple = field(default_factory=tuple)
     model_card: str = ""
 
@@ -66,7 +68,7 @@ def _read(data: dict) -> List[Voice]:
     out = []
     for v in data.get("voices") or []:
         out.append(Voice(id=v["id"], engine=v["engine"], name=v["name"], label=v.get("label") or v["name"], language=v.get("language", ""),
-                         accent=v.get("accent", ""), gender=v.get("gender", ""), quality=v.get("quality", ""),
+                         accent=v.get("accent", ""), gender=v.get("gender", ""), quality=v.get("quality", ""), lang=v.get("lang", ""),
                          files=tuple(VoiceFile(f["url"], int(f["size"]), f["sha256"]) for f in v.get("files") or []),
                          model_card=v.get("model_card", "")))
     return out
@@ -78,8 +80,13 @@ def listed() -> tuple:
     return tuple(_read(yaml.safe_load(text)))
 
 
+def engine_ready(engine: str) -> bool:
+    """Whether this app can speak with ``engine``: Kokoro needs the optional ``kokoro-onnx`` (pip install 'doc-explainer-ui[kokoro]')."""
+    return engine != "kokoro" or importlib.util.find_spec("kokoro_onnx") is not None
+
+
 def installed(voice: Voice, folder: str) -> bool:
-    if voice.engine != "piper":
+    if voice.engine not in ("piper", "kokoro"):
         return False
     base = Path(folder).expanduser()
     if not voice.listed:                      # found in the folder: there (a missing .onnx.json is reported when it speaks)
@@ -89,7 +96,7 @@ def installed(voice: Voice, folder: str) -> bool:
 
 def catalog(folder: str, voices: Optional[Iterable[Voice]] = None) -> List[Voice]:
     """The listed voices, then Piper voices put into ``folder`` by hand (without language, accent or gender)."""
-    known = list(listed() if voices is None else voices)
+    known = [v for v in (listed() if voices is None else voices) if engine_ready(v.engine)]
     names = {v.name for v in known if v.engine == "piper"}
     own = sorted(f.stem for f in Path(folder).expanduser().glob("*.onnx") if f.stem not in names)
     return known + [Voice(id=f"piper:{n}", engine="piper", name=n, label=n) for n in own]

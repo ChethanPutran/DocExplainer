@@ -37,7 +37,8 @@ voice:
   output_rate: 150
   output_volume: 0.9
   output_where: local          # local = the voice below; online = each sentence of an answer goes to the provider, which reads it (D27)
-  output_engine: piper         # piper = the Piper neural voice; system = the computer's (eSpeak on Linux); auto = Piper if it works
+  kokoro_voice: af_heart       # the Kokoro voice used when output_engine is kokoro (D28; needs the [kokoro] extra)
+  output_engine: piper         # kokoro = the more natural, slower voice; piper = the Piper neural voice; system = the computer's (eSpeak on Linux); auto = Piper if it works
   piper_voice: en_US-lessac-medium   # a Piper voice name; its .onnx file lives in piper_voices_dir
   piper_voices: {}             # for answers in other languages, e.g. {German: de_DE-thorsten-medium}; without an entry, an installed voice of
                                # that language is used

@@ -25,16 +25,18 @@ class _Hub(QObject):
     progress = Signal(str, int, int)          # voice id, bytes done, of
     finished = Signal(str, str, str)          # voice id, what was asked (play | use), error ("" = done)
     played = Signal(str)                      # error ("" = done)
+    measured = Signal(str, float)             # voice id, seconds of sound made in a second of work
 
 
 class VoicePicker(QWidget):
     changed = Signal(str)                     # the chosen voice's id
 
     def __init__(self, folder: str, chosen_id: str, voices: Optional[List[vc.Voice]] = None,
-                 download: Callable = vc.download, speak: Optional[Callable[[vc.Voice, threading.Event], None]] = None, parent=None):
+                 download: Callable = vc.download, speak: Optional[Callable[[vc.Voice, threading.Event], None]] = None,
+                 measure: Optional[Callable[[vc.Voice], float]] = None, parent=None):
         """``speak(voice, stop)`` says the sample sentence and returns when it is done or ``stop`` is set."""
         super().__init__(parent)
-        self.folder, self._download, self._speak = folder, download, speak
+        self.folder, self._download, self._speak, self._measure = folder, download, speak, measure
         self._voices = [SYSTEM, *vc.catalog(folder, voices)]
         self._chosen = chosen_id if any(v.id == chosen_id for v in self._voices) else self._add_unknown(chosen_id)
         self._busy = ""                       # the voice being downloaded or played
@@ -43,6 +45,7 @@ class VoicePicker(QWidget):
         self._hub.progress.connect(self._on_progress)
         self._hub.finished.connect(self._on_finished)
         self._hub.played.connect(self._on_played)
+        self._hub.measured.connect(self._on_measured)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -211,6 +214,8 @@ class VoicePicker(QWidget):
             self.status.setText(f"{v.label} reads the answers (saved when you press Save).")
             self._fill()
             self.changed.emit(v.id)
+            if v.engine == "kokoro" and self._measure is not None:          # slow on many computers (D28 section 6a): say so
+                self._time(v)
             return
         if self._speak is None:
             return
@@ -228,6 +233,32 @@ class VoicePicker(QWidget):
                 self._hub.played.emit(str(e) or type(e).__name__)
 
         threading.Thread(target=work, name="voice-play", daemon=True).start()
+
+    def _time(self, v: vc.Voice) -> None:
+        self.status.setText(f"{v.label} reads the answers (saved when you press Save). Timing it on this computer...")
+
+        def work():
+            try:
+                self._hub.measured.emit(v.id, float(self._measure(v)))
+            except Exception as e:  # noqa: BLE001 - only a hint is lost
+                logger.warning("Timing a Kokoro voice failed: %s", e)
+                self._hub.measured.emit(v.id, -1.0)
+
+        threading.Thread(target=work, name="voice-timing", daemon=True).start()
+
+    def _on_measured(self, voice_id: str, speed: float) -> None:
+        if voice_id != self._chosen:
+            return
+        from .kokoro_engine import SLOW
+        label = self.chosen().label
+        if speed < 0:
+            self.status.setText(f"{label} reads the answers (saved when you press Save). It could not be timed here.")
+        elif speed < SLOW:
+            self.status.setText(f"This computer makes Kokoro's speech only just in time ({speed:.1f}x): answers will start late. "
+                                "Piper is faster. You can keep it.")
+        else:
+            self.status.setText(f"{label} reads the answers (saved when you press Save); this computer makes its speech {speed:.1f}x as "
+                                "fast as it is spoken.")
 
     def _on_played(self, error: str) -> None:
         self._busy, self._playing = "", False

@@ -4,6 +4,7 @@ Versions follow [PEP 440](https://peps.python.org/pep-0440/). Dev versions (`.de
 
 ## Unreleased
 
+- Kokoro voices for reading aloud (46, in 8 languages; `pip install 'doc-explainer-ui[kokoro]'`). More natural than Piper, slower: the picker times it on your computer and says when answers would start late. Piper stays the default.
 - Scanned pages can be read by the vision model (Settings > Learning). Before a new PDF with scanned pages is processed that way, the app says how many there are and what they cost. Service: `GET|PUT /v1/ocr`.
 - Searching documents can use the provider's embedding model (Settings > Learning; asks first, with what is sent and an estimate). A switch embeds every document again; text, structure and knowledge graphs stay. Service: `GET|PUT /v1/embeddings`.
 - Speech to text and reading aloud can go through the chat model's provider (Settings > Voice; asks first, with the price). Service: `/v1/speech`, `/v1/speech/transcribe`, `/v1/speech/say`.

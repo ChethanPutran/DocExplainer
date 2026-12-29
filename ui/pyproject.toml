@@ -33,6 +33,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7.4.0"]
+# Kokoro voices for reading aloud (D28): onnxruntime is already here; this adds the model runner and espeak-ng (about 25 MB)
+kokoro = ["kokoro-onnx>=0.7"]
 
 [project.scripts]
 doc-explainer = "doc_explainer_ui.main:main"

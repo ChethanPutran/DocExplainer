@@ -35,11 +35,19 @@ def test_every_listed_voice_says_what_it_is_and_where_it_comes_from():
     voices = vc.listed()
     assert len(voices) >= 40 and len({v.id for v in voices}) == len(voices)
     for v in voices:
-        assert v.engine == "piper" and v.id == f"piper:{v.name}" and v.language and v.accent and v.gender in ("female", "male")
-        assert [f.filename for f in v.files] == [f"{v.name}.onnx", f"{v.name}.onnx.json"]
+        assert v.engine in ("piper", "kokoro") and v.id == f"{v.engine}:{v.name}" and v.language and v.accent and v.gender in ("female", "male")
+        if v.engine == "piper":
+            assert [f.filename for f in v.files] == [f"{v.name}.onnx", f"{v.name}.onnx.json"] and not v.lang
+            assert all(f.url.startswith("https://huggingface.co/rhasspy/piper-voices/resolve/main/") for f in v.files)
+        else:                                                    # one model and one file of all voices, shared by every Kokoro voice
+            assert [f.filename for f in v.files] == ["kokoro-v1.0.int8.onnx", "voices-v1.0.bin"] and v.lang
+            assert all(f.url.startswith("https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/") for f in v.files)
         for f in v.files:
-            assert f.url.startswith("https://huggingface.co/rhasspy/piper-voices/resolve/main/") and f.size > 0
-            assert re.fullmatch(r"[0-9a-f]{64}", f.sha256)
+            assert f.size > 0 and re.fullmatch(r"[0-9a-f]{64}", f.sha256)
+    kokoro = [v for v in voices if v.engine == "kokoro"]
+    assert len(kokoro) == 46 and not any("santa" in v.name or v.name.startswith("j") for v in kokoro)
+    heart = vc.by_id(voices)["kokoro:af_heart"]
+    assert (heart.language, heart.accent, heart.gender, heart.lang) == ("English", "United States", "female", "en-us")
     assert {"English", "German", "Hindi", "French"} <= set(vc.values(voices, "language"))
     lessac = vc.by_id(voices)["piper:en_US-lessac-medium"]                        # today's default voice is in the list
     assert (lessac.accent, lessac.gender) == ("United States", "female")

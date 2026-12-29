@@ -16,7 +16,7 @@ from ..utils.background import Background
 from ..widgets.common.model_table import ModelTable, price
 from ..widgets.voice.audio_devices import microphones
 from ..widgets.common.language_box import LanguageBox
-from ..widgets.voice.piper_engine import sample_speaker
+from ..widgets.voice.piper_engine import kokoro_speed, sample_speaker
 from ..widgets.voice.voice_picker import VoicePicker
 from ..widgets.voice.where_box import WhereBox, embedding_question, ocr_question
 from .usage_page import UsagePage
@@ -290,9 +290,10 @@ class SettingsWindow(QDialog):
         self.tts_enabled.setChecked(c.voice.output_enabled)
         self.tts_rate = _spin(50, 400, c.voice.output_rate)
         self.tts_volume = _spin(0.0, 1.0, c.voice.output_volume, QDoubleSpinBox, setSingleStep=0.1)
-        chosen = "system:" if c.voice.output_engine == "system" else f"piper:{c.voice.piper_voice}"
+        chosen = {"system": "system:", "kokoro": f"kokoro:{c.voice.kokoro_voice}"}.get(c.voice.output_engine, f"piper:{c.voice.piper_voice}")
         self.tts_voice = VoicePicker(c.voice.piper_voices_dir, chosen,
-                                     speak=sample_speaker(c.voice.piper_voices_dir, self.tts_rate.value, self.tts_volume.value))
+                                     speak=sample_speaker(c.voice.piper_voices_dir, self.tts_rate.value, self.tts_volume.value),
+                                     measure=kokoro_speed(c.voice.piper_voices_dir))
         self.tts_voice.setToolTip(f"Voices are kept in {c.voice.piper_voices_dir}; other Piper voices put there by hand appear too")
 
         self.graph_mode = QComboBox()
@@ -417,10 +418,12 @@ class SettingsWindow(QDialog):
         c.voice.input_device = self.microphone.currentData()
         c.voice.input_where, c.voice.output_where = self.stt_where.where(), self.tts_where.where()
         voice = self.tts_voice.chosen()
-        if voice.engine == "system" or c.voice.output_engine == "system":   # ("auto" in the file stays)
+        if voice.engine in ("system", "kokoro") or c.voice.output_engine in ("system", "kokoro"):   # ("auto" in the file stays)
             c.voice.output_engine = voice.engine
         if voice.engine == "piper":
             c.voice.piper_voice = voice.name
+        elif voice.engine == "kokoro":
+            c.voice.kokoro_voice = voice.name
         c.knowledge.build_graph = self.graph_mode.currentData()
         c.indexing.mode, c.indexing.pages_step = self.index_mode.currentData(), self.pages_step.value()
         c.server.url, c.server.protocol = self.server_url.text().strip(), self.protocol.currentText()
