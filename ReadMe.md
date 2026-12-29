@@ -86,8 +86,9 @@ python -m venv .venv
 .venv/bin/python -m pip install -e ./sdk -e . -e ./ui
 ```
 
-On Linux, plain `pip` installs the CUDA build of torch (several GB). For the CPU build, add
-`--extra-index-url https://download.pytorch.org/whl/cpu`, or install with `uv pip install` (ISS-0082).
+Torch is not needed: embeddings run on onnxruntime and speech on faster-whisper. Only `embeddings.engine: torch` needs it, installed
+with `pip install -e '.[torch]'`; on Linux plain `pip` then takes the CUDA build of torch (several GB), so add
+`--extra-index-url https://download.pytorch.org/whl/cpu` for the CPU build, or use `uv pip install` (ISS-0082).
 
 From a release instead of a clone: download the `.whl` files from the
 [releases page](https://github.com/ChethanPutran/DocExplainer/releases) and run

@@ -56,9 +56,6 @@ dependencies = [
     "onnxruntime>=1.16",               # embeddings without PyTorch (embeddings.engine: onnx), and OCR
     "tokenizers>=0.15",
     "huggingface-hub>=0.20",           # fetches the model files once, then reads the local copy
-    "sentence-transformers>=2.2.0",
-    "transformers>=4.35.0",
-    "torch>=2.0.0",
     "chromadb>=0.4.0",
     # Configuration
     "PyYAML>=6.0",
@@ -67,6 +64,12 @@ dependencies = [
 
 
 [project.optional-dependencies]
+# embeddings.engine: torch (sentence-transformers). The default engine, onnx, needs none of it (D26).
+torch = [
+    "sentence-transformers>=2.2.0",
+    "transformers>=4.35.0",
+    "torch>=2.0.0",
+]
 # What the test suites need
 dev = [
     "pytest>=7.4.0",

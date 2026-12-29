@@ -175,7 +175,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 - Secrets only from the environment / `.env` (`AIROUTER_API_KEY`, `OPENROUTER_API_KEY`, ...). `.env` is loaded in `config/layered.py`.
 - User files are commented stubs, never full copies (so new defaults reach everyone). `save()` writes only differences.
 - Embeddings run on onnxruntime by default (`embeddings.engine: onnx`, `core/indexing/onnx_embedder.py`: the model's ONNX export, same vectors as
-  sentence-transformers, no torch imported); `torch` keeps sentence-transformers. Tests that load a real model ask the cache only (`local_files_only`):
+  sentence-transformers, no torch imported); `torch` keeps sentence-transformers, installed only with the extra `[torch]`. Tests that load a real model ask the cache only (`local_files_only`):
   `HF_HUB_OFFLINE` is read once, at the first import of huggingface_hub (ISS-0084).
 - Embedding model loads from the local cache without contacting HuggingFace (`embeddings.check_for_updates: false`); chatty
   libraries are hidden below WARNING (`logging.quiet`).
