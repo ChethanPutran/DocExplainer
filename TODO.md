@@ -6,7 +6,7 @@ Rules: tick an item with its commit or PR when it is done, and link the design d
 the app working.
 
 ## Owner actions
-- [ ] Revoke the old Google API key (ISS-0001).
+- [x] Revoke the old Google API key (ISS-0001). Done by the owner 2026-12-29.
 - [x] Choose a main model that answers (ISS-0003): `deepseek/deepseek-v4-flash-0731`, now also the packaged default.
 - [ ] Decide whether to remove the old `data/`, `db/` and `output/` files from the public history (ISS-0002).
 - [ ] Require the `commits` and `pr-title` checks on `main` in the GitHub branch settings, so a failing check blocks the merge.
