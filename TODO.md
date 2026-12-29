@@ -199,8 +199,10 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
 - [ ] **Y4** Speech to text online (`POST /v1/speech/transcribe`). Done when: tested, and tried live with the microphone.
   Built 2026-12-29 (`api/speech.py`, `widgets/voice/online_speech.py`, Settings > Voice "Speech to text"); tested with a fake provider. NOT tried live: that
   is a paid call and needs the owner's permission.
+  Tried live 2026-12-29 through `OnlineSpeech` (owner's permission): a Piper-spoken question came back word for word in 4 s, 0.00024 $. The microphone in the app: not yet.
 - [ ] **Y5** Reading aloud online (`POST /v1/speech/say`). Done when: tested, and tried live; the words still follow the voice.
-  Built 2026-12-29 with Y4 (`OnlineEngine` plays like Piper, so `on_audio` still times the words). NOT tried live.
+  Built 2026-12-29 with Y4 (`OnlineEngine` plays like Piper, so `on_audio` still times the words).
+  Tried live 2026-12-29 through `OnlineSpeech`: a sentence came back as 3.2 s of 24 kHz WAV in 4 s, 0.00075 $ (found ISS-0089). Through the speakers in the app: not yet.
 - [ ] **Y6** Settings page "Models on this computer", with the dialogs. Done when: tried in the app; a cancelled dialog changes nothing.
 
 ## Voices ([D28](docs/design/d28-voices.md))
