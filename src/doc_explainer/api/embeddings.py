@@ -14,11 +14,10 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import httpx
-import yaml
-
 from ..core.usage import charged_to
 from ..orchestrator.embedders import OnlineEmbedder
 from .errors import ServiceError
+from .user_file import save_section
 
 logger = logging.getLogger(__name__)
 _CHARS_PER_TOKEN = 4
@@ -129,14 +128,4 @@ class EmbeddingsApi:
             self._redo["running"] = False
 
     def _save(self, where: str, provider: Optional[str], model: Optional[str]) -> None:
-        """Put the choice in the user's file, keeping what else is there."""
-        path = self.path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        text = path.read_text(encoding="utf-8") if path.exists() else ""
-        data = yaml.safe_load(text) or {}
-        choice = {**(data.get("embeddings") or {}), "where": where, "online_provider": provider, "online_model": model}
-        if data:
-            path.with_suffix(".yaml.bak").write_text(text, encoding="utf-8")
-            path.write_text(yaml.safe_dump({**data, "embeddings": choice}, sort_keys=False), encoding="utf-8")
-        else:                                           # only comments so far: keep them
-            path.write_text(text + "\n" + yaml.safe_dump({"embeddings": choice}, sort_keys=False), encoding="utf-8")
+        save_section(self.path, "embeddings", {"where": where, "online_provider": provider, "online_model": model})

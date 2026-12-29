@@ -19,6 +19,7 @@ from PySide6.QtCore import QUrl
 from .mode_dialog import ask_mode
 from .tour_steps import tour_steps
 from ..utils.epub_book import about, damaged, is_epub, shown_name
+from ..utils.scanned_pages import scanned_pages
 from ..managers.viewer_lifecycle import ViewerLifecycle
 from ..styles.icons import ALERT, icon, swatch
 from ..styles.theme import LABELS
@@ -56,6 +57,27 @@ class _DockTitle(QWidget):
         row.addWidget(title)
         row.addStretch()
         row.addWidget(self.close_button)
+
+
+def scanned_pages_declined(window, path: str, quiet: bool) -> str:
+    """While the vision model reads scanned pages, a PDF never processed before that has some is processed only after the reader
+    saw how many and said yes (D27, Y3). "" = go on; else why it was not sent."""
+    info = getattr(window.window_manager, "ocr_info", None)
+    if getattr(info, "where", None) != "online" or path in window.window_manager.recents.linked_paths():
+        return ""
+    scanned, pages = scanned_pages(path)
+    if not scanned:
+        return ""
+    why = (f"{scanned} of its {pages} pages are scanned, and scanned pages are read by the vision model only after you agree. Open it "
+           "again to be asked, or have them read on this computer (Settings > Learning).")
+    if quiet:
+        return why
+    cost = f", about {info.price_per_page * scanned:.3f} $" if info.price_per_page is not None else ""
+    text = (f"{scanned} of the {pages} pages of {os.path.basename(path)} are scanned (only a picture). Each is sent as a picture to "
+            f"{info.provider} ({info.vision_model}), which reads its text: {scanned} request{'s' if scanned != 1 else ''}{cost}.\n\n"
+            "Process them online? (No: you can still read the document; the AI tutor waits.)")
+    answer = QMessageBox.question(window, "Scanned pages", text)
+    return "" if answer == QMessageBox.StandardButton.Yes else why
 
 
 class MainWindow(QMainWindow):
@@ -987,6 +1009,13 @@ class MainWindow(QMainWindow):
         unusable = damaged(path)
         if unusable:                                         # a book whose text is not what is on its pages: nothing is sent
             viewer.tab_state, viewer.ai_note = "warning", unusable
+            self.tabs.setTabIcon(self.tabs.indexOf(viewer), icon("warning", ALERT))
+            if self.tabs.currentWidget() is viewer:
+                self._refresh_ai()
+            return
+        stopped = scanned_pages_declined(self, path, quiet)
+        if stopped:                                          # scanned pages wait for the reader's yes: nothing is sent
+            viewer.tab_state, viewer.ai_note = "warning", stopped
             self.tabs.setTabIcon(self.tabs.indexOf(viewer), icon("warning", ALERT))
             if self.tabs.currentWidget() is viewer:
                 self._refresh_ai()

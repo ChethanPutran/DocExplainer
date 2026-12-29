@@ -6,7 +6,7 @@ Rules: tick an item with its commit or PR when it is done, and link the design d
 the app working.
 
 ## Owner actions
-- [ ] Revoke the old Google API key (ISS-0001).
+- [x] Revoke the old Google API key (ISS-0001). Done by the owner 2026-12-29.
 - [x] Choose a main model that answers (ISS-0003): `deepseek/deepseek-v4-flash-0731`, now also the packaged default.
 - [ ] Decide whether to remove the old `data/`, `db/` and `output/` files from the public history (ISS-0002).
 - [ ] Require the `commits` and `pr-title` checks on `main` in the GitHub branch settings, so a failing check blocks the merge.
@@ -198,7 +198,10 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
   Built 2026-12-29: `orchestrator/embedders.py`, `api/embeddings.py`, `GET|PUT /v1/embeddings`, Settings > Learning "Searching documents". Embedding again runs
   on its own thread, not as a pausable job (a document asked meanwhile is done first). Tried live 2026-12-29 (owner's permission): two sentences, 1536
   numbers each, 2.6 s, 15 tokens; AIRouter reported no cost, so the listed price was used. Switching in the running app: not tried.
-- [ ] **Y3** OCR by the vision model. Done when: tested with the scripted model, and the page count is shown before processing.
+- [x] **Y3** OCR by the vision model. Done when: tested with the scripted model, and the page count is shown before processing.
+  Built 2026-12-29: `orchestrator/ocr_online.py`, `api/ocr.py` (`GET|PUT /v1/ocr`), Settings > Learning "Text of scanned pages"; a new PDF with scanned pages
+  asks first with their number and cost (`MainWindow._scanned_pages_declined`). Tried live 2026-12-29 (owner's permission): a scanned page with a
+  heading and two paragraphs came back word for word from `alibaba/qwen3.7-flash` in 7 s, 612 + 598 tokens, 0.0001 $. Not tried in the running app.
 - [ ] **Y4** Speech to text online (`POST /v1/speech/transcribe`). Done when: tested, and tried live with the microphone.
   Built 2026-12-29 (`api/speech.py`, `widgets/voice/online_speech.py`, Settings > Voice "Speech to text"); tested with a fake provider. NOT tried live: that
   is a paid call and needs the owner's permission.

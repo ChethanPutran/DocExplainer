@@ -106,6 +106,14 @@ class EmbeddingsInfo(_Model):
     redo: Dict[str, Any] = Field(default_factory=dict)      # embedding again after a switch: running, done, total, error
 
 
+class OcrInfo(_Model):
+    """Who reads scanned pages."""
+    where: str                                              # local | online
+    provider: str = ""
+    vision_model: Optional[str] = None
+    price_per_page: Optional[float] = None                  # US dollars for one scanned page online, roughly; None = not known
+
+
 class SpeechInfo(_Model):
     provider: str
     transcription_model: Optional[str] = None

@@ -18,7 +18,7 @@ from ..widgets.voice.audio_devices import microphones
 from ..widgets.common.language_box import LanguageBox
 from ..widgets.voice.piper_engine import sample_speaker
 from ..widgets.voice.voice_picker import VoicePicker
-from ..widgets.voice.where_box import WhereBox, embedding_question
+from ..widgets.voice.where_box import WhereBox, embedding_question, ocr_question
 from .usage_page import UsagePage
 from doc_explainer_ui.config import UIConfig
 from ..widgets.common.buttons import plain
@@ -320,6 +320,16 @@ class SettingsWindow(QDialog):
 
             row._bg.run(lambda emit, cancel: client.embeddings(), on_done=known,
                         on_error=lambda e: isValid(row) and row.setEnabled(True))
+        self.ocr_where = WhereBox("ocr", "local", "On this computer (RapidOCR)",
+                                  (lambda: client.ocr()) if client is not None else None,
+                                  title="Text of scanned pages", question=ocr_question,
+                                  apply=(lambda target: client.set_ocr(target)) if client is not None else None)
+        if client is not None:
+            known_ocr = self.ocr_where
+            known_ocr.setEnabled(False)
+            known_ocr._bg.run(lambda emit, cancel: client.ocr(),
+                              on_done=lambda info: isValid(known_ocr) and (known_ocr._settle(info.where), known_ocr.setEnabled(True)),
+                              on_error=lambda e: isValid(known_ocr) and known_ocr.setEnabled(True))
         self.pages_step = QSpinBox()
         self.pages_step.setRange(1, 500)
         self.pages_step.setValue(c.indexing.pages_step)
@@ -347,7 +357,8 @@ class SettingsWindow(QDialog):
                           ("Unload when idle", self.idle_unload), ("", self.tts_enabled), ("Reading aloud", self.tts_where),
                           ("Speaking voice", self.tts_voice), ("Speech rate", self.tts_rate), ("Volume", self.tts_volume)), "Voice")
         tabs.addTab(_page(("Process PDFs and slides", self.index_mode), ("Pages at a time", self.pages_step),
-                          ("Knowledge graph", self.graph_mode), ("Searching documents", self.search_where), ("", note)), "Learning")
+                          ("Knowledge graph", self.graph_mode), ("Searching documents", self.search_where),
+                          ("Text of scanned pages", self.ocr_where), ("", note)), "Learning")
         tabs.addTab(_page(("Server URL", self.server_url), ("Protocol", self.protocol), ("Timeout (s)", self.timeout),
                           ("User id", self.user_id),
                           ("", QLabel("The language model is under the Model tab. Other server settings are in\n"

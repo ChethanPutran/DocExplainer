@@ -17,6 +17,7 @@ from doc_explainer.core.usage import charged_to
 
 from .errors import ServiceError
 from .rest import authorize, current_user, get_service
+from .schemas import OcrBody
 from .schemas import EmbeddingsBody, SayBody, TranscribeBody, decode_b64
 from .schemas import (BalanceBody, IndexParams, LlmBody, LlmModelsParams, UsageParams,
     Ack, ChatParams, NoteEditParams, NoteIdParams, NoteParams, SessionCreateParams, SessionExportParams, SessionIdParams, SessionRenameParams, TimeZoneParams,
@@ -63,6 +64,8 @@ METHODS: Dict[str, RpcMethod] = {
     "llm.models":           RpcMethod(LlmModelsParams, lambda s, u, p: {"models": s.llm.models(p.provider)}),
     "embeddings.get":       RpcMethod(NoParams, lambda s, u, p: s.embeddings.describe()),
     "embeddings.set":       RpcMethod(EmbeddingsBody, lambda s, u, p: s.embeddings.choose(p.where, p.provider, p.model)),
+    "ocr.get":              RpcMethod(NoParams, lambda s, u, p: s.ocr.describe()),
+    "ocr.set":              RpcMethod(OcrBody, lambda s, u, p: s.ocr.choose(p.where)),
     "speech.get":           RpcMethod(NoParams, lambda s, u, p: s.speech.describe()),
     "speech.transcribe":    RpcMethod(TranscribeBody, lambda s, u, p: {"text": s.speech.transcribe(u, decode_b64(p.audio_b64, "audio_b64"),
                                                                                               p.language)}),

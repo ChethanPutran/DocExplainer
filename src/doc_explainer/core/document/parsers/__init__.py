@@ -7,10 +7,11 @@ from .pptx import PptxParser
 from .text import TextParser
 
 
-def default_registry() -> ParserRegistry:
-    """Every supported format. To add one: write a parser class and register it here."""
+def default_registry(read_scanned=None) -> ParserRegistry:
+    """Every supported format. To add one: write a parser class and register it here. ``read_scanned``: what reads scanned PDF pages
+    (``ocr.PageReader``); None = OCR on this computer."""
     registry = ParserRegistry()
-    for parser in (PdfParser(), HtmlParser(), DocxParser(), MarkdownParser(), TextParser(), PptxParser()):
+    for parser in (PdfParser(read_scanned), HtmlParser(), DocxParser(), MarkdownParser(), TextParser(), PptxParser()):
         registry.register(parser)
     return registry
 

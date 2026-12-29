@@ -28,6 +28,8 @@ from .ingestion import IngestionPipeline, IngestReport
 from .llm_client import LLMJsonClient
 from .review import ReviewPlanner
 from .embedders import CurrentVectors, SwitchableEmbedder
+from .ocr_online import ScannedPages, VisionPageReader
+from ..core.document.parsers import default_registry
 from .same_concepts import SameConcepts
 from .search import SearchFeeder
 
@@ -47,6 +49,7 @@ class SystemConfig:
     # online embeddings (D27): builds the embedder with the usage ledger; None = the local engine above. Built by the API layer, which knows
     # the provider table and the key.
     online_embedder: Optional[Callable[[UsageLedger], Embedder]] = None
+    ocr_where: Optional[str] = None                              # scanned pages: online = the vision model; None = on this computer
     knowledge_enabled: bool = True
     # The lab's settings (``config.backend.LabConfig``); None = the packaged defaults. Not imported here: importing the configuration
     # loads .env, which must not happen before the server has read its own settings (ISS-0004, ISS-0054).
@@ -107,7 +110,9 @@ class System:
         self.indexer = Indexer(self.embedder, self.vectors, self.structure_store, self.content_store)
         self.knowledge_builder = TemporalKnowledgeBuilder(ConceptExtractor(self.llm), Canonicalizer(self.embedder), self.knowledge_store,
                                                           watcher=LearnerFollowsNames(self.learner_store, self.quiz_store))
-        self.ingestion = IngestionPipeline(self.indexer, self.knowledge_builder if config.knowledge_enabled else None)
+        self.scanned = ScannedPages(config.ocr_where or "local", VisionPageReader(self.llm))
+        self.ingestion = IngestionPipeline(self.indexer, self.knowledge_builder if config.knowledge_enabled else None,
+                                           registry=default_registry(self.scanned))
         self.view = KnowledgeView(self.knowledge_store)
         self.graph = StoreGraph(self.knowledge_store)
         learner = config.learner
