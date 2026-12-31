@@ -41,13 +41,15 @@ The Theme button goes between Night and the last light theme; its menu has all o
 | Above the document | Only what concerns this document: contents, snip, zoom, reading mode, pages, quiz, progress, export, tutor |
 | Right | The tutor, as before |
 
-Library, Research, Review and News open in the main window, in place of the document; Read, Close and Escape lead back to it. Shortcuts stay as they are.
+Library, Research, Review, News, Jobs and Settings open in the main window, in place of the document; Read, Close and Escape lead back to it. Shortcuts stay as they are.
 
 - The contents and the tutor belong to the document: they leave with it and come back as they were.
 - Opening a document from anywhere leads to Read. A document that comes back by itself at the start does not.
 - A place never makes the window wider; a wide table is scrolled.
 - Open is at the start of the document's bar; its menu has "Open link" and the recent files.
-- Search, Ask, Compare, Quick pass, Jobs and Settings stay windows: they are used beside a document or for a moment.
+- Search, Ask, Compare and Quick pass stay windows: they are used beside a document or for a moment. Jobs and Settings were windows too, until the owner
+  asked for no popups (2026-12-31). Settings keeps Save and Cancel; leaving it with Read or another place keeps what was typed, unsaved, until it is
+  opened again; Close or Escape is Cancel.
 
 While no document is open, Read shows a start page: open a file or a link, or go on with one of the five documents read last, each with its ribbon.
 

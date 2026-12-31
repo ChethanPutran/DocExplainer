@@ -69,7 +69,7 @@ class PlacesRail(QToolBar):
         self.addAction(self.theme_action)
 
         self._names = {"read": self.read_action, "library": self.library_action, "research": self.research_action,
-                       "review": self.review_action, "news": self.news_action}
+                       "review": self.review_action, "news": self.news_action, "jobs": self.jobs_action, "settings": self.settings_action}
         for action in self._names.values():
             action.setCheckable(True)
             self._places.addAction(action)
