@@ -1722,15 +1722,14 @@ class WindowManager:
         self._bg.run(work, on_done=done, on_error=lambda e: self._notify_error("Opening the section", e))
 
     def show_jobs(self) -> None:
-        """Open (or raise) the job status window and fetch fresh data now; it refreshes itself while visible."""
+        """Show the job status in place of the documents and fetch fresh data now; it refreshes itself while visible."""
         if self.jobs_window is None:
             self.jobs_window = JobStatusWindow(self.main_window if isinstance(self.main_window, QWidget) else None)
             self.jobs_window.refresh_requested.connect(self.refresh_jobs)
             self.jobs_window.pause_requested.connect(self.pause_job)
             self.jobs_window.resume_requested.connect(self.resume_job)
             self.jobs_window.cancel_requested.connect(self.cancel_job)
-        self.jobs_window.show()
-        self.jobs_window.raise_()
+        self.show_place("jobs", self.jobs_window)
         self.refresh_jobs()
 
     def refresh_jobs(self) -> None:
@@ -1767,16 +1766,16 @@ class WindowManager:
         self._job_action("Cancelling", lambda: self.client.cancel_job(job_id))
 
     def show_settings(self):
-        """Show settings window"""
-        self.settings_window = SettingsWindow(self.config, self.theme_manager, self.main_window,   # fresh: current values
-                                              client=self.client)
-        self.settings_window.setModal(True)
-        self.settings_window.accepted.connect(self._apply_time_zone)
-        self.settings_window.accepted.connect(self._show_language)
-        self.settings_window.finished.connect(lambda _result: self.know_ocr())      # switched at once, even when cancelled
-        
-        self.settings_window.show()
-        self.settings_window.raise_()
+        """Show the settings in place of the documents. Left for another place without Save or Cancel, they come back as they were
+        left; once saved or cancelled, they are made anew with the values of the moment."""
+        if self.settings_window is None:
+            window = self.settings_window = SettingsWindow(self.config, self.theme_manager,
+                                                           self.main_window if isinstance(self.main_window, QWidget) else None, client=self.client)
+            window.accepted.connect(self._apply_time_zone)
+            window.accepted.connect(self._show_language)
+            window.finished.connect(lambda _result: self.know_ocr())      # switched at once, even when cancelled
+            window.finished.connect(lambda _result: self.settings_window is window and setattr(self, "settings_window", None))
+        self.show_place("settings", self.settings_window)
     
     def _apply_time_zone(self) -> None:
         """The times on screen follow the setting at once."""

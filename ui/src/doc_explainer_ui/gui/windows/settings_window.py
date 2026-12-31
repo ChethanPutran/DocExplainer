@@ -24,6 +24,7 @@ from ..widgets.voice.where_box import WhereBox, embedding_question, ocr_question
 from .usage_page import UsagePage
 from doc_explainer_ui.config import UIConfig
 from ..widgets.common.buttons import plain
+from ..widgets.common.page import page as lay_out
 
 LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
@@ -395,9 +396,7 @@ class SettingsWindow(QDialog):
                 plain(b)
             b.clicked.connect(slot)
             buttons.addWidget(b)
-        root = QVBoxLayout(self)
-        root.addWidget(tabs)
-        root.addLayout(buttons)
+        lay_out(self, "Settings", [(tabs, 1), buttons])            # the band's Close is Cancel
         self.theme.currentIndexChanged.connect(lambda _: self.theme_manager.set_theme(self.theme.currentData()))       # live preview
         self.font_size.editingFinished.connect(lambda: self._show_font_size(self.font_size.value()))
         self.accepted.connect(lambda: self._show_font_size(self.config.theme.font_size))
