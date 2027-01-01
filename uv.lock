@@ -768,7 +768,7 @@ wheels = [
 
 [[package]]
 name = "doc-explainer"
-version = "0.1.0.dev1"
+version = "0.1.0.dev2"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },

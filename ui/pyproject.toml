@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "doc-explainer-ui"
-version = "0.1.0.dev1"
+version = "0.1.0.dev2"
 description = "Doc Explainer desktop UI (PySide6). Talks to the backend service through doc-explainer-sdk."
 requires-python = ">=3.10"
 license = { text = "MIT" }
