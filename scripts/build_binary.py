@@ -50,7 +50,7 @@ PACKS = {"ocr": {"folders": ["rapidocr_onnxruntime", "cv2", "opencv_python_headl
                  "needs": "rapidocr_onnxruntime"},
          "whisper": {"folders": ["faster_whisper", "ctranslate2", "ctranslate2.libs"], "needs": "faster_whisper"},
          "kokoro": {"folders": ["kokoro_onnx", "espeakng_loader", "phonemizer", "dlinfo"], "needs": "kokoro_onnx"},
-         "moonshine": {"folders": ["moonshine_voice", "moonshine_voice.libs", "google_crc32c"], "needs": "moonshine_voice"}}
+         "moonshine": {"folders": ["moonshine_voice", "moonshine_voice.libs", "google_crc32c", "google_crc32c.libs"], "needs": "moonshine_voice"}}
 COLLECT = ["--collect-data", "doc_explainer", "--collect-data", "doc_explainer_ui", "--collect-submodules", "doc_explainer",
            "--collect-submodules", "doc_explainer_ui", "--collect-submodules", "chromadb", "--collect-data", "chromadb"]
 # Files and folders taken out after PyInstaller: data of features the app does not use, and desktop libraries every Linux desktop has.
