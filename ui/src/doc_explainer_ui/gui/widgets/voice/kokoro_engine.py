@@ -27,9 +27,14 @@ class KokoroUnavailable(RuntimeError):
 @lru_cache(maxsize=1)
 def _load(model: str, voices: str):
     """Kept in memory: loading takes about 2 s."""
+    from ...utils import web_pack
+    web_pack.take_up()                        # the program without Python: its Kokoro pack (D28)
     try:
         from kokoro_onnx import Kokoro
     except ImportError as e:
+        if "kokoro" in web_pack.packs():
+            raise KokoroUnavailable("Kokoro voices are not in this program until they are downloaded once: Settings > Voice. "
+                                    "Or choose a Piper voice there.") from e
         raise KokoroUnavailable("Kokoro voices need kokoro-onnx: pip install 'doc-explainer-ui[kokoro]', or choose a Piper voice in "
                                 "Settings > Voice.") from e
     return Kokoro(model, voices)

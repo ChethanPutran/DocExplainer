@@ -41,12 +41,16 @@ EXCLUDE = [
     "hf_xet",                # huggingface_hub downloads without it
     "rapidocr_onnxruntime", "cv2", "shapely", "pyclipper",    # local OCR: a pack (D26 X8), only RapidOCR uses the other three
     "faster_whisper", "ctranslate2",                          # Whisper: a pack (D26 X8)
+    "kokoro_onnx", "espeakng_loader", "phonemizer", "dlinfo",  # Kokoro voices: a pack (D28); only kokoro-onnx uses the other three
+    "moonshine_voice", "google_crc32c",                       # Moonshine: a pack (D28); google-crc32c checks its downloads
 ]
 # Packs of Python packages downloaded on request (D26 X8): the folders copied from site-packages, side by side (each finds its
 # libraries in the .libs folder next to it), and the package that must be there.
 PACKS = {"ocr": {"folders": ["rapidocr_onnxruntime", "cv2", "opencv_python_headless.libs", "shapely", "shapely.libs", "pyclipper"],
                  "needs": "rapidocr_onnxruntime"},
-         "whisper": {"folders": ["faster_whisper", "ctranslate2", "ctranslate2.libs"], "needs": "faster_whisper"}}
+         "whisper": {"folders": ["faster_whisper", "ctranslate2", "ctranslate2.libs"], "needs": "faster_whisper"},
+         "kokoro": {"folders": ["kokoro_onnx", "espeakng_loader", "phonemizer", "dlinfo"], "needs": "kokoro_onnx"},
+         "moonshine": {"folders": ["moonshine_voice", "moonshine_voice.libs", "google_crc32c"], "needs": "moonshine_voice"}}
 COLLECT = ["--collect-data", "doc_explainer", "--collect-data", "doc_explainer_ui", "--collect-submodules", "doc_explainer",
            "--collect-submodules", "doc_explainer_ui", "--collect-submodules", "chromadb", "--collect-data", "chromadb"]
 # Files and folders taken out after PyInstaller: data of features the app does not use, and desktop libraries every Linux desktop has.
@@ -81,7 +85,7 @@ def environment(out: Path) -> Path:
     venv = out / "venv"
     python = venv / "bin" / "python"
     shutil.rmtree(venv, ignore_errors=True)
-    packages = [str(ROOT / "sdk"), str(ROOT), str(ROOT / "ui"), "pyinstaller"]
+    packages = [str(ROOT / "sdk"), str(ROOT), f"{ROOT / 'ui'}[kokoro,moonshine]", "pyinstaller"]      # the extras become packs (PACKS)
     if shutil.which("uv"):
         run("uv", "venv", "-q", str(venv), "--python", PYTHON)
         pip = ["uv", "pip", "install", "-q", "--python", str(python)]

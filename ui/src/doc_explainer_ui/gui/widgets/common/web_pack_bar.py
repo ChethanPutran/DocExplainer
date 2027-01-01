@@ -96,7 +96,8 @@ class WebPackBar(QFrame):
             self.button.setText("Try again")
             return
         if not self._restarts:
-            self.label.setText(f"{self._what[0].upper() + self._what[1:]} is ready: it works on this computer from now on.")
+            self.label.setText(web_pack.PACK_READY.get(self._pack["name"])
+                               or f"{self._what[0].upper() + self._what[1:]} is ready: it works on this computer from now on.")
             web_pack.take_up()                                     # this process (Whisper); the service takes its own up when it needs it
             self.button.hide()
             return

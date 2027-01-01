@@ -9,7 +9,7 @@ Versions follow [PEP 440](https://peps.python.org/pep-0440/). Dev versions (`.de
 A program that runs without Python: `DocExplainer-0.1.0.dev2-x86_64.AppImage` (194 MiB, 203 MB) for Linux, built by
 `scripts/build_binary.py`. Parts it does not always need are downloaded when asked, checked against the SHA-256 the program holds:
 the live web view (85 MiB, one button above a web page, used from the next start), local OCR (56 MiB, Settings > Learning) and
-Whisper (18 MiB, Settings > Voice). The wheels are released as before.
+Whisper (18 MiB, Settings > Voice), and the Kokoro voices and Moonshine (Settings > Voice). The wheels are released as before.
 
 Program without Python
 - A frozen app starts its own executable as the service (`--serve`).

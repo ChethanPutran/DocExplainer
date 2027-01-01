@@ -82,7 +82,11 @@ def listed() -> tuple:
 
 def engine_ready(engine: str) -> bool:
     """Whether this app can speak with ``engine``: Kokoro needs the optional ``kokoro-onnx`` (pip install 'doc-explainer-ui[kokoro]')."""
-    return engine != "kokoro" or importlib.util.find_spec("kokoro_onnx") is not None
+    if engine != "kokoro":
+        return True
+    from . import web_pack
+    web_pack.take_up()                        # the program without Python: its Kokoro pack, once downloaded (D28)
+    return importlib.util.find_spec("kokoro_onnx") is not None
 
 
 def installed(voice: Voice, folder: str) -> bool:

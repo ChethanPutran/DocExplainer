@@ -209,3 +209,40 @@ def test_settings_offers_whisper_only_when_it_is_missing(qapp, monkeypatch):
     assert bar is not None and bar.button.text() == "Download Whisper (19 MB)" and "Speech to text" in bar.label.text()
     monkeypatch.setattr(settings_window.importlib.util, "find_spec", real)
     assert settings_window.SettingsWindow(UIConfig(), MagicMock(get_theme_names=lambda: [])).whisper_pack.findChild(WebPackBar) is None
+
+
+@pytest.mark.parametrize("name, package, holder, words", [("kokoro", "kokoro_onnx", "kokoro_pack", "Kokoro voices"),
+                                                          ("moonshine", "moonshine_voice", "moonshine_pack", "Moonshine")])
+def test_settings_offers_kokoro_and_moonshine_only_when_missing_and_says_what_next(qapp, pump, monkeypatch, name, package, holder, words):
+    from unittest.mock import MagicMock
+    from doc_explainer_ui.config import UIConfig
+    from doc_explainer_ui.gui.widgets.common.web_pack_bar import WebPackBar
+    from doc_explainer_ui.gui.windows import settings_window
+    monkeypatch.setattr(web_pack, "packs", lambda path=None: {name: ocr_pack(b"x" * 20_000_000, name=name, needs=package)})
+    real = settings_window.importlib.util.find_spec
+    monkeypatch.setattr(settings_window.importlib.util, "find_spec", lambda n, *a: None if n == package else real(n, *a))
+    bar = getattr(settings_window.SettingsWindow(UIConfig(), MagicMock(get_theme_names=lambda: [])), holder).findChild(WebPackBar)
+    assert bar is not None and bar.button.text() == f"Download {words} (20 MB)"
+    bar._download = lambda *a, **k: None
+    bar.button.click()
+    assert pump(lambda: "open it again" in bar.label.text(), timeout=5)            # the list is made when Settings opens
+    monkeypatch.setattr(settings_window.importlib.util, "find_spec", lambda n, *a: object() if n == package else real(n, *a))   # now there
+    assert getattr(settings_window.SettingsWindow(UIConfig(), MagicMock(get_theme_names=lambda: [])), holder).findChild(WebPackBar) is None
+
+
+def test_kokoro_voices_appear_once_their_pack_is_downloaded(monkeypatch):
+    from doc_explainer_ui.gui.utils import voice_catalog
+    taken = []
+    monkeypatch.setattr(web_pack, "take_up", lambda: taken.append(1) or True)
+    monkeypatch.setattr(voice_catalog.importlib.util, "find_spec", lambda name, *a: object() if taken and name == "kokoro_onnx" else None)
+    assert voice_catalog.engine_ready("kokoro") and taken          # the pack is put on the import path before looking
+
+
+def test_a_kokoro_voice_before_its_pack_says_where_to_get_it(monkeypatch):
+    from doc_explainer_ui.gui.widgets.voice import kokoro_engine
+    monkeypatch.setattr(web_pack, "packs", lambda path=None: {"kokoro": ocr_pack(b"x", name="kokoro", needs="kokoro_onnx")})
+    monkeypatch.setattr(web_pack, "take_up", lambda: False)
+    monkeypatch.setitem(__import__("sys").modules, "kokoro_onnx", None)
+    kokoro_engine._load.cache_clear()
+    with pytest.raises(kokoro_engine.KokoroUnavailable, match="downloaded once: Settings > Voice"):
+        kokoro_engine._load("model", "voices")

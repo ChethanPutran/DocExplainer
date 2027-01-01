@@ -262,7 +262,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   another one is embedded again before it is searched. Switch: `PUT /v1/embeddings` (Settings > Learning), which embeds every document again on a thread.
 - OCR online (D27, Y3): `ocr.where: local|online` (`backend_config.yaml`, `PUT /v1/ocr`). The PDF parser gets `System.scanned` (`ScannedPages`); online
   each scanned page is one vision request (`orchestrator/ocr_online.py`). The app asks before a new PDF with scanned pages is processed online.
-- Kokoro (D28 6b): `widgets/voice/kokoro_engine.py`, optional extra `[kokoro]`; `voice.kokoro_voice` with `output_engine: kokoro`. A voice for another language is
+- Kokoro (D28 6b): `widgets/voice/kokoro_engine.py`, optional extra `[kokoro]` (a pack in the program without Python; `engine_ready` and `_load` take it up first); `voice.kokoro_voice` with `output_engine: kokoro`. A voice for another language is
   `kokoro:<name>` or a Piper name (`voice_for`, `engine_factory`, `kokoro_engine` in `piper_engine.py`); language codes come from `voices.yaml`, never from names.
 - Moonshine (D28 7a): `voice.input_engine: whisper|moonshine`, extra `[moonshine]`; `speech_model.moonshine_choice` (English only, else Whisper with a note), loaded by the
   shared cache as `moonshine:<size>`.
@@ -272,7 +272,7 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
 - Web view pack (D26, X6): the program without Python has no WebEngine; `gui/utils/web_pack.py` (lists of the pack, `download` checked against the SHA-256 in
   `web_pack.json` that `scripts/build_binary.py` writes into the program, `load` before `QApplication` in `main.py`), `widgets/common/web_pack_bar.py` (the offer above
   a web page's saved copy, then Restart now). Pack folder: `addons.location`. A source install never sees any of it.
-- Packs of packages (D26 X8): `PACKS` in `scripts/build_binary.py` (local OCR, Whisper; the app takes its own up with `web_pack.take_up`), `packs.json` in the program, `web_pack.download`/`pack_folders`; the app passes
+- Packs of packages (D26 X8): `PACKS` in `scripts/build_binary.py` (local OCR, Whisper, Kokoro, Moonshine: the build installs the UI with `[kokoro,moonshine]`; the app takes its own up with `web_pack.take_up`), `packs.json` in the program, `web_pack.download`/`pack_folders`; the app passes
   `DOC_EXPLAINER_PACKS` to the service it starts, `orchestrator/packs.activate` takes a downloaded pack up without a restart. `GET /v1/ocr` has `local_ready`.
 - Connect a model (D29): keys the reader gives in Settings > Model go to `~/.doc_explainer/.env` (mode 600; `gui/utils/keys_file.py` writes it, only for a service on this
   computer); `config/keys.py` reads it before other `.env` files (the real environment wins) and again on `POST /v1/llm/keys/reload`. No key travels through the API.
