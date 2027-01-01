@@ -100,6 +100,12 @@ def configure_logging(log_file: Path, log_level: str, file_handler: Optional[log
 # Argument parser
 # ---------------------------------------------------------------------------
 
+def starts_server(args: argparse.Namespace) -> bool:
+    """Whether the app starts the service when none answers on this computer: when asked (``--with-server``), and always for the
+    program without Python, whose service is only ever the one it starts itself (D26; found on the first AppImage tried by hand)."""
+    return bool(args.with_server or getattr(sys, "frozen", False))
+
+
 def create_parser() -> argparse.ArgumentParser:
     """Create argument parser."""
 
@@ -140,7 +146,7 @@ Examples:
     parser.add_argument(
         "--with-server",
         action="store_true",
-        help="Start the service too if none is running on this computer; it stops with the app",
+        help="Start the service too if none is running on this computer; it stops with the app (always so for the program without Python)",
     )
 
     parser.add_argument(
@@ -436,7 +442,7 @@ def main() -> int:
             config_paths={"ui": args.uiconfig},
             debug=args.debug,
             show_splash=not args.no_splash,
-            with_server=args.with_server,
+            with_server=starts_server(args),
             server_logs=args.server_logs,
             server_overrides={
                 "url": args.server_url,

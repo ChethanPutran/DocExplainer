@@ -134,3 +134,12 @@ def test_a_frozen_app_starts_its_own_executable_as_the_service(monkeypatch, tmp_
     assert server.command == ["/opt/doc-explainer/doc-explainer", "--serve", "--host", "127.0.0.1", "--port", "8123", "--stop-with-parent"]
     monkeypatch.delattr(sys, "frozen")
     assert ls.LocalServer("http://127.0.0.1:8123", tmp_path / "server.log").command[0] == "/opt/doc-explainer/doc-explainer-server"
+
+
+def test_the_program_without_python_always_starts_its_own_service(monkeypatch):
+    from doc_explainer_ui.main import create_parser, starts_server
+
+    plain, asked = create_parser().parse_args([]), create_parser().parse_args(["--with-server"])
+    assert (starts_server(plain), starts_server(asked)) == (False, True)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert starts_server(plain)
