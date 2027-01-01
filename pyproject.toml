@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "doc-explainer"
-version = "0.1.0.dev1"
+version = "0.1.0.dev2"
 description = "Doc Explainer backend: document parsing, retrieval, knowledge graph and explanation engine (no GUI)"
 readme = "ReadMe.md"
 requires-python = ">=3.10"
