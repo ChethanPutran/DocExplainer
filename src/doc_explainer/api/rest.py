@@ -275,6 +275,11 @@ def build_rest_router() -> APIRouter:
         with charged_to(user, "settings"):              # trying a model is a request too
             return svc.llm.select(body.provider, body.model, body.vision_model, body.reasoning_level)
 
+    @router.post("/llm/keys/reload", response_model=LlmInfo, tags=["system"],
+                 summary="Read the keys file the app wrote again (no key is sent); the model in use takes its key now")
+    def reload_llm_keys(svc: DocumentApiService = Depends(get_service)):
+        return svc.llm.reload_keys()
+
     @router.get("/usage", response_model=UsageReport, tags=["system"], summary="What the language model cost, and for what")
     def usage(days: int = Query(default=0, ge=0, le=3660), time_zone: Optional[str] = Query(default=None, max_length=64),
               user: str = Depends(current_user), svc: DocumentApiService = Depends(get_service)):

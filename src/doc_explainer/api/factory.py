@@ -51,7 +51,9 @@ def build_system(settings: ApiSettings):
 
     llm = LLMConfig.load(settings.llm_config_path)          # packaged defaults <- user file <- environment
     backend = BackendConfig.load(settings.backend_config_path)
-    llm.validate()
+    llm.validate(require_key=False)              # without a key the service starts, and says so (D29)
+    if llm.missing_key:
+        logger.warning("%s", llm.missing_key)
     backend.validate()
     try:
         setup_logging(backend)
@@ -62,7 +64,7 @@ def build_system(settings: ApiSettings):
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     return _build(SystemConfig(
         data_dir=settings.data_dir / "system", llm_provider=llm.provider, llm_model=llm.resolved_model,
-        llm_kwargs=llm_kwargs(llm), llm_vision_model=llm.resolved_vision_model,
+        llm_kwargs=llm_kwargs(llm), llm_vision_model=llm.resolved_vision_model, llm_missing=llm.missing_key,
         embedding_model=backend.embeddings.model, embedding_check_for_updates=backend.embeddings.check_for_updates,
         embedding_engine=backend.embeddings.engine,
         online_embedder=_online_embedder(llm, backend.embeddings), ocr_where=backend.ocr.where,

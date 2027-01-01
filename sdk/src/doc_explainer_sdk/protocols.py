@@ -35,6 +35,7 @@ OPERATIONS: Dict[str, Operation] = {
     "set_llm":         Operation("llm.set", "PUT", "/v1/llm", body=("provider", "model", "vision_model", "reasoning_level")),
     "set_balance":     Operation("usage.set_balance", "PUT", "/v1/usage/balance", body=("amount",)),
     "usage":           Operation("usage.get", "GET", "/v1/usage", query=("days", "time_zone")),
+    "reload_keys":     Operation("llm.reload_keys", "POST", "/v1/llm/keys/reload"),
     "llm_models":      Operation("llm.models", "GET", "/v1/llm/models", query=("provider",)),
     "embeddings":      Operation("embeddings.get", "GET", "/v1/embeddings"),
     "set_embeddings":  Operation("embeddings.set", "PUT", "/v1/embeddings", body=("where", "provider", "model")),

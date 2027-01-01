@@ -18,7 +18,7 @@ from langchain_core.outputs import Generation
 from langchain_core.output_parsers import JsonOutputParser
 from langchain_core.prompts import ChatPromptTemplate, PromptTemplate
 
-from ..core.common.ports import LLMError, LLMFormatError
+from ..core.common.ports import LLMError, LLMFormatError, ModelNotConnected
 from ..core.llm.base import BaseLLM
 from ..core.usage import UsageLedger
 from .metering import Meter
@@ -61,9 +61,23 @@ def _text_of(chunk: Any) -> str:
 
 
 class LLMJsonClient:
-    def __init__(self, llm: BaseLLM, vision: Optional[BaseLLM] = None, usage: Optional[UsageLedger] = None):
+    def __init__(self, llm: Optional[BaseLLM], vision: Optional[BaseLLM] = None, usage: Optional[UsageLedger] = None,
+                 missing: str = ""):
+        """``llm`` None: not connected (D29); each call raises ``ModelNotConnected`` with ``missing`` until ``use`` gives a model."""
         self._lock, self._usage = threading.Lock(), usage
-        self.use(llm, vision)
+        if llm is None:
+            self.llm, self.vision, self._variants, self.missing = None, None, {}, missing or "The model is not connected."
+        else:
+            self.use(llm, vision)
+
+    def disconnect(self, missing: str) -> None:
+        """No model from now on (its key was removed, D29): each call raises ``ModelNotConnected`` with ``missing``."""
+        with self._lock:
+            self.llm, self.vision, self._variants, self.missing = None, None, {}, missing
+
+    def _connected(self) -> None:
+        if self.llm is None:
+            raise ModelNotConnected(self.missing)
 
     def use(self, llm: BaseLLM, vision: Optional[BaseLLM] = None) -> None:
         """Switch models; everything holding this client uses them from the next request on.
@@ -75,7 +89,7 @@ class LLMJsonClient:
         if vision is not None:
             vision._limiter = getattr(llm, "_limiter", None) or vision._limiter     # one account, one rate limit
         with self._lock:
-            self.llm, self.vision, self._variants = llm, vision, {}
+            self.llm, self.vision, self._variants, self.missing = llm, vision, {}, ""
 
     def _for_budget(self, budget, base=None, image=False):
         """The wrapper for one output budget (the configured one is ``base`` itself). ``image``: with a request that has room for a picture."""
@@ -106,6 +120,7 @@ class LLMJsonClient:
 
     def ask_json(self, system: str, user: str, image: Optional[str] = None) -> Dict[str, Any]:
         """``image``: a PNG in base64 that goes with the request; it is answered by the vision model."""
+        self._connected()
         base = (image and self.vision) or self.llm
         budgets = base.token_budgets()
         last: Exception = LLMFormatError("The model did not return valid JSON.")
@@ -129,6 +144,7 @@ class LLMJsonClient:
         """The reply as it is written. An empty reply is retried with a bigger budget before any text was shown.
 
         ``image``: a PNG in base64 that goes with the request; it is answered by the vision model."""
+        self._connected()
         base = (image and self.vision) or self.llm
         request: Any = _TEMPLATE.format(system=system, user=user)
         if image:

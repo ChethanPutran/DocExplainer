@@ -2,7 +2,8 @@
 
 A choice is TRIED first (one tiny request); only a model that answers is put into use and written to the user's
 ``llm_config.yaml``. Clients can pick among the providers in that file, never an endpoint of their own (the server's
-API key is sent to it), and never see or send keys: those stay in the server's environment.
+API key is sent to it), and never see or send keys: those stay in the server's environment, or in the file the app on this computer
+writes (``config/keys.py``, D29), which ``reload_keys`` reads again.
 """
 from __future__ import annotations
 
@@ -110,14 +111,18 @@ class LlmSettings:
         return LLMConfig.load(str(self._path) if self._path else None)
 
     def describe(self) -> dict:
+        from doc_explainer.config import keys
+
         cfg = self._config()
         return {"provider": cfg.provider, "model": cfg.resolved_model, "vision_model": cfg.resolved_vision_model,
+                "keys_file": str(keys.path()), "connected": getattr(self._sys.llm, "llm", True) is not None,
                 "reasoning_level": cfg.reasoning_level,
                 "env_override": [k for k in ("DOC_EXPLAINER_LLM_PROVIDER", "DOC_EXPLAINER_LLM_MODEL", "DOC_EXPLAINER_LLM_REASONING_LEVEL")
                                  if os.getenv(k)],
                 "providers": [{"name": name, "default_model": p.get("model") or "",
                                "default_vision_model": p.get("vision_model") or "", "key_env": p.get("api_key_env") or "",
-                               "key_set": not p.get("api_key_env") or bool(os.getenv(p["api_key_env"]))}
+                               "key_set": not p.get("api_key_env") or bool(os.getenv(p["api_key_env"])),
+                               "key_source": keys.source(p.get("api_key_env") or "")}
                               for name, p in cfg.providers.items()]}
 
     def _listed(self, provider: str) -> List[dict]:
@@ -194,7 +199,7 @@ class LlmSettings:
         profile = self._profile(provider)
         env = profile.get("api_key_env")
         if env and not os.getenv(env):
-            raise ServiceError("processing_failed", f"{provider} needs {env}. Add it to the server's .env and restart the server.")
+            raise ServiceError("model_not_connected", f"{provider} needs {env}. Add your key in Settings > Model.")
         model = (model or "").strip() or None
         vision_model = (vision_model or "").strip() or None
         cfg = dataclasses.replace(self._config(), provider=provider, model=model, vision_model=vision_model, base_url=None,
@@ -213,6 +218,22 @@ class LlmSettings:
                 raise ServiceError("processing_failed", f"{provider} / {tried} did not answer: {str(e)[:300]}")
             self._sys.use_llm(wrapper, vision)
             self._save(provider, model, vision_model, reasoning_level)
+        return self.describe()
+
+    def reload_keys(self) -> dict:
+        """Read the keys file again (D29). The provider in use gets a model built with its key now (no request is sent), or none when
+        its key is gone. No key travels through here: the app wrote the file on this computer."""
+        from doc_explainer.config import keys
+
+        with self._lock:
+            keys.load()
+            cfg = self._config()
+            if cfg.missing_key:
+                self._sys.llm.disconnect(cfg.missing_key)
+            else:
+                vision = cfg.resolved_vision_model
+                self._sys.use_llm(self._build(cfg), self._build(dataclasses.replace(cfg, model=vision, reasoning_level=None))
+                                  if vision != cfg.resolved_model else None)
         return self.describe()
 
     def _save(self, provider: str, model: Optional[str], vision_model: Optional[str],

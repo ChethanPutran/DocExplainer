@@ -37,6 +37,9 @@ Voices
   languages Whisper listens, and the app says so.
 
 Other
+- The API key is given in the app: Settings > Model, which opens by itself when the key is missing. It is kept in `~/.doc_explainer/.env`
+  (readable only by you) and used at once. Without a key the service still starts; what needs the model says where to add it. Service:
+  `POST /v1/llm/keys/reload`, error `model_not_connected`.
 - Jobs and Settings open in the main window instead of as separate windows.
 - Each paper chooses its Modelwright project in the Model tab; models and comparisons stay in the project they were made in.
 - "Open in Studio" links name the graph's Modelwright project (`{project}` in `modelwright.studio_url`).

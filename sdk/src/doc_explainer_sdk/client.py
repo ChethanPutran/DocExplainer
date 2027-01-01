@@ -538,6 +538,10 @@ class DocExplainerClient(_Base):
         return m.LlmInfo.model_validate(self._call("set_llm", provider=provider, model=model, vision_model=vision_model,
                                                    reasoning_level=reasoning_level))
 
+    def reload_keys(self) -> m.LlmInfo:
+        """The server reads the keys file the app wrote on its computer again (no key is sent); the model in use takes its key now."""
+        return m.LlmInfo.model_validate(self._call("reload_keys"))
+
     def llm_models(self, provider: str) -> List[m.LlmModel]:
         """The models a provider offers, with prices where it lists them."""
         return [m.LlmModel.model_validate(x) for x in self._call("llm_models", provider=provider)["models"]]
@@ -1269,6 +1273,10 @@ class AsyncDocExplainerClient(_Base):
     async def say(self, text: str, voice: Optional[str] = None) -> bytes:
         """``text`` read aloud by the provider, as a WAV file."""
         return base64.b64decode((await self._call("say", text=text, voice=voice))["audio_b64"])
+
+    async def reload_keys(self) -> m.LlmInfo:
+        """The server reads the keys file the app wrote on its computer again (no key is sent); the model in use takes its key now."""
+        return m.LlmInfo.model_validate(await self._call("reload_keys"))
 
     async def llm_models(self, provider: str) -> List[m.LlmModel]:
         """The models a provider offers, with prices where it lists them."""

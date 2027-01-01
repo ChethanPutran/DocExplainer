@@ -54,6 +54,14 @@ class LLMConfig:
         return os.getenv(env) if env else None
 
     @property
+    def missing_key(self) -> str:
+        """What a request says while the chosen provider's key is missing ("" = it is there or none is needed)."""
+        env = self.profile.get("api_key_env")
+        if not env or self.api_key:
+            return ""
+        return f"The model is not connected: {env} is missing. Add your {self.provider} key in Settings > Model."
+
+    @property
     def resolved_model(self) -> str:
         return self.model or self.profile.get("model") or ""
 
@@ -76,7 +84,8 @@ class LLMConfig:
             return {"base_url": self.ollama_base_url}
         return {}
 
-    def validate(self) -> None:
+    def validate(self, require_key: bool = True) -> None:
+        """``require_key`` False: a missing key is allowed (the service starts without one and says so, D29)."""
         if self.provider.lower() not in self.providers:
             raise ValueError(f"Unsupported LLM provider: {self.provider}. Supported providers: {sorted(self.providers)}")
         if not self.resolved_model:
@@ -90,7 +99,7 @@ class LLMConfig:
         if self.rate_limit_retries < 0:
             raise ValueError("rate_limit_retries cannot be negative.")
         env = self.profile.get("api_key_env")
-        if env and not self.api_key:
+        if require_key and env and not self.api_key:
             raise ValueError(f"Missing API key for provider '{self.provider}': set {env} (environment or .env).")
 
     def to_dict(self) -> dict:

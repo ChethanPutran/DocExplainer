@@ -33,6 +33,7 @@ What is planned and why. Change a document in the same branch as the code it des
 | D26 | [A program to run without Python](d26-binary.md) | One download of 100 to 200 MB: embeddings and Whisper without torch, packaging, first-use downloads |
 | D27 | [Local or online models](d27-local-or-online.md) | For embeddings, speech to text, reading aloud and OCR: on this computer or by the reader's provider, what is sent, what a switch does |
 | D28 | [Voices](d28-voices.md) | Kokoro beside Piper, choosing a voice by language, accent and male or female, hearing it first; Moonshine beside Whisper for the microphone |
+| D29 | [Connect a model](d29-connect-a-model.md) | The API key given in the app, where it is kept, a service that starts without one |
 | - | [Issues](ISSUES.md) | Bugs, gaps and debt (`ISS-NNNN`) |
 
 Planned work that is not a defect is in [`TODO.md`](../../TODO.md).

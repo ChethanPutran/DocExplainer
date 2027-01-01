@@ -200,6 +200,9 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
   Clean machine (2026-12-30, a bare `ubuntu:24.04` container): the AppImage's service answered `/v1/health`; the app ran (offscreen) once
   `libgl1 libegl1 libfontconfig1 libxkbcommon0 libdbus-1-3` were there, which every desktop has. Not tried on a real second computer.
 
+- [x] **X9** The API key given in the app ([D29](docs/design/d29-connect-a-model.md), ISS-0091). Done when: the AppImage starts without a key and
+  takes one from Settings > Model without a restart.
+
 ## Local or online models ([D27](docs/design/d27-local-or-online.md))
 - [x] **Y1** Find which providers offer embeddings, transcription and speech (checked 2026-12-29, D27 section 1). Done when: in the
   `providers:` table.

@@ -59,6 +59,10 @@ class LLMError(RuntimeError):
     """The model call failed (network, auth, quota, ...). Not worth retrying with a different prompt."""
 
 
+class ModelNotConnected(LLMError):
+    """No model to ask: the provider's API key is missing (D29). The message says where to add it."""
+
+
 class LLMFormatError(LLMError):
     """The model answered, but not with the JSON we asked for (empty or cut off), even after retries with a bigger budget."""
 
