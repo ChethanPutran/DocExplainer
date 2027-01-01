@@ -143,3 +143,9 @@ Settings > Voice, part "Microphone", gets an engine next to the model size:
 
 ## 8. Not in scope
 Cloning a voice, mixing voices, voices for the microphone side, changing the pitch.
+
+## 8. In the program without Python (added 2027-01-01)
+Kokoro and Moonshine are packs, as Whisper is (D26 X8): the build installs the UI with `[kokoro,moonshine]` and moves `kokoro_onnx`, `espeakng_loader`,
+`phonemizer`, `dlinfo` (pack `kokoro`) and `moonshine_voice`, `moonshine_voice.libs`, `google_crc32c` (pack `moonshine`) out of the program. Settings > Voice
+offers each while it is missing; after the download Settings is opened again to list the Kokoro voices or Moonshine (the lists are made when it opens).
+The defaults stay Piper and Whisper (Z4).

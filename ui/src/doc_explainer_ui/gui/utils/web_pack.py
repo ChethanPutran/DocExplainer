@@ -39,9 +39,14 @@ ARCHIVE = "webengine-{qt}-x86_64.tar.xz"             # the release asset, built 
 # Packs of Python packages the program leaves out (D26 X8), e.g. local OCR: {"ocr": {"name", "version", "url", "size", "sha256", "needs"}},
 # "needs" = the package the pack must hold. Put on the service's import path (DOC_EXPLAINER_PACKS, ``orchestrator/packs.py``).
 PACKS = Path(__file__).with_name("packs.json")
-PACK_NAMES = {"ocr": "local OCR", "whisper": "Whisper"}         # what the reader is told
+PACK_NAMES = {"ocr": "local OCR", "whisper": "Whisper", "kokoro": "Kokoro voices", "moonshine": "Moonshine"}   # what the reader is told
 PACK_OFFERS = {"ocr": "Scanned pages are read on this computer after a one-time download of local OCR",
-               "whisper": "Speech to text on this computer needs a one-time download of Whisper"}
+               "whisper": "Speech to text on this computer needs a one-time download of Whisper",
+               "kokoro": "Kokoro voices (more natural than Piper, slower) need a one-time download",
+               "moonshine": "Moonshine, a second engine for the microphone (English only), needs a one-time download"}
+# said when a pack is in: what the reader does next (default: it works from now on)
+PACK_READY = {"kokoro": "Kokoro voices are ready. Close Settings and open it again to find them in the list of voices.",
+              "moonshine": "Moonshine is ready. Close Settings and open it again to choose it as the listening engine."}
 VARIABLE = "DOC_EXPLAINER_PACKS"                      # the folders of packs, for the service and this process (orchestrator/packs.py)
 
 

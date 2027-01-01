@@ -369,6 +369,8 @@ class SettingsWindow(QDialog):
         self.whisper = QComboBox()
         self.whisper.addItems(sorted({"tiny", "base", "small", "medium", c.voice.whisper_model}))
         self.whisper.setCurrentText(c.voice.whisper_model)
+        self.moonshine_pack = self._pack_offer("moonshine", "moonshine_voice")    # the program without Python (D28); takes packs up
+        self.kokoro_pack = self._pack_offer("kokoro", "kokoro_onnx")
         self.stt_engine = QComboBox()                    # Moonshine hears only English; the model names are each engine's own sizes
         self.stt_engine.addItem("Whisper (any language)", "whisper")
         if importlib.util.find_spec("moonshine_voice") is not None or c.voice.input_engine == "moonshine":
@@ -454,9 +456,9 @@ class SettingsWindow(QDialog):
         tabs.addTab(_page(("Theme", self.theme), ("Font size", self.font_size), ("Language of the answers", self.language), ("Time zone", self.time_zone), ("News of my field", self.news), ("", self.sidebar_visible),
                           ("Default zoom", self.default_zoom), ("Recent files", self.max_recent), ("Documents kept in memory", self.live_viewers), ("", self.open_last)), "General")
         tabs.addTab(_page(("", self.voice_enabled), ("Microphone", self.microphone), ("Speech to text", self.stt_where),
-                          ("Listening engine", self.stt_engine), ("Whisper model", self.whisper), ("", self.whisper_pack), ("", self.preload),
+                          ("Listening engine", self.stt_engine), ("", self.moonshine_pack), ("Whisper model", self.whisper), ("", self.whisper_pack), ("", self.preload),
                           ("Unload when idle", self.idle_unload), ("", self.tts_enabled), ("Reading aloud", self.tts_where),
-                          ("Speaking voice", self.tts_voice), ("Speech rate", self.tts_rate), ("Volume", self.tts_volume)), "Voice")
+                          ("Speaking voice", self.tts_voice), ("", self.kokoro_pack), ("Speech rate", self.tts_rate), ("Volume", self.tts_volume)), "Voice")
         tabs.addTab(_page(("Process PDFs and slides", self.index_mode), ("Pages at a time", self.pages_step),
                           ("Knowledge graph", self.graph_mode), ("Searching documents", self.search_where),
                           ("Text of scanned pages", self.ocr_where), ("", self.ocr_pack), ("", note)), "Learning")

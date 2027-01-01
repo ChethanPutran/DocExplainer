@@ -160,6 +160,8 @@ def moonshine_choice(voice: Any, answer_language: str) -> Tuple[str, str]:
 
 
 def _load_moonshine(size: str) -> MoonshineModel:
+    from ...utils import web_pack
+    web_pack.take_up()                        # the program without Python: its Moonshine pack (D28)
     from moonshine_voice import ModelArch, Transcriber, get_model_for_language   # downloads once, checks each file (CRC32C)
 
     arch = {"tiny": ModelArch.TINY_STREAMING, "small": ModelArch.SMALL_STREAMING, "medium": ModelArch.MEDIUM_STREAMING}[size]

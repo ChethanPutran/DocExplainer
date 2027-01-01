@@ -200,6 +200,8 @@ Asked for by the owner. The decisions at the end of each design are the owner's 
   Clean machine (2026-12-30, a bare `ubuntu:24.04` container): the AppImage's service answered `/v1/health`; the app ran (offscreen) once
   `libgl1 libegl1 libfontconfig1 libxkbcommon0 libdbus-1-3` were there, which every desktop has. Not tried on a real second computer.
 
+- [x] **X10** Kokoro and Moonshine as packs in the program without Python (D28 section 8). Done when: Settings > Voice offers them and they load
+  from the downloaded pack.
 - [x] **X9** The API key given in the app ([D29](docs/design/d29-connect-a-model.md), ISS-0091). Done when: the AppImage starts without a key and
   takes one from Settings > Model without a restart.
 
