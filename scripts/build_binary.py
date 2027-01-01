@@ -206,6 +206,22 @@ def _compress(staging: Path, archive: Path) -> None:
             raise SystemExit(f"tar failed while packing {archive.name}")
 
 
+def metadata_folders(python: Path, site: Path, modules: list) -> list:
+    """The ``*.dist-info`` folders of the distributions that hold ``modules``: a package may read its own metadata (kokoro-onnx asks for its
+    version when it loads; found on the released 0.1.0.dev2: "No package metadata was found for kokoro-onnx"). On the import path beside the
+    package, ``importlib.metadata`` finds them."""
+    script = ("import importlib.metadata as m, json, sys\n"
+              "found = m.packages_distributions()\n"
+              "print(json.dumps(sorted({d for mod in sys.argv[1:] for d in found.get(mod, [])})))")
+    names = json.loads(subprocess.run([str(python), "-c", script, *modules], capture_output=True, text=True, check=True,
+                                      cwd=tempfile.gettempdir()).stdout)
+    folders = []
+    for name in names:
+        wanted = name.lower().replace("-", "_").replace(".", "_")
+        folders += [p.name for p in site.glob("*.dist-info") if p.name.lower().split("-")[0] == wanted]
+    return sorted(set(folders))
+
+
 def python_packs(python: Path, folder: Path, out: Path) -> None:
     """Each pack of PACKS as ``<name>-<version>-x86_64.tar.xz``, and ``packs.json`` in the program: its address, size and SHA-256."""
     site = Path(subprocess.run([str(python), "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"],
@@ -215,7 +231,8 @@ def python_packs(python: Path, folder: Path, out: Path) -> None:
         staging = out / f"pack-{name}"
         shutil.rmtree(staging, ignore_errors=True)
         staging.mkdir(parents=True)
-        for part in pack["folders"]:
+        modules = [part for part in pack["folders"] if not part.endswith(".libs")]
+        for part in [*pack["folders"], *metadata_folders(python, site, modules)]:
             shutil.copytree(site / part, staging / part, symlinks=True)
             twin = folder / "_internal" / part              # never twice
             shutil.rmtree(twin, ignore_errors=True)
