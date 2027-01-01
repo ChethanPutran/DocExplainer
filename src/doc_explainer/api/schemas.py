@@ -154,6 +154,7 @@ class LlmProvider(_Response):
     default_vision_model: str = ""
     key_env: str = ""
     key_set: bool = False
+    key_source: str = ""                                    # environment | app (the keys file, D29) | dotenv | "" = not set
 
 
 class LlmInfo(_Response):
@@ -163,6 +164,8 @@ class LlmInfo(_Response):
     reasoning_level: Optional[str] = None                   # None = the model's own way
     env_override: List[str] = Field(default_factory=list)   # environment variables that win over the saved choice
     providers: List[LlmProvider] = Field(default_factory=list)
+    keys_file: str = ""                                     # the file the app writes keys into, on the service's computer (D29)
+    connected: bool = True                                  # False: no model, its key is missing
 
 
 class LlmModel(_Response):

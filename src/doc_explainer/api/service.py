@@ -33,7 +33,7 @@ from doc_explainer.core.news import NewsError
 from doc_explainer.core.lab import LabError
 from doc_explainer.core.research import ResearchError
 from doc_explainer.core.synthesis import SynthesisError
-from doc_explainer.core.common.ports import LLMError
+from doc_explainer.core.common.ports import LLMError, ModelNotConnected
 from doc_explainer.core.tutor import NothingToSearch
 from doc_explainer.core.usage import Charge, charged_to, within
 from doc_explainer.core.document import ParseError, UnsupportedFormat
@@ -196,6 +196,11 @@ class DocumentApiService:
     def _translate(e: BaseException) -> ServiceError:
         if isinstance(e, ServiceError):
             return e
+        cause: Optional[BaseException] = e
+        while cause is not None:                        # whatever wrapped it, the reader is told where to add the key (D29)
+            if isinstance(cause, ModelNotConnected):
+                return ServiceError("model_not_connected", str(cause))
+            cause = cause.__cause__ or cause.__context__
         if isinstance(e, (ChatError, ResearchError, LabError, SynthesisError, NewsError)):
             return ServiceError(e.code, str(e))
         if isinstance(e, NothingToSearch):

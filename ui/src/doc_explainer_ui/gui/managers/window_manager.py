@@ -33,6 +33,7 @@ from ..utils.paper_link import file_link, paper_details
 from ..utils.paper_suggestions import PREREQUISITES, suggest
 from ..utils.reading_clock import ReadingClock
 from ..utils.recent_files import RecentFiles
+from ..utils.local_server import can_start
 from ..utils.url_download import download
 from ..windows.settings_window import SettingsWindow
 from ..widgets.common.language_box import DOCUMENT
@@ -1777,6 +1778,32 @@ class WindowManager:
             window.finished.connect(lambda _result: self.settings_window is window and setattr(self, "settings_window", None))
         self.show_place("settings", self.settings_window)
     
+    def ask_for_key(self) -> None:
+        """At start (D29): the service on this computer has no model because its key is missing, so Settings > Model opens, after the
+        tour if that is running. Once each run; skipping is fine (documents open and read without a model)."""
+        if not can_start(self.config.server.url):
+            return
+
+        def known(info) -> None:
+            if getattr(info, "connected", True):
+                return
+            chosen = next((p for p in info.providers if p.name == info.provider), None)
+            note = (f"Connect a model: the tutor needs your {info.provider} API key"
+                    f"{f' ({chosen.key_env})' if chosen and chosen.key_env else ''}. Paste it below and press Save key. "
+                    "You can skip this: documents open and can be read without it.")
+            tour = getattr(self.main_window, "tour", None)
+            if tour is not None:
+                tour.finished.connect(lambda: self.offer_key(note))
+            else:
+                self.offer_key(note)
+
+        self._bg.run(lambda emit, cancel: self.client.get_llm(), on_done=known,
+                     on_error=lambda e: self.logger.info("Whether the model is connected is not known: %s", e))
+
+    def offer_key(self, note: str) -> None:
+        self.show_settings()
+        self.settings_window.show_model(note)
+
     def _apply_time_zone(self) -> None:
         """The times on screen follow the setting at once."""
         before = clock.zone_name()

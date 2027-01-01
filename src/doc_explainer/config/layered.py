@@ -4,7 +4,7 @@
       <- the user's file (~/.doc_explainer/config/<name>.yaml; may hold just the keys it changes)
       <- environment variables  DOC_EXPLAINER_<SECTION>_<KEY>   (e.g. DOC_EXPLAINER_LLM_PROVIDER=openai)
 
-Secrets (API keys) are never in a file: they come from the environment / ``.env`` only.
+Secrets (API keys) are never in these files: they come from the environment, the file the app writes (``keys.py``, D29) or ``.env``.
 """
 from __future__ import annotations
 
@@ -19,9 +19,12 @@ from typing import Any, Dict, Optional
 import yaml
 from dotenv import find_dotenv, load_dotenv
 
+from . import keys
 from .yaml_io import load_yaml
 
-# Secrets live in a .env file (or the real environment): the one next to the project, else the one in the working directory.
+# Secrets live in the real environment, else in the file the app writes (D29), else in a .env file: the one next to the project, else the
+# one in the working directory.
+keys.load()
 load_dotenv()
 load_dotenv(find_dotenv(usecwd=True))
 

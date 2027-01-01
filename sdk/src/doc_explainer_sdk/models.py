@@ -90,6 +90,7 @@ class LlmProvider(_Model):
     default_vision_model: str = ""
     key_env: str = ""           # the server's environment variable holding the key ("" = none needed)
     key_set: bool = False
+    key_source: str = ""        # environment | app (the keys file the app writes) | dotenv | "" = not set
 
 
 class EmbeddingsInfo(_Model):
@@ -140,6 +141,8 @@ class LlmInfo(_Model):
     reasoning_level: Optional[str] = None    # None = the model's own way
     env_override: List[str] = Field(default_factory=list)
     providers: List[LlmProvider] = Field(default_factory=list)
+    keys_file: str = ""                  # where the app writes keys, on the server's computer
+    connected: bool = True               # False: the server has no model, its key is missing
 
 
 class UsageAmount(_Model):

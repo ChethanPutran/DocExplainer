@@ -51,6 +51,7 @@ ERRORS = {
     "news_not_found":         ErrorSpec(404, -32037),
     "news_not_due":           ErrorSpec(409, -32038),
     "speech_unavailable":     ErrorSpec(503, -32039),
+    "model_not_connected":    ErrorSpec(409, -32040),
 }
 
 

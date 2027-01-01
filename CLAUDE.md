@@ -274,6 +274,10 @@ Defaults are written once, in packaged YAML; code never repeats them (`tests/tes
   a web page's saved copy, then Restart now). Pack folder: `addons.location`. A source install never sees any of it.
 - Packs of packages (D26 X8): `PACKS` in `scripts/build_binary.py` (local OCR, Whisper; the app takes its own up with `web_pack.take_up`), `packs.json` in the program, `web_pack.download`/`pack_folders`; the app passes
   `DOC_EXPLAINER_PACKS` to the service it starts, `orchestrator/packs.activate` takes a downloaded pack up without a restart. `GET /v1/ocr` has `local_ready`.
+- Connect a model (D29): keys the reader gives in Settings > Model go to `~/.doc_explainer/.env` (mode 600; `gui/utils/keys_file.py` writes it, only for a service on this
+  computer); `config/keys.py` reads it before other `.env` files (the real environment wins) and again on `POST /v1/llm/keys/reload`. No key travels through the API.
+  Without a key the service starts: `LLMJsonClient(None, missing=...)` raises `ModelNotConnected` (`model_not_connected`, 409). `WindowManager.ask_for_key` opens
+  Settings > Model at start, after the tour. Tests set `DOC_EXPLAINER_KEYS_FILE` (`tests/conftest.py`), never the reader's file.
 - First-use downloads (D26 X7): sizes in `ui/.../defaults/models.yaml`; `speech_model.download_note` / `downloaded` (no network call); a failed first download
   raises a message that says what to do (`ModelLoadError`, `EmbeddingModelError`).
 - Splash (`widgets/common/splash.py`) is drawn in code, one branch for each start-up step; the app icon is `assets/icons/app_icon.svg`.

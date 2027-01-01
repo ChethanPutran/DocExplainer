@@ -4,6 +4,7 @@ model and the knowledge graph belong to the server (``llm_config.yaml`` / ``back
 from __future__ import annotations
 
 import importlib.util
+from pathlib import Path
 from typing import Optional
 
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
@@ -14,6 +15,7 @@ from ..styles.icons import swatch
 from ..styles.theme import LABELS
 from ..utils import clock
 from ..utils.background import Background
+from ..utils.keys_file import KeyNotSaved, save_key
 from ..widgets.common.model_table import ModelTable, price
 from ..widgets.voice.audio_devices import microphones
 from ..widgets.common.language_box import LanguageBox
@@ -21,6 +23,7 @@ from ..widgets.voice.piper_engine import kokoro_speed, sample_speaker
 from ..widgets.voice.speech_model import MOONSHINE_SIZES
 from ..widgets.voice.voice_picker import VoicePicker
 from ..widgets.voice.where_box import WhereBox, embedding_question, ocr_question
+from ..utils.local_server import can_start
 from .usage_page import UsagePage
 from doc_explainer_ui.config import UIConfig
 from ..widgets.common.buttons import plain
@@ -47,11 +50,15 @@ def _spin(lo, hi, value, cls=QSpinBox, **kw):
 
 
 class ModelPage(QWidget):
-    """The server's language model. Applied at once by its own button (the server tries it first), not by Save."""
+    """The server's language model. Applied at once by its own button (the server tries it first), not by Save.
 
-    def __init__(self, client, parent=None):
+    ``local``: the service runs on this computer, so the key can be given here (D29): written to the file the service names, which it
+    then reads again. For a service elsewhere the key is never sent: it is set there."""
+
+    def __init__(self, client, parent=None, local: bool = False):
         super().__init__(parent)
         self.client, self._bg, self._providers, self._chosen = client, Background(), {}, ("", "")
+        self.local, self.keys_file = local, ""
         self.provider = QComboBox()
         self.model = QComboBox()
         self.model.setEditable(True)
@@ -64,6 +71,22 @@ class ModelPage(QWidget):
         self.reasoning.setToolTip("How long the model thinks before it answers. More thinking costs more output tokens and time.")
         self.key = QLabel()
         self.key.setWordWrap(True)
+        self.key_input = QLineEdit()
+        self.key_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self.key_input.setPlaceholderText("Paste your API key")
+        self.key_save = QPushButton("Save key")
+        self.key_remove = QPushButton("Remove")
+        plain(self.key_remove)
+        key_row = QHBoxLayout()
+        key_row.setContentsMargins(0, 0, 0, 0)
+        for w in (self.key_input, self.key_save, self.key_remove):
+            key_row.addWidget(w)
+        self.key_editor = QWidget()
+        self.key_editor.setLayout(key_row)
+        self.key_editor.hide()
+        self.key_save.clicked.connect(lambda: self._save_key(self.key_input.text()))
+        self.key_input.returnPressed.connect(lambda: self._save_key(self.key_input.text()))
+        self.key_remove.clicked.connect(lambda: self._save_key(None))
         self.status = QLabel("Asking the server...")
         self.status.setWordWrap(True)
         self.load_button = QPushButton("Reload model list")
@@ -76,8 +99,13 @@ class ModelPage(QWidget):
         row.addStretch()
         buttons = QWidget()
         buttons.setLayout(row)
-        choices = _page(("Provider", self.provider), ("Model", self.model), ("Reasoning", self.reasoning),
-                        ("Model for pictures", self.vision), ("API key", self.key), ("", buttons), ("", self.status))
+        self.note = QLabel()
+        self.note.setObjectName("connectNote")
+        self.note.setWordWrap(True)
+        self.note.hide()
+        choices = _page(("", self.note), ("Provider", self.provider), ("Model", self.model), ("Reasoning", self.reasoning),
+                        ("Model for pictures", self.vision), ("API key", self.key), ("", self.key_editor),
+                        ("", buttons), ("", self.status))
         QVBoxLayout(self).addWidget(choices)
         self.table = ModelTable()
         self.table.text_model_chosen.connect(self.model.setEditText)
@@ -112,6 +140,7 @@ class ModelPage(QWidget):
         self._bg.run(lambda emit, cancel: call(), on_done=done, on_error=failed)
 
     def _show(self, info) -> None:
+        self.keys_file = getattr(info, "keys_file", "")
         self._providers = {p.name: p for p in info.providers}
         self.provider.blockSignals(True)
         self.provider.clear()
@@ -142,12 +171,67 @@ class ModelPage(QWidget):
         self.vision.addItem("")
         self.vision.lineEdit().setPlaceholderText(
             f"Default: {getattr(p, 'default_vision_model', '') or 'the model above'}")
-        self.key.setText("Not needed" if not p.key_env else f"{p.key_env} is set" if p.key_set else
-                         f"Missing: add {p.key_env} to the server's .env, then restart the server")
+        self._show_key(p)
         self.apply_button.setEnabled(p.key_set)
         self.load_button.setEnabled(True)
         if p.key_set:
             self._load_models()                      # fill the dropdown without being asked
+
+    def set_note(self, text: str) -> None:
+        self.note.setText(text)
+        self.note.setVisible(bool(text))
+        if text and self.key_editor.isVisible():
+            self.key_input.setFocus()
+
+    def _show_key(self, p) -> None:
+        """What the row says of the provider's key, and whether it can be given here."""
+        source = getattr(p, "key_source", "")
+        if not p.key_env:
+            text = "Not needed"
+        elif not self.local:
+            text = f"{p.key_env} is set on the server" if p.key_set else f"Missing: {p.key_env} must be set on the server's computer"
+        elif source == "environment":
+            text = f"{p.key_env} is set in the environment, which wins over a key saved here"
+        elif source == "app":
+            text = f"Saved in {self.keys_file}. Paste another to replace it."
+        elif p.key_set:
+            text = f"{p.key_env} comes from a .env file. A key saved here is used instead."
+        else:
+            text = f"Missing. Paste your {p.name} key: it is kept on this computer only, in {self.keys_file or 'your .env'}."
+        self.key.setText(text)
+        editable = bool(self.local and p.key_env and self.keys_file and source != "environment")
+        self.key_editor.setVisible(editable)
+        self.key_remove.setVisible(source == "app")
+
+    def _save_key(self, value: Optional[str]) -> None:
+        """Write the key into the service's keys file (never through the service), then have the service read it again."""
+        p = self._providers.get(self.provider.currentText())
+        if p is None or not p.key_env or not self.keys_file:
+            return
+        if value is not None and not value.strip():
+            self.status.setText("Paste the key first.")
+            return
+        try:
+            save_key(Path(self.keys_file), p.key_env, value)
+        except (KeyNotSaved, OSError) as e:
+            self.status.setText(f"The key was not saved: {e}")
+            return
+        self.key_input.clear()
+        self.status.setText("Saved. The server is taking it...")
+        name = p.name
+
+        def done(info):
+            self._show(info)
+            self.provider.setCurrentText(name)
+            now = self._providers.get(name)
+            if value is None:
+                self.status.setText("The key was removed.")
+            elif now is not None and now.key_set:
+                self.status.setText("The key is saved. Test and apply sends one very short request to check that it works.")
+            else:
+                self.status.setText(f"The key is saved, but the server does not see it (is {p.key_env} set to something else there?).")
+
+        self._run(lambda: self.client.reload_keys(), done)
 
     def _offer_levels(self, chosen: Optional[str] = None) -> None:
         """The reasoning levels the chosen model takes, keeping the choice if it is one of them."""
@@ -365,7 +449,8 @@ class SettingsWindow(QDialog):
         self.user_id = QLineEdit(c.server.user_id)
         self.user_id.setPlaceholderText("empty = the server's default user")
 
-        tabs = QTabWidget()
+        tabs = self.tabs = QTabWidget()
+        self.model_page: Optional[ModelPage] = None
         tabs.addTab(_page(("Theme", self.theme), ("Font size", self.font_size), ("Language of the answers", self.language), ("Time zone", self.time_zone), ("News of my field", self.news), ("", self.sidebar_visible),
                           ("Default zoom", self.default_zoom), ("Recent files", self.max_recent), ("Documents kept in memory", self.live_viewers), ("", self.open_last)), "General")
         tabs.addTab(_page(("", self.voice_enabled), ("Microphone", self.microphone), ("Speech to text", self.stt_where),
@@ -381,13 +466,16 @@ class SettingsWindow(QDialog):
                                       "backend_config.yaml or DOC_EXPLAINER_* variables.\n"
                                       "Server changes apply after restarting the UI."))), "Server")
         if client is not None:
-            for page, name in ((ModelPage(client), "Model"), (UsagePage(client), "Usage")):
+            self.model_page = ModelPage(client, local=can_start(c.server.url))
+            for page, name in ((self.model_page, "Model"), (UsagePage(client), "Usage")):
                 scroll = QScrollArea()                   # a low window scrolls; it must not squeeze the buttons flat
                 scroll.setWidgetResizable(True)
                 scroll.setWidget(page)
                 for w in (scroll.viewport(), scroll.widget()):
                     w.setAutoFillBackground(False)       # (or it is grey on every theme)
                 tabs.addTab(scroll, name)
+                if page is self.model_page:
+                    self._model_tab = scroll
         buttons = QHBoxLayout()
         buttons.addStretch()
         for text, slot in (("Reset to defaults", self._reset), ("Cancel", self.reject), ("Save", self._save)):
@@ -473,6 +561,13 @@ class SettingsWindow(QDialog):
         """However the window closes, a voice still downloading stops and leaves nothing behind."""
         self.tts_voice.close_down()
         super().done(result)
+
+    def show_model(self, note: str = "") -> None:
+        """Open the Model tab, with ``note`` above the providers (what is missing, D29)."""
+        if self.model_page is None:
+            return
+        self.tabs.setCurrentWidget(self._model_tab)
+        self.model_page.set_note(note)
 
     def _save(self) -> None:
         self._collect()

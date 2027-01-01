@@ -307,6 +307,7 @@ class DocExplainerApp:
     def _after_launch(self, document_path: Optional[str]) -> None:
         self.window_manager.open_at_start(document_path)        # may ask something first: the tour waits for the answer
         self.window_manager.main_window.tour_at_first_start()
+        self.window_manager.ask_for_key()                       # no key yet: Settings > Model, after the tour (D29)
 
     def _say_hello(self) -> None:
         """The service may have been started by another app, since gone. It stays as long as somebody asks it something."""

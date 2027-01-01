@@ -59,6 +59,7 @@ METHODS: Dict[str, RpcMethod] = {
                                 u, p.filename, p.content_b64, p.build_graph, p.pages)),
     "llm.get":              RpcMethod(NoParams, lambda s, u, p: s.llm.describe()),
     "llm.set":              RpcMethod(LlmBody, lambda s, u, p: _set_llm(s, u, p)),
+    "llm.reload_keys":      RpcMethod(NoParams, lambda s, u, p: s.llm.reload_keys()),
     "usage.set_balance":    RpcMethod(BalanceBody, lambda s, u, p: (s.usage.set_balance(p.amount), Ack())[1]),
     "usage.get":            RpcMethod(UsageParams, lambda s, u, p: s.usage.report(u, p.days, p.time_zone)),
     "llm.models":           RpcMethod(LlmModelsParams, lambda s, u, p: {"models": s.llm.models(p.provider)}),

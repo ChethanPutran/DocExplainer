@@ -1,5 +1,10 @@
+import os
 import sys
+import tempfile
 from pathlib import Path
+
+# never the reader's keys (D29): set before doc_explainer.config is imported
+os.environ.setdefault("DOC_EXPLAINER_KEYS_FILE", str(Path(tempfile.gettempdir()) / "doc-explainer-tests-no-keys.env"))
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:

@@ -147,6 +147,7 @@ class StyleSheet:
 
         /* What was just deleted, with Undo */
         QFrame#webPackBar {{ background: {t.background_secondary}; border-bottom: 1px solid {t.border_color}; }}
+        QLabel#connectNote {{ background: {t.accent_soft}; border-left: 3px solid {t.accent_primary}; padding: 8px; font-weight: 600; }}
         QFrame#undoBar {{ background: {t.background_secondary}; border: 1px solid {t.border_color}; border-radius: {r}px; }}
 
         /* The tour of the app */

@@ -43,6 +43,7 @@ class SystemConfig:
     llm_model: Optional[str] = None
     llm_kwargs: Dict[str, Any] = field(default_factory=dict)     # temperature, api key, base url, rate limits, ...
     llm_vision_model: Optional[str] = None                       # for pictures; None or llm_model = the same one
+    llm_missing: str = ""                                        # the key is missing: no model, each call says this (D29)
     embedding_model: Optional[str] = None
     embedding_check_for_updates: Optional[bool] = None
     embedding_engine: Optional[str] = None                         # onnx | torch
@@ -92,6 +93,8 @@ class System:
             return LLMFactory.create(config.llm_provider, instance_name="system", model_name=model, **kwargs)
 
         seeing = config.llm_vision_model
+        if llm is None and config.llm_missing:
+            llm = LLMJsonClient(None, usage=self.usage, missing=config.llm_missing)
         self.llm = llm or LLMJsonClient(create(config.llm_model),
                                         create(seeing) if seeing and seeing != config.llm_model else None, usage=self.usage)
         # storage
